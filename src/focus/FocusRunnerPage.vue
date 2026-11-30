@@ -2,22 +2,22 @@
 // The Focus page (route name: "focus"), the run view on the runbook's engine
 // since slice 3 of the runbook merge. One run is on at a time: its current step
 // is the card, its levels and steps the trail beside it. The queue (open runs,
-// top first) is the rail or the board, where a run is picked up again. Routines
-// are started and edited here (Edit, then Save or Cancel). Everything is the
-// runbook store's (src/runbook/); this page only reads its data through
-// runViews.js and calls its actions.
+// top first) is the rail or the board, where a run is picked up again. Since
+// slice 4 routines live in the library (Workflows, /workflows), where they are
+// found, edited and started; "Edit routine" and New routine go there.
+// Everything is the runbook store's (src/runbook/); this page only reads its
+// data through runViews.js and calls its actions.
 import { computed, reactive, ref, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useFocusUi } from "./composables/useFocusUi";
 import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
-import { boardColumns, levelCards, queueList, routineEditor, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
+import { boardColumns, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
 import RunTrail from "./components/RunTrail.vue";
 import RunCard from "./components/RunCard.vue";
-import RoutineEditor from "./components/RoutineEditor.vue";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
@@ -37,16 +37,16 @@ const card = computed(() => (runningId.value ? runCard(data.value, runningId.val
 const rows = computed(() => (loaded.value ? queueList(data.value) : []));
 const columns = computed(() => (loaded.value ? boardColumns(data.value) : []));
 const routines = computed(() => (loaded.value ? routineList(data.value) : []));
-const hasAnything = computed(() => rows.value.length > 0 || routines.value.length > 0);
+// Runs only: the routines are in the library (every library holds some, its starters).
+const hasAnything = computed(() => rows.value.length > 0);
 
-// The routine open in the editor (`?routine=<id>`, or Edit / New routine here).
-const editorId = ref(null);
-const editor = computed(() => (editorId.value && loaded.value ? routineEditor(data.value, editorId.value) : null));
+/** The routine library: where a routine is opened, edited and started (slice 4). */
+const openRoutine = (id) => router.push({ name: "workflows", query: id ? { id } : {} });
 
 const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
-const showCard = computed(() => !!card.value && !editor.value);
+const showCard = computed(() => !!card.value);
 const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0);
 
 /** A refusal said in words, on the notice line. */
@@ -79,7 +79,6 @@ function stripQuery(...keys) {
 }
 function openRun(runId) {
   if (!runId || !data.value.runs[runId] || data.value.runs[runId].endedAt) return;
-  editorId.value = null;
   if (runningId.value !== runId) said(rb.resumeRun({ runId, putDown: true }));
 }
 watch(
@@ -90,8 +89,8 @@ watch(
       openRun(run);
       stripQuery("run");
     } else if (typeof routine === "string" && routine) {
-      editorId.value = routine;
-      stripQuery("routine");
+      // A link from before slice 4: the routine opens in the library.
+      router.replace({ name: "workflows", query: { id: routine } });
     } else if (context != null && context !== "") {
       openRun(rb.focusImport?.report?.contexts?.[String(context)]);
       stripQuery("context");
@@ -145,7 +144,7 @@ function confirmComposer() {
     const made = said(rb.newRoutine({ words: text }));
     if (made.ok) {
       said(rb.beginEdit({ routineId: made.routineId }));
-      editorId.value = made.routineId;
+      openRoutine(made.routineId);
     }
   }
   composer.open = false;
@@ -166,9 +165,14 @@ function handleChoose(option) {
   const typed = said(rb.typeValue({ runId: c.runId, item: c.step.itemId, name: c.decision.name, text: option }));
   if (typed.ok) said(rb.nextStep({ runId: c.runId }));
 }
-function handleType({ name, text }) {
+function handleType({ name, text, items }) {
   const c = card.value;
-  if (c) rb.typeValue({ runId: c.runId, item: c.step.itemId, name, text });
+  if (c) rb.typeValue({ runId: c.runId, item: c.step.itemId, name, text, ...(items && { items }) });
+}
+/** In any order: take up this part (the one the run is in is put down where it is). */
+function handleTakePart(part) {
+  const c = card.value;
+  if (c?.choose) said(rb.takePart({ runId: c.runId, level: c.choose.level, part }));
 }
 function handleBackToBoard() {
   if (runId()) said(rb.leaveRun({ runId: runId() }));
@@ -206,17 +210,25 @@ function handleCancelAwaiting() {
   handoff.cancelAwaiting(awaitingId.value);
   rb.awaitSteps({ runId: runId(), handoffId: null });
 }
-/** The steps that came back go on the step that asked (still a plain step of the run), else on the step it is on. */
+/**
+ * The steps that came back go on the step that asked (still a plain step of the run), else on the step it is on. When
+ * they came from a routine in the library, that routine runs there (the step broken down into a call to it, stepped
+ * into: its values come back to the step); else (or when it cannot: a routine that would run itself) they are copied in.
+ */
 function handleStartReturned(steps) {
   const c = card.value;
   if (!c) return;
   const asked = awaiting.value?.item;
+  const routineId = awaiting.value?.routine;
   const row = asked ? trailSteps.value?.rows.find((r) => r.itemId === asked && r.kind === "step") : null;
-  const r = said(rb.decompose({ seq: row?.seq ?? c.step.seq, item: row?.itemId ?? c.step.itemId, steps }));
+  const at = { seq: row?.seq ?? c.step.seq, item: row?.itemId ?? c.step.itemId };
+  const called = routineId ? rb.callInto({ ...at, routineId }) : null;
+  const r = called?.ok ? called : said(rb.decompose({ ...at, steps }));
   if (r.ok && row && !row.here) {
     const first = data.value.routines[r.seq]?.items?.[0]?.id;
     if (first) said(rb.jumpTo({ runId: c.runId, to: { path: [...row.path, first] } }));
   }
+  if (called?.ok) said(rb.stepIn({ runId: c.runId }));
   rb.awaitSteps({ runId: c.runId, handoffId: null });
 }
 function handleDismissReturned() {
@@ -252,27 +264,6 @@ function handleSwitch(id) {
 function handleUpdateWaitingOn({ id, reason }) {
   const row = rows.value.find((r) => r.id === id) ?? rows.value.find((r) => r.runId === id);
   if (row) rb.setPauseReason({ runId: row.runId, text: reason ?? "", quiet: true });
-}
-function startRoutine(r) {
-  editorId.value = null;
-  if (r.runId) openRun(r.runId);
-  else said(rb.startRoutine({ routineId: r.id, putDown: true }));
-}
-
-// ── the routine editor ──
-function handleEditorChange({ seq, edit }) {
-  said(rb.editDraft({ routineId: editorId.value, seq, edit }));
-}
-function handleEditorSave() {
-  const r = rb.saveDraft({ routineId: editorId.value });
-  if (!r.ok && r.reason === "changed") {
-    if (window.confirm("This routine was changed elsewhere since you began editing. Save your changes over it?")) said(rb.saveDraft({ routineId: editorId.value, anyway: true }));
-  } else said(r);
-}
-function handleEditorStart() {
-  const ed = editor.value;
-  if (!ed) return;
-  startRoutine({ id: ed.routineId, runId: ed.runId });
 }
 
 // ── a request handed to Focus ──
@@ -331,12 +322,12 @@ function handleUndo() {
     <div
       class="session-runner__stage"
       :class="{
-        'session-runner__stage--railed': !isStackView && rows.length && !editor,
+        'session-runner__stage--railed': !isStackView && rows.length,
         'session-runner__stage--paneled': showTrailPanel,
       }"
     >
       <ContextRail
-        v-if="!isStackView && rows.length && !focusUi.expanded && !editor && !handoff.pending.value"
+        v-if="!isStackView && rows.length && !focusUi.expanded && !handoff.pending.value"
         :contexts="rows"
         @switch="handleSwitch"
         @new="openComposer('new')"
@@ -351,7 +342,7 @@ function handleUndo() {
         :can-edit="!!card?.editable"
         @jump="handleJump"
         @restart="handleRestart"
-        @edit="editorId = card.routineId"
+        @edit="openRoutine(card.routineId)"
         @save-workflow="handleSaveAsWorkflow"
       />
 
@@ -366,22 +357,11 @@ function handleUndo() {
           @dismiss="handoff.dismiss"
         />
 
-        <RoutineEditor
-          v-else-if="editor"
-          :editor="editor"
-          @close="editorId = null"
-          @edit="said(rb.beginEdit({ routineId: editorId }))"
-          @save="handleEditorSave"
-          @cancel="said(rb.cancelDraft({ routineId: editorId }))"
-          @start="handleEditorStart"
-          @change="handleEditorChange"
-        />
-
-        <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routine="openComposer('routine')" />
+        <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routines="openRoutine()" />
 
         <Transition v-else-if="showCard" name="focus-pop" mode="out-in">
           <RunCard
-            :key="`${card.runId}:${card.step.itemId}:${card.depth}`"
+            :key="`${card.runId}:${card.step.itemId}:${card.depth}:${card.each?.n ?? 0}`"
             :card="card"
             :expanded="focusUi.expanded"
             :awaiting-tool="awaitingTool"
@@ -399,6 +379,7 @@ function handleUndo() {
             @cancel-awaiting="handleCancelAwaiting"
             @type="handleType"
             @choose="handleChoose"
+            @take-part="handleTakePart"
           />
         </Transition>
 
@@ -415,16 +396,10 @@ function handleUndo() {
               <h2 class="focus-routines__title">Routines</h2>
               <v-btn size="small" variant="text" prepend-icon="mdi-plus" @click="openComposer('routine')">New routine</v-btn>
             </div>
-            <ul v-if="routines.length" class="focus-routines__list">
-              <li v-for="r in routines" :key="r.id" class="focus-routines__row">
-                <button type="button" class="focus-routines__open" @click="editorId = r.id">
-                  <span class="focus-routines__name">{{ r.words }}</span>
-                  <span class="focus-routines__meta">{{ r.steps }} {{ r.steps === 1 ? "step" : "steps" }}<template v-if="r.draft"> · editing</template><template v-if="r.runId"> · on the queue</template></span>
-                </button>
-                <v-btn size="small" variant="text" :disabled="!r.steps" @click="startRoutine(r)">{{ r.runId ? "Resume" : "Start" }}</v-btn>
-              </li>
-            </ul>
-            <p v-else class="session-runner__pick-hint text-medium-emphasis">A routine is steps you keep, to run again.</p>
+            <button type="button" class="focus-routines__open" @click="openRoutine()">
+              <span class="focus-routines__name">All routines</span>
+              <span class="focus-routines__meta">{{ routines.length }} kept · find one, start it or change it</span>
+            </button>
           </section>
         </div>
       </div>
@@ -457,7 +432,7 @@ function handleUndo() {
           <div v-if="showStepSources" class="composer-sources">
             <span class="composer-sources__label">Or get steps from</span>
             <v-btn v-if="handoff.canPickSteps.value" size="small" variant="tonal" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
-              A workflow
+              A routine
             </v-btn>
             <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="tonal" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
               Think it through in ThinkPad
@@ -713,22 +688,10 @@ function handleUndo() {
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
-.focus-routines__list {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
-.focus-routines__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
 .focus-routines__open {
   display: flex;
+  width: 100%;
+  margin-top: 8px;
   flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
@@ -736,6 +699,8 @@ function handleUndo() {
   justify-content: center;
   padding: 6px 4px;
   border: 0;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: none;
   color: inherit;
   text-align: start;

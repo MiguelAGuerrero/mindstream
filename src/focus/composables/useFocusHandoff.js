@@ -4,6 +4,7 @@ import { useHandoffStore } from "../../handoff/handoffStore.js";
 import { HANDOFF_QUERY_PARAM, WANTS, getTool, toolsFor } from "../../handoff/toolRegistry.js";
 import { focusToRequest, stepsFromReply } from "../model/decomposeHandoff.js";
 import { requestOutcome, runForRequest } from "../model/requests.js";
+import { routineOfTag } from "../../runbook/routineMeta";
 
 /**
  * Focus's side of the channel (roadmap §4.2), on the runbook's runs since slice 3.
@@ -139,7 +140,9 @@ export function useFocusHandoff() {
    *   { status: "waiting" }        no reply yet
    *   { status: "ready", steps }   the reply carries steps to work through
    *   { status: "dropped" }        it came back empty or abandoned
-   * plus `sourceName` (the receiving tool, for wording) and `item` (the step that asked, when the request says).
+   * plus `sourceName` (the receiving tool, for wording), `item` (the step that asked, when the request says), and
+   * `routine` when the steps are a routine of the runbook's (the library answers with its tag, slice 4: Focus and the
+   * library are views on the one runbook store, so the routine itself is run rather than a copy of its steps).
    */
   function awaitingState(id) {
     if (!id) return null;
@@ -151,7 +154,8 @@ export function useFocusHandoff() {
     if (!h) return { status: "dropped", steps: [], sourceName, item };
     if (!reply) return { status: "waiting", steps: [], sourceName, item };
     const steps = reply.outcome === "abandoned" ? [] : stepsFromReply(reply);
-    return steps.length ? { status: "ready", steps, sourceName, item } : { status: "dropped", steps: [], sourceName, item };
+    const routine = h.want === WANTS.CHOOSE_STEPS ? routineOfTag(reply.tag) : null;
+    return steps.length ? { status: "ready", steps, sourceName, item, routine } : { status: "dropped", steps: [], sourceName, item };
   }
 
   /** Route back to the receiver of a request still being worked on. */

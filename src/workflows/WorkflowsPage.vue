@@ -1,67 +1,162 @@
 <script setup>
-// Workflows (route name: "workflows"). One page, three views:
+// The routine library (route name: "workflows", /workflows): where routines
+// live since slice 4 of the runbook merge, on the runbook store (src/runbook/).
+// One page, three views:
 //   pick    another tool asked for steps (/workflows?handoff=<id>)
-//   editor  one workflow (/workflows?id=<id>)
-//   library everything else
-import { computed, onMounted } from "vue";
+//   editor  one routine (/workflows?id=<id>): Edit, then Save or Cancel
+//   library everything else: find, open, start, new
+// Start puts the run on and opens it in Focus. Copy and Remove (with Undo) are
+// on the routine. The old workflows were brought in as routines once (useRunbook).
+import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useWorkflowStore } from "./store/workflowStore.js";
+import { useRunbook } from "../runbook/useRunbook";
+import { routineEditor, routineList } from "../runbook/routineViews";
+import { routineSteps } from "../runbook/routineMeta";
 import { useWorkflowsHandoff } from "./composables/useWorkflowsHandoff.js";
-import WorkflowLibrary from "./components/WorkflowLibrary.vue";
-import WorkflowEditor from "./components/WorkflowEditor.vue";
-import WorkflowPicker from "./components/WorkflowPicker.vue";
+import RoutineLibrary from "./components/RoutineLibrary.vue";
+import RoutineEditor from "./components/RoutineEditor.vue";
+import RoutinePicker from "./components/RoutinePicker.vue";
 
 const route = useRoute();
 const router = useRouter();
-const workflows = useWorkflowStore();
-const handoff = useWorkflowsHandoff();
+const rb = useRunbook();
+const handoff = useWorkflowsHandoff(rb);
 
-onMounted(() => workflows.load());
+const loaded = computed(() => rb.ready);
+const query = ref("");
+const all = computed(() => (loaded.value ? routineList(rb.data) : []));
+const shown = computed(() => (loaded.value ? routineList(rb.data, query.value) : []));
+const pickable = computed(() =>
+  all.value.map((r) => ({ id: r.id, words: r.words, gap: r.gap, steps: routineSteps(rb.data, r.id) })).filter((r) => r.steps.length),
+);
 
 const editingId = computed(() => (typeof route.query.id === "string" ? route.query.id : null));
-const editing = computed(() => (editingId.value ? workflows.byId(editingId.value) : null));
+const editor = computed(() => (editingId.value && loaded.value ? routineEditor(rb.data, editingId.value) : null));
+
+/** A refusal said in words, on the notice line. */
+const REFUSED = {
+  empty: "Nothing to add.",
+  gone: "That is gone.",
+  "same-name": "Another routine has that name.",
+  self: "A routine can't run itself as a step here.",
+  "not-a-step": "Only a plain step can do that.",
+  "no-such-step": "That step is not there any more.",
+  changed: "It was changed elsewhere since you began editing.",
+  "too-deep": "It goes no deeper.",
+  "no-draft": "Press Edit first.",
+  locked: "It was edited by a newer version of the app; it can't be changed here.",
+  cannot: "That can't be done here.",
+};
+const refusal = ref("");
+function said(r) {
+  if (r && !r.ok && r.reason !== "loading") refusal.value = REFUSED[r.reason] ?? REFUSED.cannot;
+  return r;
+}
+const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice));
+function closeNotice() {
+  refusal.value = "";
+  rb.dismissNotice();
+}
 
 function open(id) {
   router.push({ name: "workflows", query: { id } });
 }
-function openNew() {
-  open(workflows.create().id);
-}
 function backToLibrary() {
   router.push({ name: "workflows" });
 }
-function removeAndBack(id) {
-  workflows.remove(id);
-  backToLibrary();
+
+// New: its name first, then its editor, editing.
+const naming = reactive({ open: false, value: "" });
+function confirmNew() {
+  const made = said(rb.newRoutine({ words: naming.value }));
+  naming.open = false;
+  if (!made.ok) return;
+  said(rb.beginEdit({ routineId: made.routineId }));
+  naming.value = "";
+  open(made.routineId);
+}
+
+/** Start (or Resume): the run goes on, the one running is put down, and Focus shows it. */
+function start(r) {
+  const res = r.runId ? rb.resumeRun({ runId: r.runId, putDown: true }) : rb.startRoutine({ routineId: r.id, putDown: true });
+  if (!said(res).ok) return;
+  router.push({ name: "focus", query: { run: res.runId ?? r.runId } });
+}
+
+const id = () => editingId.value;
+function save() {
+  const r = rb.saveDraft({ routineId: id() });
+  if (!r.ok && r.reason === "changed") {
+    if (window.confirm("This routine was changed elsewhere since you began editing. Save your changes over it?")) said(rb.saveDraft({ routineId: id(), anyway: true }));
+  } else said(r);
+}
+function copy(words) {
+  const r = said(rb.copyRoutine({ routineId: id(), words }));
+  if (r.ok) open(r.routineId);
+}
+/** Remove: the routine goes (never hard-deleted), with Undo on the notice line. */
+function remove() {
+  const r = said(rb.editRoutine({ routineId: id(), edit: { kind: "removeRoutine" } }));
+  if (r.ok) backToLibrary();
 }
 </script>
 
 <template>
   <v-main>
     <v-container class="py-8 workflows-page" style="max-width: 880px">
-      <template v-if="workflows.isLoaded">
-        <WorkflowPicker
+      <template v-if="loaded">
+        <RoutinePicker
           v-if="handoff.pickRequest.value"
           :request="handoff.pickRequest.value"
           :requester-name="handoff.requesterName.value"
-          :workflows="workflows.library"
+          :routines="pickable"
           @choose="handoff.choose"
           @cancel="handoff.cancelPick"
         />
-        <WorkflowEditor
-          v-else-if="editing"
-          :key="editing.id"
-          :workflow="editing"
-          :can-run="handoff.canRun.value"
-          @update="(patch) => workflows.update(editing.id, patch)"
-          @back="backToLibrary"
-          @delete="removeAndBack(editing.id)"
-          @run="handoff.runAsContext(editing.id)"
-          :can-write-out="handoff.canWriteOut(editing)"
-          @write-out="handoff.writeOut(editing.id)"
+        <RoutineEditor
+          v-else-if="editor"
+          :key="editor.routineId"
+          :editor="editor"
+          :can-write-out="handoff.canWriteOut(editor.routineId)"
+          @close="backToLibrary"
+          @edit="said(rb.beginEdit({ routineId: editor.routineId }))"
+          @save="save"
+          @cancel="said(rb.cancelDraft({ routineId: editor.routineId }))"
+          @start="start({ id: editor.routineId, runId: editor.runId })"
+          @change="({ seq, edit }) => said(rb.editDraft({ routineId: editor.routineId, seq, edit }))"
+          @meta="(m) => said(rb.editDraftMeta({ routineId: editor.routineId, ...m }))"
+          @copy="copy"
+          @remove="remove"
+          @write-out="handoff.writeOut(editor.routineId)"
         />
-        <WorkflowLibrary v-else :workflows="workflows.library" @open="open" @new="openNew" />
+        <template v-else>
+          <p v-if="editingId" class="text-medium-emphasis mb-4">That routine is not here any more.</p>
+          <RoutineLibrary v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @start="start" />
+        </template>
       </template>
     </v-container>
+
+    <v-dialog v-model="naming.open" max-width="520" scrim="rgba(0,0,0,0.35)">
+      <v-card rounded="lg" variant="outlined">
+        <v-card-title class="px-6 pt-6 pb-1">New routine</v-card-title>
+        <v-card-text class="px-6 py-3">
+          <v-text-field v-model="naming.value" label="What is it called?" variant="outlined" hide-details autofocus @keydown.enter.prevent="naming.value.trim() && confirmNew()" />
+          <p class="text-caption text-medium-emphasis mt-2 mb-0">You add its steps next.</p>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
+          <v-btn variant="text" @click="naming.open = false">Cancel</v-btn>
+          <v-btn color="primary" variant="flat" :disabled="!naming.value.trim()" @click="confirmNew">Make it</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- At the top: at the bottom it would cover the editor's Save and Start, at thumb reach on a phone. -->
+    <v-snackbar :model-value="!!notice" :timeout="5000" location="top" @update:model-value="(v) => { if (!v) closeNotice(); }">
+      {{ notice?.text }}
+      <template #actions>
+        <v-btn v-if="notice?.undo && rb.undo" variant="text" color="primary" @click="rb.undoLast()">Undo</v-btn>
+      </template>
+    </v-snackbar>
   </v-main>
 </template>

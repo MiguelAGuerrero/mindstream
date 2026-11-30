@@ -85,6 +85,30 @@ describe("Focus's views of the runbook", () => {
       ["Celebrate", true],
     ]);
     expect(ed.rows.find((r) => r.itemId === b).broken).toBe(true);
-    expect(routineList(d)).toEqual([{ id: R, words: "Weekly review", steps: 3, draft: true, changed: true, runId: expect.any(String) }]);
+    expect(routineList(d)).toEqual([{ id: R, words: "Weekly review", gap: "", steps: 3, draft: true, changed: true, runId: expect.any(String) }]);
+  });
+
+  it("inside a For each, the card says the item this round is on, and the step reads it in place (slice 4)", () => {
+    let n = 0;
+    const env = () => ({ now: "2026-11-30T09:00:00.000Z", id: () => `p${++n}` });
+    let d = emptyData();
+    const R = runVerb(d, { kind: "new", words: "Photos" }, env());
+    d = editRoutine(R.data, R.routineId, { kind: "addStep", text: "List the photos" }, env()).data;
+    const a = readRoutine(d, R.routineId).items[0].id;
+    d = editRoutine(d, R.routineId, { kind: "gives", item: a, name: "photos" }, env()).data;
+    d = editRoutine(d, R.routineId, { kind: "addEach", item: "photo", list: "photos" }, env()).data;
+    d = editRoutine(d, readRoutine(d, R.routineId).items[1].ref, { kind: "addStep", text: "Crop {photo}" }, env()).data;
+    d = editRoutine(d, R.routineId, { kind: "addWait", wait: "the prints" }, env()).data;
+    const start = runVerb(d, { kind: "start", routineId: R.routineId }, env());
+    const run = start.runId;
+    d = start.data;
+    expect(runCard(d, run).fields).toEqual([{ name: "photos", text: "", gives: true, list: true }]);
+    d = runVerb(d, { kind: "value", runId: run, name: "photos", text: "", item: a, items: ["beach", "cat"] }, env()).data;
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ shown: "Crop beach", each: { name: "photo", text: "beach", n: 1, of: 2 } });
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ shown: "Crop cat", each: { n: 2, of: 2 } });
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ shown: "the prints", next: "done", each: null, waiting: { words: "the prints" } });
   });
 });

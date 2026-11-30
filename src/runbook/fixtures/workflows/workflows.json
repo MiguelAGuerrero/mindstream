@@ -1,0 +1,55 @@
+{
+  "about": "The workflow library's old database (mindstream_workflows / workflowsV1) as the library left it, for the one-time import (slice 4). One record per kind the library wrote over time: a seeded starter with a decision written as expects \"call\" (before Revision 45), one written since with \"decide\", an old one with `name` and { title, decision } steps and an action step, one with no steps and no label, one whose label is taken, and a record with no id.",
+  "workflows": [
+    {
+      "id": "wf:m1a:0",
+      "label": "Clarify the problem",
+      "gap": "The task is vague, overloaded, or emotionally noisy.",
+      "version": 3,
+      "steps": [
+        { "prompt": "State the problem in one sentence.", "produces": "text" },
+        { "prompt": "Define \"done\" in observable terms.", "produces": "text" },
+        { "prompt": "Choose the smallest first move", "produces": "text", "expects": "call", "options": ["Ask someone", "Try it", "Read up"] }
+      ],
+      "uses": 4,
+      "createdAt": "2026-11-20T09:00:00.000Z",
+      "updatedAt": "2026-11-26T10:00:00.000Z"
+    },
+    {
+      "id": "wf:m1b:1",
+      "label": "Weekly review",
+      "gap": "",
+      "version": 1,
+      "steps": [
+        { "prompt": "Clear the inbox", "produces": "action" },
+        { "prompt": "Pick the three things that matter", "produces": "text", "expects": "decide" }
+      ],
+      "uses": 0,
+      "createdAt": "2026-11-28T09:00:00.000Z",
+      "updatedAt": "2026-11-28T09:00:00.000Z"
+    },
+    {
+      "id": "wf:old:2",
+      "name": "Pack for a trip",
+      "steps": ["Passport", { "title": "Which bag?", "decision": { "options": ["Big", "Small"] } }, { "prompt": "Book the taxi", "produces": "action" }],
+      "createdAt": "2026-11-10T09:00:00.000Z"
+    },
+    {
+      "id": "wf:m1c:3",
+      "label": "",
+      "gap": "Nothing in it yet",
+      "steps": [],
+      "createdAt": "2026-11-29T09:00:00.000Z",
+      "updatedAt": "2026-11-29T09:00:00.000Z"
+    },
+    {
+      "id": "wf:m1d:4",
+      "label": "Clarify the problem",
+      "steps": ["Say it out loud"],
+      "createdAt": "2026-11-29T10:00:00.000Z",
+      "updatedAt": "2026-11-29T10:00:00.000Z",
+      "extra": { "kept": "in the old database only" }
+    },
+    { "label": "No id, never saved by the library", "steps": ["x"] }
+  ]
+}

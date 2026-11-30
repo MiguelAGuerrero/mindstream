@@ -1,13 +1,17 @@
 // ---------------------------------------------------------------------------
-// The starter library, from docs/GENERIC_PROBLEM_SOLVING_WORKFLOWS.md. Seeded
-// once into an empty library; after that they are ordinary workflows the user
-// can edit or delete. Steps that produce a required output are calls (decisions).
+// Mindstream's starter routines, from docs/GENERIC_PROBLEM_SOLVING_WORKFLOWS.md
+// (they were the starter workflows before slice 4 of the runbook merge). They
+// are Mindstream's own content, not the runbook app's library. Brought in once,
+// by the workflows import, into a library that never had them (workflowImport.js);
+// after that they are ordinary routines the person can edit, copy or remove.
+// Steps that produce a required output are decisions (a step that gives a value,
+// with its choices kept on the step).
 // ---------------------------------------------------------------------------
-import { DECIDE } from "../../handoff/steps.js";
+import { DECIDE } from "../handoff/steps.js";
 
 const decide = (prompt, options = []) => ({ prompt, expects: DECIDE, options });
 
-export const DEFAULT_WORKFLOWS = Object.freeze([
+export const STARTER_ROUTINES = Object.freeze([
   {
     label: "Clarify the problem",
     gap: "The task is vague, overloaded, or emotionally noisy.",

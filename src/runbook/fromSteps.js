@@ -12,17 +12,23 @@
 import { editRoutine, readRoutine, routineNamed, runVerb } from "../engine/run";
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
+import { suggestName } from "../engine/values";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
 
-/** Decisions among `steps` made to give their value, with their options, on the items of `seq` (same order). */
-function markDecisions(data, seq, steps, env) {
+/**
+ * Decisions among `steps` made to give their value, with their options, on the items of `seq` (same order); a step
+ * that produces an action keeps that on its item (`produces`, a field the engine keeps and does not read).
+ */
+export function markDecisions(data, seq, steps, env) {
   const items = readRoutine(data, seq)?.items ?? [];
   const taken = new Set(items.map((i) => (typeof i.out === "string" ? i.out.toLowerCase() : "")).filter(Boolean));
   steps.forEach((s, k) => {
     const item = items[k];
+    if (item && s.produces === "action") data = patchItem(data, seq, item.id, { produces: "action" });
     if (!item || !isDecision(s)) return;
-    const name = valueName(s.prompt, taken);
+    // Named as Plan's "Gives…" suggests ("Choose the option…" → {option}), else by its words.
+    const name = valueName(suggestName(s.prompt) || s.prompt, taken);
     const r = editRoutine(data, seq, { kind: "gives", item: item.id, name }, env());
     if (!r.ok) return;
     const options = stepOptions(s);
@@ -63,4 +69,23 @@ export function routineFromSteps(data, words, steps, env) {
     next = r.data;
   }
   return { ok: true, data: markDecisions(next, made.routineId, list, env), routineId: made.routineId };
+}
+
+/**
+ * A routine run as the step `item` of `seq` (Focus asked the library for steps and a routine was chosen): the step
+ * broken down into one step, made a call to `routineId` — the step keeps its words, the routine runs inside it and
+ * hands its values back to it. A run on that step is then on the call (the engine's breakDown). Refused as the engine
+ * refuses (`not-a-step`, `self` for a routine that would call itself…). Answers { ok, data, seq, item: the call's id }.
+ */
+export function callInto(data, seq, item, routineId, env) {
+  const target = readRoutine(data, routineId);
+  if (!target || !target.named || target.removedAt) return refused(data, "gone");
+  const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [target.words] }, env());
+  if (!broken.ok) return refused(data, broken.reason ?? "cannot");
+  const sub = readRoutine(broken.data, seq)?.items.find((i) => i.id === item)?.ref;
+  const inner = sub ? readRoutine(broken.data, sub)?.items[0] : undefined;
+  if (!inner) return refused(data, "cannot");
+  const called = editRoutine(broken.data, sub, { kind: "toCall", item: inner.id, routine: routineId }, env());
+  if (!called.ok) return refused(data, called.reason ?? "cannot");
+  return { ok: true, data: called.data, seq: sub, item: inner.id };
 }

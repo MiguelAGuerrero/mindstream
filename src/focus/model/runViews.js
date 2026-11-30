@@ -2,11 +2,10 @@
 // What Focus's screens read from the runbook's data (slice 3): pure functions
 // of the engine's `Data`, in the shapes Focus's rail, board, trail, card and
 // routine editor draw. They read through the engine's own selectors
-// (`runnerView`, `seeItAll`, `planView`, `queueRows`) and never write.
+// (`runnerView`, `seeItAll`, `queueRows`) and never write.
 // ---------------------------------------------------------------------------
-import { currentRun, isRunning, openRuns, queueRows, readRoutine, readRun } from "../../engine/run";
-import { planView, runnerView, seeItAll } from "../../engine/runView";
-import { draftData, draftOf, hasChanges } from "../../engine/draft";
+import { currentRun, isRunning, queueRows, readRoutine, readRun } from "../../engine/run";
+import { partsText, runnerView, seeItAll, sinceWords } from "../../engine/runView";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const focusOf = (data, runId) => {
@@ -120,8 +119,14 @@ export function runCard(data, runId) {
   const decision = item && (item.expects === "decide" || item.expects === "call") ? { options: Array.isArray(item.options) ? item.options.filter((o) => typeof o === "string" && o) : [], name: typeof item.out === "string" ? item.out : null } : null;
   const f = focusOf(data, runId);
   const routine = readRoutine(data, v.routineId);
+  // Inside a For each: the item this round is on (the innermost), "photo 2 of 3: the boxer".
+  const each = [...v.values].reverse().find((x) => x.each) ?? null;
   return {
     ...v,
+    // The step's words with the values it reads in place ({name} where none is given yet).
+    shown: partsText(v.step.parts ?? []) || v.step.words,
+    each: each ? { name: each.name, text: each.text, n: each.each.n, of: each.each.of } : null,
+    waitingSince: v.waiting?.since ? sinceWords(v.waiting.since) : "",
     title: runTitle(data, runId),
     trail: [v.trail?.join(" › "), v.parent, v.depth > 1 ? v.level : ""].filter(Boolean).join("  ›  "),
     notes: typeof f.notes === "string" ? f.notes : "",
@@ -135,51 +140,5 @@ export function runCard(data, runId) {
   };
 }
 
-/** The named routines, by name: what Focus's board offers to Start or Edit (the library proper is slice 4). */
-export function routineList(data) {
-  const open = new Map(openRuns(data).map((r) => [r.routineId, r.id]));
-  return Object.keys(data.routines)
-    .map((id) => readRoutine(data, id))
-    .filter((r) => r && r.named && !r.removedAt)
-    .sort((a, b) => a.words.localeCompare(b.words) || (a.id < b.id ? -1 : 1))
-    .map((r) => {
-      const d = draftOf(data, r.id);
-      return { id: r.id, words: r.words, steps: r.items.length, draft: !!d, changed: hasChanges(d), runId: open.get(r.id) ?? null };
-    });
-}
-
-/**
- * The routine editor: the routine as its draft reads (Edit) or as saved, row by row (`planView`), and which rows can be
- * edited in it: the routine's own rows and those of a step broken down in it. Rows of another routine it calls are
- * shown (they are that routine's) but edited there.
- */
-export function routineEditor(data, routineId) {
-  const saved = readRoutine(data, routineId);
-  if (!saved || saved.removedAt) return null;
-  const d = draftOf(data, routineId);
-  const view = d ? draftData(data, routineId) : data;
-  const pv = planView(view, { routineId });
-  if (!pv) return null;
-  const mine = (seq) => seq === routineId || readRoutine(view, seq)?.named === false;
-  const rows = pv.rows.map((r) => {
-    const seq = readRoutine(view, r.seq);
-    return {
-      ...r,
-      key: r.path.join("/"),
-      editable: !!d && mine(r.seq) && !seq?.each && !seq?.any,
-      inBlock: !!(seq?.each || seq?.any),
-      // What a row is, in words, when it is more than a step.
-      note: r.each ? `For each ${r.each.item} in {${r.each.list}}` : r.any ? "In any order" : r.kind === "routine" && !r.broken ? (r.call?.removed ? "a routine (removed)" : "runs a routine") : r.kind === "wait" ? "a wait" : r.gives ? `gives {${r.gives}}` : "",
-    };
-  });
-  return {
-    routineId,
-    name: pv.name,
-    editing: !!d,
-    changed: hasChanges(d),
-    rows,
-    runId: pv.runId ?? null,
-    // Other named routines it could call (not itself; the engine refuses a routine that would call itself).
-    callable: routineList(data).filter((r) => r.id !== routineId),
-  };
-}
+// The library's views (the named routines, the routine editor) are the runbook's since slice 4: src/runbook/routineViews.js.
+export { routineList, routineEditor } from "../../runbook/routineViews";

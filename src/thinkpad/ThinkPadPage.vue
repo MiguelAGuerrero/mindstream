@@ -608,11 +608,11 @@ watch(
                         v-if="!surface.isAtRoot && !padStore.isSynthesisSurface && !padStore.isDraftHistoryView && workflowSlot.canUseWorkflow.value"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Use a workflow here: choose saved steps, written into this thread"
+                        title="Use a routine here: choose kept steps, written into this thread"
                         @click="workflowSlot.useWorkflow({ threadId: surface.surfaceHead, title: surface.currentGoal })"
                       >
                         <v-icon icon="mdi-format-list-numbered" size="14" />
-                        <span>Workflow</span>
+                        <span>Routine</span>
                       </button>
                       <button
                         v-if="padStore.isSynthesisSurface && !isDraftFrozen && padStore.quoteSources.length"

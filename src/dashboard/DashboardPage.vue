@@ -1,7 +1,7 @@
 <script setup>
 // The workspace's front door. Above the tools, "Pick up" lists what each tool
 // reports as unfinished (roadmap Phase 4): open threads in ThinkPad, open runs
-// and routine drafts in Focus (the runbook's, since slice 3), and requests still
+// in Focus and routine drafts in the library (the runbook's), and requests still
 // waiting on a reply. Each
 // shows its one next step and opens exactly where it left off. Home only
 // lists what the tools report; it reads no tool's data itself.
@@ -41,7 +41,8 @@ function waited(iso) {
 // adds nothing of its own, so a row cannot be listed without a way to end it
 // (src/lifecycle.contract.test.js checks that).
 const sources = [
-  { store: runs, to: (l) => ({ name: "focus", query: l.place.run ? { run: l.place.run } : { routine: l.place.routine } }), meta: (l) => (l.since && /^Paused/.test(l.next) ? `waiting ${waited(l.since)}` : "") },
+  // A run opens in Focus; a routine's draft in the library, where it is edited (slice 4).
+  { store: runs, to: (l) => (l.place.run ? { name: "focus", query: { run: l.place.run } } : { name: "workflows", query: { id: l.place.routine } }), meta: (l) => (l.since && /^Paused/.test(l.next) ? `waiting ${waited(l.since)}` : "") },
   { store: pads, to: (l) => ({ name: "thinkpad", query: { pad: l.place.pad, thread: l.place.thread } }), meta: (l) => l.where },
   { store: handoffs, to: (l) => handoffs.routeFor({ id: l.place.handoff, to: { tool: l.tool } }), meta: (l) => l.where },
 ];

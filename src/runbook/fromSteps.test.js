@@ -23,7 +23,7 @@ describe("steps into a step (Decompose)", () => {
     const v = runnerView(r.data, runId);
     expect(v).toMatchObject({ depth: 2, level: "Plan the move" });
     expect(v.step.words).toBe("Find a van");
-    expect(r.data.routines[r.seq].items[1]).toMatchObject({ text: "Which day?", out: "Which day?", expects: "decide", options: ["Sat", "Sun"] });
+    expect(r.data.routines[r.seq].items[1]).toMatchObject({ text: "Which day?", out: "day", expects: "decide", options: ["Sat", "Sun"] });
   });
 
   it("refuses nothing to break into, and what the engine refuses", () => {
@@ -41,7 +41,7 @@ describe("a routine from steps (a request that arrives with them)", () => {
     const one = routineFromSteps(emptyData(), "Research", steps, env);
     expect(one.ok).toBe(true);
     expect(readRoutine(one.data, one.routineId)).toMatchObject({ words: "Research", named: true });
-    expect(one.data.routines[one.routineId].items[1]).toMatchObject({ out: "Decide", options: ["A"] });
+    expect(one.data.routines[one.routineId].items[1]).toMatchObject({ out: "decide", options: ["A"] });
     const again = routineFromSteps(one.data, "Research", steps, env);
     expect(again.routineId).toBe(one.routineId);
     expect(again.data).toBe(one.data);

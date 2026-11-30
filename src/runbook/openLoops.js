@@ -10,11 +10,14 @@
 //                  on a wait.
 //   a one-off task ends by Done, from its row (with Undo)
 //   an open draft  ends by Cancel (the saved routine stays as it was; Undo
-//                  brings the draft back when it held changes)
+//                  brings the draft back when it held changes). Since slice 4
+//                  it is the routine library's (Workflows, `/workflows?id=<id>`),
+//                  where routines are edited.
 // ---------------------------------------------------------------------------
 import { isRunning, openRuns, readRoutine } from "../engine/run";
 import { runnerView } from "../engine/runView";
-import { draftOf, hasChanges } from "../engine/draft";
+import { draftOf } from "../engine/draft";
+import { draftChanged, draftChanges } from "./routineMeta";
 
 const own = (records, id) => (Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
@@ -47,21 +50,21 @@ export function openLoopsForRunbook(data) {
   const drafts = Object.keys(data.routines)
     .filter((id) => draftOf(data, id) && !own(data.routines, id)?.removedAt)
     .map((id) => {
-      const d = draftOf(data, id);
       const words = own(data.routines, id)?.words ?? "";
+      const n = draftChanges(data, id);
       return {
-        tool: "focus",
+        tool: "workflows",
         id: `draft:${id}`,
         title: words,
-        next: hasChanges(d) ? `Editing: ${d.log.length} unsaved ${d.log.length === 1 ? "change" : "changes"}` : "Editing",
-        where: "Focus",
+        next: n ? `Editing: ${n} unsaved ${n === 1 ? "change" : "changes"}` : "Editing",
+        where: "Routines",
         place: { routine: id },
         end: {
           label: "Cancel edit",
           action: "cancelDraft",
           args: { routineId: id },
           // Only when Cancel throws changes away: then the store's Undo slot holds exactly that Cancel.
-          ...(hasChanges(d) && { undo: "undoLast", done: `Discarded changes to “${words}”.` }),
+          ...(draftChanged(data, id) && { undo: "undoLast", done: `Discarded changes to “${words}”.` }),
         },
       };
     });

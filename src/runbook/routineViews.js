@@ -1,0 +1,117 @@
+// ---------------------------------------------------------------------------
+// What the routine library (Workflows) reads from the runbook's data (slice 4):
+// pure functions of the engine's `Data`, in the shapes the library's list, its
+// picker and the routine editor draw. They read through the engine's own
+// selectors (`planView`, places) and routineMeta.js, and never write.
+// ---------------------------------------------------------------------------
+import { openRuns, readRoutine } from "../engine/run";
+import { namesOffered, planView } from "../engine/runView";
+import { draftData, draftOf } from "../engine/draft";
+import { placesShown } from "../engine/places";
+import { draftChanged, draftChanges, savedGap, shownGap, shownItemMeta, versionOf } from "./routineMeta";
+
+const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
+const fold = (s) => (typeof s === "string" ? s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "") : "");
+
+/**
+ * The named routines, by name (the library): each with its gap line, step count, whether it is being edited, and its
+ * open run. `query`: only those whose name, gap line or step words hold it (case and accents aside).
+ */
+export function routineList(data, query = "") {
+  const open = new Map(openRuns(data).map((r) => [r.routineId, r.id]));
+  const q = fold(query).trim();
+  return Object.keys(data.routines)
+    .map((id) => readRoutine(data, id))
+    .filter((r) => r && r.named && !r.removedAt && !r.task)
+    .filter((r) => !q || [r.words, savedGap(data, r.id), ...r.items.map((i) => i.text ?? i.wait ?? "")].some((t) => fold(t).includes(q)))
+    .sort((a, b) => a.words.localeCompare(b.words) || (a.id < b.id ? -1 : 1))
+    .map((r) => {
+      const d = draftOf(data, r.id);
+      return {
+        id: r.id,
+        words: r.words,
+        gap: savedGap(data, r.id),
+        steps: r.items.length,
+        draft: !!d,
+        changed: draftChanged(data, r.id),
+        runId: open.get(r.id) ?? null,
+      };
+    });
+}
+
+/** The row's words as the editor says what it is, when it is more than a step. */
+function noteOf(r, meta) {
+  if (r.each) return r.each.kept ? "a list kept in the routine" : r.each.own ? "its own list, asked when it runs" : `over {${r.each.list}}, given above`;
+  if (r.any) return "parts done in any order";
+  if (r.kind === "routine" && !r.broken) {
+    if (r.call?.removed) return "a routine (removed)";
+    const withs = (r.call?.inputs ?? []).map((i) => (i.mode === "name" ? (i.name.toLowerCase() === i.input.toLowerCase() ? `with {${i.input}}` : `with {${i.name}} as ${i.input}`) : i.mode === "typed" ? `with “${i.typed}” as ${i.input}` : `asks {${i.input}}`));
+    return ["runs a routine", ...withs].join(" · ");
+  }
+  if (r.kind === "wait") return "a wait";
+  const bits = [];
+  if (r.gives) bits.push(`gives {${r.gives}}`);
+  if (meta?.options?.length) bits.push(`choose: ${meta.options.join(" / ")}`);
+  if (meta?.produces === "action") bits.push("an action");
+  if (r.asks?.length) bits.push(`asks ${r.asks.map((n) => `{${n}}`).join(", ")}`);
+  return bits.join(" · ");
+}
+
+/**
+ * The routine editor: the routine as its draft reads (Edit) or as saved, row by row (`planView`), and which rows can be
+ * edited in it — the routine's own rows and those of its own smaller sequences (a step broken down, a For each, an In
+ * any order block). A routine it calls is its call's row only: its own rows are edited in it.
+ */
+export function routineEditor(data, routineId) {
+  const saved = readRoutine(data, routineId);
+  if (!saved || saved.removedAt || !saved.named) return null;
+  const d = draftOf(data, routineId);
+  const view = d ? draftData(data, routineId) : data;
+  const pv = planView(view, { routineId });
+  if (!pv) return null;
+  const mine = (seq) => seq === routineId || readRoutine(view, seq)?.named === false;
+  const raw = (seq, itemId) => (own(view.routines, seq)?.items ?? []).find((i) => i && i.id === itemId);
+  // Rows of another routine it calls are that routine's: shown by the call's row only, edited in that routine.
+  const calls = new Set(pv.rows.filter((r) => r.kind === "routine" && r.ref && readRoutine(view, r.ref)?.named).map((r) => r.path.join("/")));
+  const insideCall = (r) => r.path.some((_, i) => i < r.path.length - 1 && calls.has(r.path.slice(0, i + 1).join("/")));
+  const rows = pv.rows.filter((r) => !insideCall(r)).map((r) => {
+    const seq = readRoutine(view, r.seq);
+    const item = raw(r.seq, r.itemId);
+    const meta = r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null;
+    const index = seq ? seq.items.findIndex((i) => i.id === r.itemId) : -1;
+    const ref = r.ref ? readRoutine(view, r.ref) : null;
+    return {
+      ...r,
+      key: r.path.join("/"),
+      editable: !!d && mine(r.seq),
+      inBlock: !!(seq?.each || seq?.any),
+      inAny: !!seq?.any,
+      index,
+      // A block of its own (a step broken down, a For each, an In any order block): steps can be added inside it.
+      opens: !!r.ref && ref?.named === false,
+      meta,
+      // Only a plain step gives a value; a step with a value can offer choices.
+      canGive: r.kind === "step" && !r.ref && !r.slot,
+      note: noteOf(r, meta),
+    };
+  });
+  const routineRec = own(view.routines, routineId);
+  return {
+    routineId,
+    name: pv.name,
+    gap: d ? shownGap(data, routineId) : savedGap(data, routineId),
+    version: versionOf(data, routineId),
+    editing: !!d,
+    changed: draftChanged(data, routineId),
+    changes: draftChanges(data, routineId),
+    rows,
+    divider: pv.divider ?? null,
+    places: placesShown(routineRec?.places),
+    runId: pv.runId ?? null,
+    // The names given in it: what a For each can go over, and what a call's input can be given.
+    names: namesOffered(pv.rows, { mode: "end" }),
+    // Other named routines it could call (not itself; the engine refuses a routine that would call itself).
+    callable: routineList(data).filter((r) => r.id !== routineId),
+    fromWorkflow: typeof own(data.routines, routineId)?.workflow?.id === "string",
+  };
+}

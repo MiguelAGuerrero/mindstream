@@ -17,12 +17,10 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { usePadStore } from "./thinkpad/store/padStore";
-import { useWorkflowStore } from "./workflows/store/workflowStore";
 import { useShelfStore } from "./shelf/shelfStore";
 import { useHandoffStore } from "./handoff/handoffStore";
 import { useRunbookStore } from "./runbook/store/runbookStore";
 import thinkpad from "./thinkpad/lifecycle";
-import workflows from "./workflows/lifecycle";
 import shelf from "./shelf/lifecycle";
 import handoff from "./handoff/lifecycle";
 import runbook from "./runbook/lifecycle";
@@ -35,7 +33,6 @@ import { makeTestEnv } from "./thinkpad/domain/__testkit__";
 
 const TOOLS = [
   { name: "thinkpad", manifest: thinkpad, useStore: usePadStore },
-  { name: "workflows", manifest: workflows, useStore: useWorkflowStore },
   { name: "shelf", manifest: shelf, useStore: useShelfStore },
   { name: "handoff", manifest: handoff, useStore: useHandoffStore },
   { name: "runbook", manifest: runbook, useStore: useRunbookStore },

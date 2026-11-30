@@ -46,8 +46,9 @@ export const TOOLS = Object.freeze([
   }),
   Object.freeze({
     id: "workflows",
-    name: "Workflows",
-    job: "Save steps as workflows and reuse them to decompose a focus or start a routine.",
+    // The routine library since slice 4 of the runbook merge (its id and route keep the old name).
+    name: "Routines",
+    job: "Keep routines in your own words, find them, and run them again.",
     route: Object.freeze({ name: "workflows" }),
     icon: "mdi-format-list-numbered",
     receives: Object.freeze({ wants: Object.freeze([WANTS.CHOOSE_STEPS, WANTS.KEEP]), steps: "any" }),

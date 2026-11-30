@@ -5,7 +5,13 @@
 // out, Decompose (break this step into smaller ones), and Pause (Park) with an
 // optional note. A step that gives a value has its field; a decision its
 // choices. End (×) ends the whole run where it stands.
+//
+// Slice 4: the step's words show the values it reads in place; a values row
+// lists what the run has been given; inside a For each, the item this round is
+// on; a step that gives a list a For each goes over has a list editor; on an In
+// any order block, its parts to choose from; on a wait, since when.
 import { computed } from "vue";
+import ListField from "./ListField.vue";
 
 const props = defineProps({
   /** The card (runViews.runCard): the engine's runnerView plus Focus's own lines. */
@@ -30,16 +36,19 @@ const emit = defineEmits([
   "cancel-awaiting",
   "type",
   "choose",
+  "take-part",
 ]);
 
 const c = computed(() => props.card);
 const nextLabel = computed(() =>
-  c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? (c.value.choose?.take?.resume ? "Resume part" : "Start part") : "Next",
+  c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
 );
 const nextIcon = computed(() => (c.value.next === "done" ? "mdi-check" : "mdi-arrow-right"));
 /** The fields under the step: a decision's own field is its choices (or a free answer). */
 const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
-const values = computed(() => c.value.values.filter((v) => !c.value.fields.some((f) => f.name === v.name)));
+const values = computed(() => c.value.values.filter((v) => !v.each && !c.value.fields.some((f) => f.name === v.name)));
+const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
+const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 </script>
 
 <template>
@@ -83,18 +92,28 @@ const values = computed(() => c.value.values.filter((v) => !c.value.fields.some(
           </v-chip>
         </div>
         <p class="srun-eyebrow">{{ c.waiting ? "WAITING FOR" : "FOCUSING ON" }}</p>
-        <h2 class="srun-focus">{{ c.step.words }}</h2>
+        <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
+        <h2 class="srun-focus">{{ c.shown }}</h2>
+        <p v-if="c.waiting" class="srun-notes text-medium-emphasis">Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}. Press “It’s happened” when it has.</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
         <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>
         <ul v-if="values.length" class="srun-values" aria-label="Values">
-          <li v-for="v in values" :key="`${v.level}:${v.name}`" class="srun-result">
-            <v-icon size="16" icon="mdi-subdirectory-arrow-right" class="mr-1" />{{ v.name }}: {{ v.text }}
+          <li v-for="v in values" :key="`${v.level}:${v.name}`" class="srun-value">
+            <span class="srun-value__name">{{ v.name }}</span> {{ v.text }}
           </li>
         </ul>
 
         <!-- A step that gives a value (or asks for one): its field. -->
         <div v-for="f in fields" :key="f.name" class="srun-field">
+          <ListField
+            v-if="f.list"
+            :name="f.name"
+            :items="f.items ?? []"
+            :asked="!f.gives"
+            @change="(items) => emit('type', { name: f.name, text: '', items })"
+          />
           <v-text-field
+            v-else
             :model-value="f.text"
             :label="f.gives ? f.name : `${f.name} (asked)`"
             variant="outlined"
@@ -106,8 +125,19 @@ const values = computed(() => c.value.values.filter((v) => !c.value.fields.some(
 
         <!-- In any order: the parts to take up. -->
         <div v-if="c.choose" class="srun-decide" role="group" aria-label="Parts">
-          <p class="srun-decide__label"><v-icon size="14" icon="mdi-call-split" class="mr-1" />IN ANY ORDER</p>
-          <p v-for="p in c.choose.parts" :key="p.item" class="srun-notes text-medium-emphasis">{{ p.words }} · {{ p.state }}</p>
+          <p class="srun-decide__label">PICK A PART</p>
+          <ul class="srun-parts">
+            <li v-for="p in c.choose.parts" :key="p.item">
+              <button v-if="openPart(p)" type="button" class="srun-part" @click="emit('take-part', p.item)">
+                <span class="srun-part__words">{{ p.words }}</span>
+                <span class="srun-part__state">{{ PART_STATE[p.state] ?? p.state }}</span>
+              </button>
+              <span v-else class="srun-part srun-part--ended">
+                <span class="srun-part__words">{{ p.words }}</span>
+                <span class="srun-part__state">{{ PART_STATE[p.state] ?? p.state }}</span>
+              </span>
+            </li>
+          </ul>
         </div>
       </div>
 
@@ -259,9 +289,65 @@ const values = computed(() => c.value.values.filter((v) => !c.value.fields.some(
 }
 
 .srun-values {
-  margin: 0 0 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 0.75rem;
   padding: 0;
   list-style: none;
+  font-size: 0.85rem;
+}
+
+.srun-value__name {
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.srun-value__name::after {
+  content: ":";
+}
+
+.srun-each {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.srun-parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.srun-parts li {
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.srun-part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.srun-part--ended {
+  cursor: default;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.srun-part__state {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 .srun-field {

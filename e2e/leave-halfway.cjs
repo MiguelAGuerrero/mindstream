@@ -8,6 +8,7 @@
 //
 //   npm run test:e2e            starts its own dev server
 //   E2E_URL=http://… npm run test:e2e   uses a server that is already running
+//   E2E_ONLY=<regex> npm run test:e2e    runs only the flows whose names match
 //
 // When you add something a person can start, add its flow here.
 
@@ -257,7 +258,8 @@ const FLOWS = {
     await page.goto(`${BASE}/runbook`);
     await page.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator('[aria-label="Import preview"]').count()), "the preview is still there after walking away");
-    check(/Stored: 0 routines, 0 runs\./.test(await page.locator('[data-test="runbook-stored"]').innerText()), "something was written");
+    // Home brought in the starter routines (the one-time workflows import, slice 4); the preview wrote nothing.
+    check(/Stored: 5 routines, 0 runs\./.test(await page.locator('[data-test="runbook-stored"]').innerText()), "something was written");
     // Cancel from the preview itself.
     await chooseRunbookBackup(page, "p115-backup.json");
     await tap(page, page.getByRole("button", { name: "Cancel" }));
@@ -290,14 +292,130 @@ const FLOWS = {
     await goHome(page);
   },
 
-  "running a workflow as a context leaves nothing waiting": async (page) => {
+  // Runbook merge, slice 4: Workflows is the routine library.
+  "starting a routine from the library leaves nothing waiting, and its run is ended from Home": async (page) => {
     await page.goto(`${BASE}/workflows`);
-    await tap(page, page.getByText("Research and synthesize"));
-    await tap(page, page.getByRole("button", { name: /Run as new context/ }));
-    await tap(page, page.getByRole("button", { name: "Start focus" }));
+    await tap(page, page.getByRole("button", { name: "Start Research and synthesize" }));
+    await page.locator(".srun-focus", { hasText: "Define the research question" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
-    check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), `something is waiting: ${JSON.stringify(await pickUp(page))}`);
-    await assertEveryRowCanBeEnded(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /Waiting on/.test(r)), `something is waiting: ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Running: Define the research question/.test(r)), `expected the run on Home, saw ${JSON.stringify(rows)}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Research and synthesize" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "an edit that adds a For each, walked away from, is listed on Home and cancelled there": async (page) => {
+    await newRoutine(page, "Edit the photos", ["List the photos"]);
+    await rowMenu(page, "List the photos", "Gives a value");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await tap(page, page.getByRole("button", { name: "For each" }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
+    await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), "the draft did not survive a reload");
+    // It opens where it is edited, with its Cancel there too.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Edit the photos" }));
+    await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
+    check(await page.getByRole("button", { name: "Cancel" }).count(), "no Cancel where the draft opens");
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "Cancel edit" }));
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft is still listed after Cancel edit");
+    await page.reload();
+    await page.waitForTimeout(800);
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft came back after a reload");
+  },
+
+  "a run taken into an In any order block and walked away from is picked up from Home and ended": async (page) => {
+    await newRoutine(page, "Send the prints", ["Print them"]);
+    await tap(page, page.getByRole("button", { name: "In any order" }));
+    await page.locator(".v-dialog textarea").first().fill("Email Ann\nEmail Bo");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.locator(".srun-focus", { hasText: "Print them" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await tap(page, page.locator(".srun-part", { hasText: "Email Bo" }));
+    await page.locator(".srun-focus", { hasText: "Email Bo" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running: Email Bo/.test(r)), `expected the run inside the part, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Send the prints" }));
+    await page.locator(".srun-focus", { hasText: "Email Bo" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "a focus that asked the library for a routine and was walked away from stops waiting from Home": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Plan the move");
+    await field.press("Enter");
+    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.locator(".composer-sources .v-btn", { hasText: "A routine" }));
+    await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Waiting on Routines/.test(r)), `expected a Waiting on Routines row, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Stop waiting" }));
+    check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), "still waiting after Stop waiting");
+    // Asked again and answered: the routine runs at the step that asked.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Plan the move" }));
+    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.locator(".composer-sources .v-btn", { hasText: "A routine" }));
+    await tap(page, page.locator(".v-radio", { hasText: "Make a decision" }));
+    await tap(page, page.getByRole("button", { name: "Use this routine" }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: /^Start/ }));
+    await page.locator(".srun-focus", { hasText: "State the decision to be made." }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), `still waiting: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "the library's workflows are brought in as routines once, and the old database is left as it was": async (page) => {
+    await page.goto(`${BASE}/mindstream-icon.svg`);
+    const workflows = require("../src/runbook/fixtures/workflows/workflows.json").workflows;
+    await page.evaluate((records) => new Promise((resolve, reject) => {
+      localStorage.setItem("mindstream.workflows.seeded", "1");
+      const open = indexedDB.open("mindstream_workflows", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("workflowsV1", { keyPath: "id" });
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("workflowsV1", "readwrite");
+        for (const r of records) if (r.id !== undefined) tx.objectStore("workflowsV1").put(r);
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    }), workflows);
+    const oldDb = () => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_workflows");
+      open.onsuccess = () => {
+        const all = open.result.transaction("workflowsV1").objectStore("workflowsV1").getAll();
+        all.onsuccess = () => { const v = open.result.version; open.result.close(); resolve(JSON.stringify({ v, records: all.result, seeded: localStorage.getItem("mindstream.workflows.seeded") })); };
+      };
+    }));
+    const before = await oldDb();
+    const names = async () => page.locator(".rt-lib__name").allInnerTexts();
+    await page.goto(`${BASE}/workflows`);
+    await page.locator(".rt-lib__name").first().waitFor({ state: "visible", timeout: 8000 });
+    const first = await names();
+    const want = ["Clarify the problem", "Clarify the problem (2)", "Pack for a trip", "Untitled workflow", "Weekly review"];
+    check(JSON.stringify(first) === JSON.stringify(want), `brought in: ${JSON.stringify(first)}`);
+    await page.reload();
+    await page.locator(".rt-lib__name").first().waitFor({ state: "visible", timeout: 8000 });
+    check(JSON.stringify(await names()) === JSON.stringify(want), `brought in again after a reload: ${JSON.stringify(await names())}`);
+    check((await oldDb()) === before, "the old workflows database changed");
+    // A decision written as expects "call" is a step that gives a value, with its choices.
+    await tap(page, page.locator(".rt-lib__row").first()); // "Clarify the problem", first by name
+    await page.locator(".rt-row", { hasText: "choose: Ask someone / Try it / Read up" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/vague, overloaded/.test(await page.locator(".rt-editor__gap").innerText()), "the gap line was not kept");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
   },
 };
 
@@ -309,11 +427,11 @@ async function endRun(page) {
   await page.waitForTimeout(300);
 }
 
-/** In Focus: New routine, named, with these steps added in its draft (left open, editing). */
+/** In the routine library: New, named, with these steps added in its draft (left open, editing). */
 async function newRoutine(page, name, steps) {
-  await page.goto(`${BASE}/focus`);
-  await tap(page, page.getByRole("button", { name: "New routine" }));
-  await page.locator(".v-dialog textarea").first().fill(name);
+  await page.goto(`${BASE}/workflows`);
+  await tap(page, page.getByRole("button", { name: "New", exact: true }));
+  await page.getByLabel("What is it called?").fill(name);
   await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
   for (const s of steps) {
     const add = page.getByLabel("Add a step");
@@ -321,6 +439,12 @@ async function newRoutine(page, name, steps) {
     await add.press("Enter");
     await page.waitForTimeout(250);
   }
+}
+
+/** In the routine editor: a row's ⋯ menu, then one of its items. */
+async function rowMenu(page, words, item) {
+  await tap(page, page.getByRole("button", { name: `Change ${words}` }));
+  await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: item }));
 }
 
 /** On /runbook, Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
@@ -350,8 +474,11 @@ async function waitForServer(url, ms = 30000) {
   }
   const browser = await chromium.launch();
   const failures = [];
+  let ran = 0;
   try {
     for (const [name, flow] of Object.entries(FLOWS)) {
+      if (process.env.E2E_ONLY && !new RegExp(process.env.E2E_ONLY, "i").test(name)) continue;
+      ran++;
       let error = null;
       for (let attempt = 1; attempt <= 2; attempt++) {
         // A fresh browser context per attempt: empty storage, nothing carried over.
@@ -378,6 +505,6 @@ async function waitForServer(url, ms = 30000) {
     await browser.close();
     if (server) { try { process.kill(-server.pid); } catch { /* already gone */ } }
   }
-  console.log(failures.length ? `\n${failures.length} of ${Object.keys(FLOWS).length} flows failed` : `\nall ${Object.keys(FLOWS).length} flows passed`);
+  console.log(failures.length ? `\n${failures.length} of ${ran} flows failed` : `\nall ${ran} flows passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

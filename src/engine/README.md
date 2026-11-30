@@ -2,7 +2,7 @@
 
 The model for routines and runs, ported from the runbook app (repo `wanderment`, `src/domain/`) in slice 1 of the
 merge (roadmap Revision 43). It is the one TypeScript folder in Mindstream: Vite and vitest compile it as they find
-it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Since slice 2 the runbook store (`src/runbook/`) holds its data; since slice 3 Focus is its run view.
+it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Since slice 2 the runbook store (`src/runbook/`) holds its data; since slice 3 Focus is its run view; since slice 4 the routine library (`/workflows`) is where its routines are kept and edited. What a routine keeps beyond the engine (a workflow's gap line, version, a step's `produces` and a decision's options) is in `src/runbook/routineMeta.js`, as fields the engine keeps and does not read.
 
 **It was moved, not rewritten.** `run.ts` (about 4,150 lines) is correct mainly because of its tests. Change it only
 with a failing test first, and keep the ported tests passing unchanged.

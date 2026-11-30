@@ -82,7 +82,7 @@ watch(() => props.cards.at(-1)?.title, pinToCurrent, { flush: "post" });
         Edit routine
       </v-btn>
       <v-btn v-if="props.canSave" size="small" variant="text" prepend-icon="mdi-content-save-outline" class="ctx-steps__save" @click="emit('save-workflow')">
-        Save as workflow
+        Keep as a routine
       </v-btn>
     </section>
   </aside>

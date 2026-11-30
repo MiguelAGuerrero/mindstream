@@ -29,7 +29,7 @@ import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
 import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
 import { noticeFor, runnerView } from "../../engine/runView";
-import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, draftOf, hasChanges, saveDraft as engineSaveDraft } from "../../engine/draft";
+import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, saveDraft as engineSaveDraft } from "../../engine/draft";
 import { whatChanged } from "../../engine/said";
 import { emptyData } from "../../engine/types";
 import { fromBackup } from "../../engine/backup";
@@ -37,8 +37,11 @@ import { planImport } from "../../engine/importPlan";
 import { importChanges, importHolds, importRemovesAll } from "../../engine/importText";
 import { loadData, loadMeta, writeChanges } from "../persistence/runbookDb";
 import { readFocusContexts } from "../persistence/focusContexts";
+import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
-import { routineFromSteps, stepsInto } from "../fromSteps";
+import { importWorkflows as bringInWorkflows } from "../workflowImport";
+import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../fromSteps";
+import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 
 const CHANNEL = "mindstream_runbook";
@@ -54,6 +57,8 @@ const makeEnv = () => ({ now: new Date().toISOString(), id: newId });
 const LOADING = { ok: false, reason: "loading" };
 /** The meta record that says Focus's contexts were brought in (slice 3). */
 const FOCUS_IMPORT = "focusImport";
+/** The meta record that says the library's workflows were brought in as routines (slice 4). */
+const WORKFLOWS_IMPORT = "workflowsImport";
 
 const q = (words) => `“${words ?? ""}”`;
 const nameOf = (data, runId) => {
@@ -124,6 +129,8 @@ export const useRunbookStore = defineStore("runbook", () => {
   const notice = shallowRef(null);
   /** The one-time import of Focus's contexts, once done: { at, report } (the meta record), else null. */
   const focusImport = shallowRef(null);
+  /** The one-time import of the library's workflows, once done: { at, found, report } (the meta record), else null. */
+  const workflowsImport = shallowRef(null);
   /** Meta records to write with the next save (in the same transaction as the data). */
   let pendingMeta = [];
 
@@ -183,6 +190,7 @@ export const useRunbookStore = defineStore("runbook", () => {
           data.value = loaded;
           saved = loaded;
           focusImport.value = await loadMeta(FOCUS_IMPORT);
+          workflowsImport.value = await loadMeta(WORKFLOWS_IMPORT);
           ready.value = true;
           loadError.value = null;
           watchOtherTabs();
@@ -226,6 +234,8 @@ export const useRunbookStore = defineStore("runbook", () => {
       }
       const meta = await loadMeta(FOCUS_IMPORT).catch(() => null);
       if (meta) focusImport.value = meta;
+      const wfMeta = await loadMeta(WORKFLOWS_IMPORT).catch(() => null);
+      if (wfMeta) workflowsImport.value = wfMeta;
       const r = rebase(saved, data.value, loaded);
       saved = r.saved;
       if (r.changed) {
@@ -392,6 +402,59 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, runId: started.runId, routineId: made.routineId };
   }
 
+  /**
+   * A routine chosen for the step `item` of `seq` (Focus asked the library for steps): the step broken down into one
+   * step that runs the routine (a call), so the step keeps its words and the routine runs inside it, its values handed
+   * back to it. A run on that step is then on the call. One write, one Undo. Answers { ok, seq, item: the call's }.
+   */
+  function callInto({ seq, item, routineId } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const what = whatChanged(before, { kind: "editRoutine", routineId: seq, edit: { kind: "breakDown", item, steps: [] } });
+    const r = engineCallInto(before, seq, item, routineId, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    say(what, true);
+    return { ok: true, seq: r.seq, item: r.item };
+  }
+
+  /**
+   * Steps handed over to be kept (another tool's "keep"): a named routine of them, made now (the same one when one of
+   * that name already has exactly these steps). With Undo. Answers { ok, routineId }.
+   */
+  function keepSteps({ words, steps } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const made = routineFromSteps(before, words, steps, makeEnv);
+    if (!made.ok) return { ok: false, reason: made.reason };
+    if (made.data !== before) {
+      commit(made.data);
+      const said = `Kept ${q(made.data.routines[made.routineId]?.words)}`;
+      undo.value = { entry: undoEntry(before, made.data), said, verb: "keep" };
+      say(said, true);
+    }
+    return { ok: true, routineId: made.routineId };
+  }
+
+  /**
+   * Copy: a new routine with this one's steps (and its gap line and steps' kinds) under a new name. Not the workflow it
+   * was brought in from, and its own version 1. With Undo. Refused `same-name` for a name in use.
+   */
+  function copyRoutine({ routineId, words } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = engineEditRoutine(before, routineId, { kind: "copy", words: typeof words === "string" ? words : "" }, makeEnv());
+    if (!r.ok) return { ok: false, reason: r.reason ?? "cannot" };
+    const { workflow: _w, starter: _s, version: _v, ...copy } = r.data.routines[r.routineId];
+    const next = { ...r.data, routines: { ...r.data.routines, [r.routineId]: copy } };
+    commit(next);
+    const said = `Copied to ${q(copy.words)}`;
+    undo.value = { entry: undoEntry(before, next), said, verb: "copy" };
+    say(said, true);
+    return { ok: true, routineId: r.routineId };
+  }
+
   // ── what ties a run to other tools (Focus's side of a request) ──
 
   /** Patches the run's `focus` field (a field the engine keeps and does not read), copy-on-write. */
@@ -459,6 +522,46 @@ export const useRunbookStore = defineStore("runbook", () => {
     return importing;
   }
 
+  // ── the library's workflows, brought in once ──
+
+  /**
+   * Reads the workflow library's old database (never changing it) and brings each workflow in as a routine
+   * (`workflowImport.js`), once; with no workflows there and a library never seeded, the starter routines instead. The
+   * meta record `workflowsImport` says it was done and what became of each, written in the same transaction as the
+   * routines. Already done: nothing happens. Answers { ok, done?: true, report }.
+   */
+  let importingWorkflows = null;
+  function importWorkflows({ read = readOldWorkflows, seeded = wasSeeded } = {}) {
+    if (!ready.value) return Promise.resolve(LOADING);
+    if (workflowsImport.value) return Promise.resolve({ ok: true, done: true, report: workflowsImport.value.report });
+    if (!importingWorkflows) {
+      importingWorkflows = (async () => {
+        let records;
+        try {
+          records = await read();
+        } catch (error) {
+          return { ok: false, reason: "unreadable", message: error?.message ?? String(error) };
+        }
+        if (workflowsImport.value) return { ok: true, done: true, report: workflowsImport.value.report };
+        const { data: next, report } = bringInWorkflows(data.value, records, makeEnv, { starters: !seeded() });
+        const record = { key: WORKFLOWS_IMPORT, at: new Date().toISOString(), found: records.length, report };
+        pendingMeta = [...pendingMeta, record];
+        workflowsImport.value = record;
+        if (next !== data.value) {
+          data.value = next;
+          undo.value = null;
+        }
+        await flush();
+        const n = report.routines;
+        if (n) say(`Brought in ${n} ${n === 1 ? "workflow" : "workflows"} as routines`);
+        return { ok: true, report };
+      })().finally(() => {
+        importingWorkflows = null;
+      });
+    }
+    return importingWorkflows;
+  }
+
   // ── drafts (Edit, then Save or Cancel) ──
 
   /** A draft's result put in the store; with `said`, it leaves an Undo that steps back through the draft. */
@@ -490,24 +593,47 @@ export const useRunbookStore = defineStore("runbook", () => {
     return drafted(routineId, r, r.ok ? (r.said ?? "") : undefined);
   }
 
-  /** Save: the draft made the routine's, in one write, with one Undo. `anyway`: saved over changes made elsewhere. */
+  /**
+   * Save: the draft made the routine's, in one write, with one Undo. `anyway`: saved over changes made elsewhere. The
+   * draft's meta (gap line, steps' kinds) is applied in the same write, and a Save that changed anything bumps the
+   * routine's version (routineMeta.js).
+   */
   function saveDraft({ routineId, anyway = false } = {}) {
     if (!ready.value) return LOADING;
-    const had = draftOf(data.value, routineId);
-    const r = engineSaveDraft(data.value, routineId, makeEnv(), !!anyway);
-    const out = drafted(routineId, r, hasChanges(had) ? `Saved “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
-    if (out.ok && !hasChanges(had)) say(`No changes to ${q(data.value.routines[routineId]?.words)}`);
+    const changed = draftChanged(data.value, routineId);
+    const meta = draftMeta(data.value, routineId);
+    let r = engineSaveDraft(data.value, routineId, makeEnv(), !!anyway);
+    if (r.ok && changed) r = { ...r, data: applyMeta(r.data, routineId, meta, { bump: true }) };
+    const out = drafted(routineId, r, changed ? `Saved “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
+    if (out.ok && !changed) say(`No changes to ${q(data.value.routines[routineId]?.words)}`);
     return out;
   }
 
   /** Cancel: the draft thrown away; when it held changes, with an Undo that brings it back. */
   function cancelDraft({ routineId } = {}) {
     if (!ready.value) return LOADING;
-    const had = draftOf(data.value, routineId);
+    const changed = draftChanged(data.value, routineId);
     const r = engineCancelDraft(data.value, routineId);
-    const out = drafted(routineId, r, hasChanges(had) ? `Discarded changes to “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
-    if (out.ok && !hasChanges(had)) say(`Stopped editing ${q(data.value.routines[routineId]?.words)}`);
+    const out = drafted(routineId, r, changed ? `Discarded changes to “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
+    if (out.ok && !changed) say(`Stopped editing ${q(data.value.routines[routineId]?.words)}`);
     return out;
+  }
+
+  /**
+   * A change to what the routine keeps beyond the engine's fields, into its draft (routineMeta.js): its gap line
+   * (`gap`), or one step's (`item`) kind — `produces` ("text" / "action") and a decision's `options`. Leaves an Undo.
+   */
+  function editDraftMeta({ routineId, gap, item, produces, options } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = withMeta(before, routineId, { gap, item, produces, options });
+    if (!r.ok) return { ok: false, reason: r.reason };
+    if (r.data === before) return { ok: true, routineId };
+    const said = gap !== undefined ? "Changed what it is for" : options !== undefined ? "Changed the choices" : produces === "action" ? "Marked as an action" : "Marked as words";
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "draftMeta" };
+    say(said, true);
+    return { ok: true, routineId, changes: metaCount(draftMeta(r.data, routineId)) };
   }
 
   /** The notice read: it goes. */
@@ -590,6 +716,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     importPreview,
     notice,
     focusImport,
+    workflowsImport,
     openLoops,
     hydrate,
     refresh,
@@ -619,6 +746,9 @@ export const useRunbookStore = defineStore("runbook", () => {
     focusOn,
     decompose,
     startFromSteps,
+    callInto,
+    keepSteps,
+    copyRoutine,
     editTask,
     taskOff,
     takePart,
@@ -626,8 +756,10 @@ export const useRunbookStore = defineStore("runbook", () => {
     linkRun,
     awaitSteps,
     importFocusContexts,
+    importWorkflows,
     beginEdit,
     editDraft,
+    editDraftMeta,
     saveDraft,
     cancelDraft,
     undoLast,
