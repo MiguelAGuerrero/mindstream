@@ -8,6 +8,8 @@
 - *A vocabulary of types.* Values are named from a fixed set of creative types (question, claim, counterpoint, doubt, source, finding, picture, experiment result…), grouped in families like ThinkPad's moves, so a person chooses rather than names.
 - *A smaller example:* a research document on the state of fitness advice on YouTube.
 
+**Third pass (same day):** the starter routines, the skeleton (*Reach a goal*) and the checkpoints are in `docs/goals-starter-library.md`, grounded in the research in `reports/goals-starters-research-*.md`. Where that file and this one differ (§3's types, §5's skeleton, §8's refinement), that file is newer; §9 there lists the changes.
+
 ## Contents
 
 1. What Goals is
@@ -317,7 +319,7 @@ That is a list of one, so step 7 runs *Research a topic* on it, one level down, 
 
 **Step 8, open questions.** Two are open: logged-out results, and how common sponsorship is. You take on the second (*Sample and tally* over the 30 videos you already have) and leave the first:
 
-> experiment result: Sponsorship disclosed in 11 of 30. *(placeholder)*
+> data: Sponsorship disclosed in 11 of 30. *(placeholder)*
 
 **Step 9, Write it up**, takes everything typed so far and gives the piece:
 
@@ -332,7 +334,7 @@ You turn it into a change: *Sample and tally* gets a first step, "Search logged 
 
 ### 13.3 What the record holds
 
-- **Outputs:** the data, each finding, the counterpoints, the claims, the revised question's piece, the experiment result, and the piece v1, each typed, with its goal and run.
+- **Outputs:** the data (both tallies), each finding, the counterpoints, the claims, the revised question's piece, and the piece v1, each typed, with its goal and run.
 - **The method:** *Read a paper* v2 (who funded it), *Sample and tally* v2 (search logged out), each with its reason.
 - **What made more work, and how:** a counterpoint between siblings (step 6 of *Answer a question*), a revised question (step 6 of *Research a topic*, a list of one), two open questions (one taken on, one left in the piece). No button decided any of it.
 
