@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-30, Revision 50)
+**Date:** 2026-11-23 (last revised 2026-11-30, Revision 51)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,13 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 51 (2026-11-30): Goals slice 1 built: the engine carries a goal's inputs and outputs.** Miguel: "Proceed" (after agreeing to the review's recommendations, Revision 50). No product decision was made. **Built** (in `src/engine/run.ts`, test first, `src/engine/signatures.test.ts`, 21 tests; the ported tests unchanged), all opt-in, so Focus, Routines and every existing routine behave as before:
+- *Declared signatures.* A named routine may hold `sig: { takes, gives }` (Plan edit `signature`, one Undo; renamed with its values; kept by Copy). `callIO` returns it: a call copies in only what the routine takes, hands back only what it gives, including what came from an open place, and its steps read nothing from below that it does not take. A name both taken and given is handed back in place (replaced, not added to).
+- *Bindings on an open place.* A `▤ {name}` row carries `with` like a call row (the `bind` edit), and Step in passes it, so each piece of a For each gets its own input.
+- *A carried value.* A For each block may carry names (`each.carry`, Plan edit `carry`): each round reads what the round before left, and the loop leaves the last round's value instead of the list.
+- *Confirmed by test:* an edit to a routine mid-run reaches a call entered after it.
+**Checked:** `npm test` (1,579), `npm run typecheck:engine`, `npm run build`, `npm run test:e2e` (27 flows). No screen, store action or stored data shape changed for anything that does not use the new fields, so no `lifecycle.js` change. **Next:** slice 2, Goals' domain without a screen (`docs/goals-design.md` §12).
 
 **Revision 50 (2026-11-30): direction for a new tool: pursuits worked through computational thinking. Discussion only; nothing built. The design and a worked example are in `docs/goals-design.md` (second draft; it replaced `docs/pursuits-design.md`); the starter routines and checkpoints are in `docs/goals-starter-library.md`, from the research in `reports/goals-starters-research-*.md` (grounded in search summaries: the network blocked the source pages).** Miguel described an opinionated application of the engine, apart from the neutral platform: outcome-driven, inquiry-led work on a creative pursuit, broken down "in terms of inputs and outputs", each next step defined as how to reach a smaller goal, so the person picks up computational thinking (functions, recursion, composition) "without having to think in those terms". **Decided by Miguel, in his words:**
 - *It is a tool.* "It reuses the same routines as the workflows, hence why it's a tool." It can use the other tools "because those other tools can be used to help facilitate that creative process."

@@ -70,6 +70,18 @@ export interface Seq {
    * home's "Add to the queue" field; its run is its row on home. It belongs to no routine: never on My routines.
    */
   task?: true;
+  /**
+   * Goals slice 1 (roadmap Revision 50): a named routine's declared signature — what a call copies in (`takes`) and hands
+   * back (`gives`), in place of what its words show (`callIO`). Absent: read from its words, as before. One stored in a
+   * shape this version cannot read is not read (and never written over).
+   */
+  sig?: Signature;
+}
+
+/** Goals slice 1: a declared signature — names, tidied, once each without case. A name in both is passed in and handed back in place. */
+export interface Signature {
+  takes: string[];
+  gives: string[];
 }
 
 /**
@@ -122,6 +134,11 @@ export interface Each {
   kept?: string[];
   refs?: (ListRef | null)[];
   locked?: true;
+  /**
+   * Goals slice 1: names the block carries from round to round — each round reads what the round before it left (the
+   * first, what was there before the loop), and the loop leaves the last round's value in place of the list of every round's.
+   */
+  carry?: string[];
 }
 
 /**
@@ -330,7 +347,18 @@ export type RoutineEdit =
   /** P-118: copies of these steps (a block with a copy of its own smaller steps), new ids, right after the last of them. */
   | { kind: 'duplicate'; items: Id[] }
   /** P-118: these steps removed in one edit, one Undo. */
-  | { kind: 'removeMany'; items: Id[] };
+  | { kind: 'removeMany'; items: Id[] }
+  /**
+   * Goals slice 1: a named routine's declared signature — what a call copies in and hands back (names tidied, once each
+   * without case). Neither list given: none (read from its words again). Refused `cannot` for a name that is not one, an
+   * unnamed sequence, or a stored signature this version cannot read (never written over).
+   */
+  | { kind: 'signature'; takes?: string[]; gives?: string[] }
+  /**
+   * Goals slice 1: the names a for each block carries from round to round (tidied, once each; none takes it away). On
+   * the block's own sequence; `cannot` for any other, for its item or its list, or a stored carry this version cannot read.
+   */
+  | { kind: 'carry'; names: string[] };
 
 /** P-118: what `group` wraps steps in. */
 export type Grouping = { step: string } | { each: { item: string; list: string; own?: 'asked' | 'kept' } } | { any: true };
@@ -532,6 +560,9 @@ export function readRoutine(data: Data, id: Id): Seq | undefined {
     home: r.home === true,
     ...(text(r.ownerRunId) && { ownerRunId: r.ownerRunId }),
   };
+  // Goals slice 1: a named routine's declared signature.
+  const sig = r.named === true ? sigField(r.sig) : undefined;
+  if (sig) seq.sig = sig;
   // P-107: a for each block (an unnamed sequence with `each`); one in a shape this version can't read is a step broken down.
   const each = r.named !== true ? eachField(r.each) : undefined;
   if (each) {
@@ -544,6 +575,21 @@ export function readRoutine(data: Data, id: Id): Seq | undefined {
   else if (r.named !== true && r.task === true) seq.task = true;
   seqs.set(r, seq);
   return seq;
+}
+
+/** Goals slice 1: a list of names as stored — each a name, tidied, once without case; undefined for anything else. */
+function namesField(v: unknown): string[] | undefined {
+  if (!Array.isArray(v) || !v.every(isName)) return undefined;
+  const out: string[] = [];
+  for (const x of v as string[]) if (!out.some((o) => nameKey(o) === nameKey(x))) out.push(tidyName(x));
+  return out;
+}
+/** Goals slice 1: a declared signature as stored — both lists of names; undefined for anything else (absent, or unreadable). */
+function sigField(v: unknown): Signature | undefined {
+  if (!isObject(v)) return undefined;
+  const takes = namesField(v.takes ?? []);
+  const gives = namesField(v.gives ?? []);
+  return takes && gives ? { takes, gives } : undefined;
 }
 
 /** P-107: the `each` of a for each block, as stored — two names, the item not the list; undefined for anything else. */
@@ -569,6 +615,9 @@ function eachField(v: unknown): Seq['each'] {
     }
     if (!whole) out.locked = true;
   }
+  // Goals slice 1: the names it carries (never its item or its list); one this version cannot read is not read.
+  const carry = v.carry === undefined ? undefined : namesField(v.carry)?.filter((x) => nameKey(x) !== nameKey(out.item) && nameKey(x) !== nameKey(out.list));
+  if (carry?.length) out.carry = carry;
   return out;
 }
 
@@ -1634,18 +1683,23 @@ export function visibleValue(data: Data, run: RunState, key: string, at: Frame[]
     // (P-110: and a value only while the step that gives it is above the place.)
     const e = run.values.find((v) => v.level === j && v.seq === at[j].seq && nameKey(v.name) === key && !hiddenOwn(data, at, j, v) && isHeld(data, run, at, v));
     if (e) return e;
+    const each = j > 0 ? view(data, run, at[j].seq)?.each : undefined;
+    // Goals slice 1: a name the for each carries is read from below in every round — what the round before left there.
+    const carried = !!each?.carry?.some((c) => nameKey(c) === key);
     // F-1: a for each round gone through before reads what it gave then (none of its own stored).
-    const r = j > 0 && !run.values.some((v) => v.level === j && v.seq === at[j].seq && nameKey(v.name) === key) ? roundValue(data, run, at, j, key) : undefined;
+    const r = j > 0 && !carried && !run.values.some((v) => v.level === j && v.seq === at[j].seq && nameKey(v.name) === key) ? roundValue(data, run, at, j, key) : undefined;
     if (r && isHeld(data, run, at, r)) return r;
     // P-107: a for each level's item.
-    const each = j > 0 ? view(data, run, at[j].seq)?.each : undefined;
     if (each && nameKey(each.item) === key) return eachValue(data, run, at, j);
     // P-108: inside a for each over a kept list, the list (to adjust it).
     if (each?.kept && nameKey(each.list) === key) return keptValue(data, run, at, j);
-    if (j === 0 || givenIn(data, run, at[j].seq).has(key)) return undefined;
+    if (j === 0 || (!carried && givenIn(data, run, at[j].seq).has(key))) return undefined;
     // P-98: an input the call binds (typed, another name, or asked) is what the call says, never read from below by its own name.
-    const bound = bindingOf(callInto(data, run, at, j), key);
+    const into = callInto(data, run, at, j);
+    const bound = bindingOf(into, key);
     if (bound && !('name' in bound && nameKey(bound.name) === key)) return undefined;
+    // Goals slice 1: a routine with a declared signature reads from below only what it takes, which its call copied in.
+    if (into && view(data, run, at[j].seq)?.sig) return undefined;
   }
 }
 
@@ -1791,7 +1845,7 @@ type RefItem = { id: Id; ref: Id };
 
 /** A call's bindings that can be read, one per input (the first for a name). What cannot be read stays in `with`, unread. */
 export function bindingsOf(item: Item | undefined): Binding[] {
-  const raw = isRef(item) ? (item as { with?: unknown }).with : undefined;
+  const raw = isRef(item) || slotOf(item) ? (item as { with?: unknown }).with : undefined;
   if (!Array.isArray(raw)) return [];
   const out: Binding[] = [];
   for (const b of raw) {
@@ -1815,12 +1869,18 @@ export const isLiveCall = (data: Data, item: Item | undefined): boolean => {
 /** P-98: the routine is removed (or not there at all): its row says so, and it can't be stepped into. */
 export const isRemovedCall = (data: Data, item: Item | undefined): boolean => isCall(data, item) && !isLiveCall(data, item);
 
+/** P-108: a routine row whose routine is a value, read as a call into `ref` — with its bindings (Goals slice 1), as a call row has them. */
+function slotCall(item: Item, ref: Id): RefItem {
+  const withs = (item as { with?: unknown }).with;
+  return (withs === undefined ? { id: item.id, ref } : { id: item.id, ref, with: withs }) as RefItem;
+}
+
 /** The row level `j` of a run was entered from, when it is a call into that level's routine. */
 export function callInto(data: Data, run: RunState, frames: Frame[], j: number): Item | undefined {
   if (j <= 0 || !frames[j]?.from) return undefined;
   const item = view(data, run, frames[j - 1].seq)?.items.find((i) => i.id === frames[j].from);
   // P-108: a routine row whose routine is a value is a call into the routine it was stepped into (nothing bound).
-  if (slotOf(item) && view(data, run, frames[j].seq)?.named) return { id: item!.id, ref: frames[j].seq } as Item;
+  if (slotOf(item) && view(data, run, frames[j].seq)?.named) return slotCall(item!, frames[j].seq) as Item;
   return isRef(item) && item.ref === frames[j].seq && view(data, run, item.ref)?.named ? item : undefined;
 }
 
@@ -1912,6 +1972,13 @@ export function callIO(data: Data, seqId: Id): CallIO {
 function ioOf(data: Data, seqId: Id, stack: Id[], memo: Map<Id, CallIO>): { io: CallIO; cut: boolean } {
   const had = memo.get(seqId);
   if (had) return { io: had, cut: false };
+  // Goals slice 1: a declared signature is what a call reads — whatever the routine's words show.
+  const declared = readRoutine(data, seqId)?.sig;
+  if (declared) {
+    const io = { asks: [...declared.takes], gives: [...declared.gives] };
+    memo.set(seqId, io);
+    return { io, cut: false };
+  }
   if (stack.includes(seqId)) return { io: { asks: [], gives: [] }, cut: true };
   const gives: string[] = [];
   const reads: string[] = [];
@@ -2109,13 +2176,17 @@ function handBackLevel(data: Data, runId: Id, from: Frame[], level: number, env:
     const call = callInto(data, run, from, level);
     if (!isRef(call) || !isLiveCall(data, call)) return data;
     const scope = scopeLevel(data, run, from, level - 1);
-    const gives = new Set(callIO(data, f.seq).gives.map(nameKey));
+    const io = callIO(data, f.seq);
+    const gives = new Set(io.gives.map(nameKey));
+    // Goals slice 1: a name a declared signature both takes and gives is handed back in place — the caller's value replaced, not added to.
+    const inOut = view(data, run, f.seq)?.sig ? new Set(io.asks.map(nameKey).filter((k) => gives.has(k))) : new Set<string>();
     const words = wordsOf(data, run, call);
     for (const e of values.filter((v): v is ValueEntry => isEntry(v) && v.level === level && v.seq === f.seq && gives.has(nameKey(v.name)))) {
       const key = nameKey(e.name);
       const at = values.findIndex((v) => isEntry(v) && v.level === scope && v.seq === from[scope].seq && nameKey(v.name) === key);
       // (F-1, engine #3: given by this row before — it was gone through again — its own share is replaced, never added twice.)
-      values = putShare(values, at, { name: e.name, level: scope, seq: from[scope].seq, item: call.id, words, at: env.now }, (by) => by === call.id, asShare(e, call.id), undefined, at < 0 ? roundValue(data, run, from, scope, key) : undefined);
+      const mine = inOut.has(key) ? () => true : (by: string) => by === call.id;
+      values = putShare(values, at, { name: e.name, level: scope, seq: from[scope].seq, item: call.id, words, at: env.now }, mine, asShare(e, call.id), undefined, at < 0 && !inOut.has(key) ? roundValue(data, run, from, scope, key) : undefined);
       values = values.filter((v) => v !== e);
       changed = true;
     }
@@ -2148,9 +2219,11 @@ function collectRound(data: Data, runId: Id, from: Frame[], level: number, env: 
     // (F-1, engine #1, #3: each round is its own share — a round gone through again replaces what it gave, in its place
     // among the others. A list collected by an earlier build, given by the row with no givers: its first round replaces
     // it, as that build had it.)
-    const mine = (by: string) => roundOf(row, by) === k || (k === 0 && by === row);
-    const later = (by: string) => (roundOf(row, by) ?? -1) > k;
-    values = putShare(values, at, { name: e.name, level: b, seq: from[b].seq, item: row, words: s.words, at: env.now }, mine, asShare(e, roundKey(row, k)), later, at < 0 ? roundValue(data, run, from, b, key) : undefined);
+    // (Goals slice 1: a name the block carries is left as this round gave it — the value below replaced, not added to.)
+    const carried = !!s.each.carry?.some((c) => nameKey(c) === key);
+    const mine = carried ? () => true : (by: string) => roundOf(row, by) === k || (k === 0 && by === row);
+    const later = carried ? undefined : (by: string) => (roundOf(row, by) ?? -1) > k;
+    values = putShare(values, at, { name: e.name, level: b, seq: from[b].seq, item: row, words: s.words, at: env.now }, mine, asShare(e, roundKey(row, k)), later, at < 0 && !carried ? roundValue(data, run, from, b, key) : undefined);
     changed = true;
   }
   return changed ? putRun(data, patched(raw, { values })) : data;
@@ -2888,7 +2961,7 @@ function stepIn(data: Data, runId: Id, env: Env): Result {
     // (P-113: a routine already open in this run is stepped into again — its own level, as any call; bounded by the depth.)
     if (l.at.frames.length >= MAX_DEPTH) return refuse(data, 'too-deep');
     const out = moved(data, l, { frames: [...l.at.frames, { seq: t.id, at: t.items[0].id, round: 1, from: item!.id }] }, env);
-    return { ...out, data: addValues(out.data, runId, inputsFor(data, l.run, l.at.frames, { id: item!.id, ref: t.id }, env)) };
+    return { ...out, data: addValues(out.data, runId, inputsFor(data, l.run, l.at.frames, slotCall(item!, t.id), env)) };
   }
   if (!isRef(item)) return refuse(data, 'not-a-routine');
   // P-98: a call to a routine that was removed says so and is not stepped into (one not there at all has nothing to step into).
@@ -3237,7 +3310,8 @@ export function editRoutine(data: Data, routineId: Id, edit: RoutineEdit, env: E
   } else if (edit.kind === 'bind') {
     const item = s.items.find((i) => i.id === edit.item);
     if (!item) return refuse(data, 'no-such-step');
-    if (!isCall(data, item)) return refuse(data, 'not-a-routine');
+    // (Goals slice 1: an open place, ▤ {name}, takes bindings as a call row does.)
+    if (!isCall(data, item) && !slotOf(item)) return refuse(data, 'not-a-routine');
     if (!isName(edit.input)) return refuse(data, 'cannot');
     const raw = (item as { with?: unknown }).with;
     // What this version cannot read is never written over.
@@ -3321,6 +3395,25 @@ export function editRoutine(data: Data, routineId: Id, edit: RoutineEdit, env: E
     after = editItems(routine, s, { set: [item.id, name === undefined ? rest : { ...rest, out: name }] });
   } else if (edit.kind === 'renameValue') {
     return renameValue(data, routineId, edit.from, edit.to, env);
+  } else if (edit.kind === 'signature') {
+    if (!s.named) return refuse(data, 'cannot');
+    // What this version cannot read is never written over.
+    if (routine.sig !== undefined && !s.sig) return refuse(data, 'cannot');
+    const none = edit.takes === undefined && edit.gives === undefined;
+    const takes = namesField(edit.takes ?? []);
+    const gives = namesField(edit.gives ?? []);
+    if (!takes || !gives) return refuse(data, 'cannot');
+    const sig = none ? undefined : { takes, gives };
+    if (JSON.stringify(sig) === JSON.stringify(routine.sig)) return done(data);
+    after = patched(routine, { sig });
+  } else if (edit.kind === 'carry') {
+    if (!s.each || !isObject(routine.each)) return refuse(data, 'cannot');
+    const raw = routine.each.carry;
+    if (raw !== undefined && !namesField(raw)) return refuse(data, 'cannot');
+    const names = namesField(Array.isArray(edit.names) ? edit.names : undefined);
+    if (!names || names.some((x) => nameKey(x) === nameKey(s.each!.item) || nameKey(x) === nameKey(s.each!.list))) return refuse(data, 'cannot');
+    if (JSON.stringify(names.length ? names : undefined) === JSON.stringify(raw)) return done(data);
+    after = patched(routine, { each: patched(routine.each as Routine, { carry: names.length ? names : undefined }) });
   } else if (edit.kind === 'tags') {
     // P-97 audit F4: what this version cannot read is never overwritten.
     if (!tagsWritable(routine.tags)) return refuse(data, 'cannot');
@@ -3722,6 +3815,10 @@ function renameValue(data: Data, routineId: Id, from: string, to: string, env: E
     if (each && eachField(each)) next = putRoutine(next, patched(own(next.routines, s.id)!, { ...(changed ? { items } : {}), each: { ...(isObject(routine.each) ? routine.each : {}), ...each }, words: eachWords(each) }));
     else if (changed) next = putRoutine(next, patched(routine, { items }));
   }
+  // Goals slice 1: renamed in the routine's declared signature too.
+  const sig = readRoutine(data, routineId)?.sig;
+  const rename = (xs: string[]) => xs.map((x) => (nameKey(x) === fromKey ? name : x));
+  if (sig && [...sig.takes, ...sig.gives].some((x) => nameKey(x) === fromKey)) next = putRoutine(next, patched(own(next.routines, routineId)!, { sig: { takes: rename(sig.takes), gives: rename(sig.gives) } }));
   // P-98: an input this routine asks, renamed — every call to it (in any routine) binds the new name, keeping what it was given.
   if (asked)
     for (const id of Object.keys(data.routines)) {

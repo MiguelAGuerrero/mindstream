@@ -205,7 +205,7 @@ Each slice adds flows to `e2e/leave-halfway.cjs`: start a goal and walk away; wa
 
 Revised after the review: the engine comes first, because no skeleton can run without it. Each slice leaves the app working and has an exit test with both halves.
 
-### Slice 1: the engine carries a goal's inputs and outputs (planned)
+### Slice 1: the engine carries a goal's inputs and outputs (built)
 
 **Why first.** Without it, a call hands its caller its working values instead of its output, and an open place gives its routine the wrong input (§9). Everything after builds on it.
 
@@ -219,6 +219,8 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 **Tests written first** (each fails before the change): the review's three probes as tests (a slot's output reaches the caller only when declared; a For each item bound into a slot is the child's input; round 2 sees round 1's carried draft); a declared signature keeps working values out of the caller; an undeclared routine behaves exactly as now; each new edit's Undo restores the data exactly; a backup round-trips `sig`, slot `with` and `carry`; the fuzz tests (`run.fuzz`, `calls.fuzz`, `executions.fuzz`) still pass. `npm run typecheck:engine`.
 
 **Exit test.** Do: `npm test`, `npm run typecheck:engine`, `npm run test:e2e` and `npm run build` pass, and a short skeleton built by hand in a test (Make something with Fix a part) carries a draft through two fixes and hands back only `piece`. Back out: Undo of each new edit restores the routine exactly; a run stopped inside a carrying loop, saved and read back, carries on with the carried value.
+
+**Built** (branch `claude/busy-edison-mrb7n2`): all four, in `src/engine/run.ts`, with 21 tests in `src/engine/signatures.test.ts` written first. One more rule came out of the tests: a routine with a declared signature reads nothing from below that it does not take (before, a called routine's steps could read the caller's values directly, not only the inputs copied in). Checked: `npm test` (1,579 tests, the fuzz tests included, the ported tests unchanged), `npm run typecheck:engine`, `npm run build`, and `npm run test:e2e` (all 27 flows). No screen changed.
 
 **Not in this slice:** any screen; the type list; the Goals tool; shipping the skeletons. No store action is added (the edits go through the existing `editRoutine`), so no `lifecycle.js` change.
 
