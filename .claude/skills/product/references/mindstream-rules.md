@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 46 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 47 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -170,6 +170,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 Check the documents for the current list. At last sync:
 
 - The core model for synthesis (roadmap §6 question 15, revised after an adversarial review, Revision 19): synthesis in a thread with quoted passages; landing decided by anchor count; references follow a resolved passage; moves stay built in; a thesis is a kind of resolution, not a mechanic. Amended by a manual run (Revision 20; `reports/Mindstream synthesis model manual run.md`). Not decided.
+- Slice 8's investigation routine (Revision 47): relevance by interface (named values), refinement applied to the routine itself during the work, first tried on a fitness website. The mechanics are proposed, not decided.
 - How much of the shell already exists in the undeployed multi-tool layout work.
 - Whether ThinkPad's one-way stamp into Reflect is too formal. Research found a published critique of mandatory drafts ("formality on demand"); the roadmap already calls for a "Write more" escape.
 

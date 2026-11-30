@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-30, Revision 46)
+**Date:** 2026-11-23 (last revised 2026-11-30, Revision 47)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,14 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 47 (2026-11-30): direction for slice 8: an investigation routine that refines itself, interface first. Discussion only; nothing built.** Miguel set out what slice 8 (the creative-pursuit template) is for: a routine for outcome-driven, inquiry-led work whose structure is recursive, so a person picks up computational thinking (inputs and outputs, functions, recursion, composition) through a familiar domain, "without having to think in those terms". **Decided by Miguel, in his words:**
+- *Relevance is determined by interface.* "When a routine asks for a value, that value is named, and that name can, to some extent, be represented as a typed output … if one routine outputs an analysis and another routine asks for an analysis, it isn't hard to link the two." At every step the person should be aware of the inputs and outputs and how they transform their understanding or the artifact under development.
+- *Reflection is applied to the routine itself.* Not a reflection step: editing or tweaking the routine during the work, so that later executions (sub-pursuits and sub-problems included) show the learning. "The runtime of one execution can be turned into a methodology that can be used elsewhere", given enough abstraction at the end to see the patterns.
+- *The first pursuit to try it on is making a fitness website.*
+**What the engine already gives (checked in the code):** a routine's interface is read from its words (`callIO`: what it asks, what it gives); a value is matched by its name (`nameKey`); a routine may call itself, levels named by what they were called with (`runPath`); For each passes through an empty list (the base case); runs read routines as they are now, so an edit made mid-run applies to calls entered after it (inferred from the model; to be confirmed by a test); every ended run keeps a record of each value given, with its path of levels, and a snapshot of the routines it touched (`record.ts`). **Not there:** nothing reads records across runs (only a request's reply reads one); values live inside one run; editing a routine from a running run pauses it (P-101); nothing turns a run's concrete values into a routine's inputs.
+**Proposed, not decided:** (1) a value given in any run is offered wherever a routine asks for the same name; (2) the run card shows what the step takes in and what it gives, beside the step's words; (3) "Change this step" on the card edits the routine without leaving the run, and the next call shows it; (4) at a run's end, its concrete words can be lifted into named inputs to make a routine of it (abstraction).
+**Conflicts to settle with Miguel:** surfacing refinement "naturally" during a run is close to prompting reflection (Revision 7: "Nothing prompts it"); a reason kept with a routine change is close to workflow-level notes (Revision 8: "Notes belong to the run"); two routines can use one name for different things, so a name alone may be too loose a type.
 
 **Revision 46 (2026-11-30): slice 4 of the runbook merge: Workflows is the routine library, and the editor builds the advanced constructs.** Miguel's direction for the slice: only the behaviour survives; the look stays Mindstream's (plain, bare, almost outline; nothing raised added; the restyle is slice 7); the runbook library's shipped templates are not ported (the creative-pursuit template is slice 8). **Built:**
 - *The library is where routines live* (`/workflows`, "Routines" on Home): every named routine by name, Find (name, gap line or a step's words), open, Start (or Resume) which puts the run on and opens it in Focus, New, and on a routine Edit, Copy, Write it out in ThinkPad, and Remove with Undo (never hard-deleted). Focus keeps a link to it ("All routines", "Run a routine"); its own routine list and editor moved here, and its "Edit routine" opens the routine here.
