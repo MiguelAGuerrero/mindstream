@@ -2146,6 +2146,34 @@ export function writeStepsInto(pad, { threadId, steps } = {}, { now, makeId } = 
 
 
 // ---------------------------------------------------------------------------
+// Replies landing as content (slice 5 of the runbook merge). What another tool
+// sends back to a thread that asked it (Focus's reply to "Focus on this") is
+// written into that thread as text, after what is there, once: the pad keeps
+// the request ids it landed (`pad.landed`), so it is never written twice.
+// ---------------------------------------------------------------------------
+
+/** Whether the reply to `handoffId` has been written into this pad already. */
+export function hasLanded(pad, handoffId) {
+  return (pad?.landed ?? []).includes(handoffId);
+}
+
+/**
+ * Write a reply's text into the thread that asked, after what is there, and remember it landed. Same ref when the
+ * thread is not in this pad, there is no text, or it landed already.
+ */
+export function landReplyInto(pad, { threadId, handoffId, text } = {}, { now, makeId } = {}) {
+  const body = typeof text === "string" ? text.trim() : "";
+  if (!pad || !body || typeof handoffId !== "string" || !handoffId || hasLanded(pad, handoffId)) return pad;
+  let next = pad;
+  const doc = padForThread(next, threadId);
+  if (!doc || !threadId) return pad;
+  if (doc.phase === "cultivate") next = leaveReflect(next, { padLocator: threadId }, { now, makeId });
+  const before = (padForThread(next, threadId)?.text ?? "").trim();
+  next = setPadText(next, { padLocator: threadId, text: before ? `${before}\n\n${body}` : body }, { now, makeId });
+  return { ...next, landed: [...(next.landed ?? []), handoffId].slice(-200), updatedAt: now };
+}
+
+// ---------------------------------------------------------------------------
 // Caveats (capture-templates §8.2; roadmap §4.2). An item accepted at a
 // thread's gate ("go ahead anyway") travels up with its result: the note
 // written when accepting it, or the item's own text. Stored on the parent

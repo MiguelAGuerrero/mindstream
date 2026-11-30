@@ -14,10 +14,17 @@
 //                                         receiver put the work, bound on arrival
 //               consumedAt, reply }
 //   reply   = { kind: "reply", inReplyTo, outcome: "resolved" | "question" | "abandoned",
-//               text?, steps?, notes: [], tag, minutes? }
+//               text?, steps?, notes: [], tag, minutes?, artifact?, at? }
 //
 // `minutes` is an extra some receivers add (time spent); a tool that doesn't
-// know it ignores it. Records written before this shape ({ from, to.intent,
+// know it ignores it.
+//
+// `artifact` (slice 5 of the runbook merge) is what the work made, beside the
+// reply's one-line `text`: `{ words?, link?: { name, where } }`. Words are
+// prose (several lines kept); a link is a name and where it is. Only an
+// http(s) address opens (the engine's places rule, `openable`); anything else
+// is shown as words. Media come later, in the same field. `at` is when the
+// reply was written (replies from before slice 5 have none). Records written before this shape ({ from, to.intent,
 // task, result }) are read and converted on load.
 //
 // Pure data: no Vue, no store, no persistence. Effects (id, time) are passed
@@ -30,6 +37,10 @@ export const OUTCOMES = Object.freeze(["resolved", "question", "abandoned"]);
 const MAX_TEXT = 1000;
 const MAX_LINE = 280;
 const MAX_LINES = 10;
+/** An artifact's words: prose, several lines kept. */
+export const MAX_ARTIFACT_WORDS = 4000;
+const MAX_LINK_NAME = 120;
+const MAX_LINK_WHERE = 500;
 
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
@@ -55,6 +66,29 @@ function cleanAddress(address) {
 
 function cleanTag(tag) {
   return typeof tag === "string" && tag.trim() ? tag.trim() : null;
+}
+
+/**
+ * A clean artifact, or null when it holds nothing: `{ words?, link?: { name, where } }`. Words keep their lines (blank
+ * runs folded to one); a link needs a `where` (its name defaults to it). The address is kept as written; whether it
+ * opens is decided where it is shown (only http(s): `openable` in src/engine/places.ts).
+ */
+export function cleanArtifact(artifact) {
+  if (!artifact || typeof artifact !== "object") return null;
+  const words = typeof artifact.words === "string"
+    ? artifact.words.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_ARTIFACT_WORDS)
+    : "";
+  const where = oneLine(artifact.link?.where, MAX_LINK_WHERE);
+  const name = oneLine(artifact.link?.name, MAX_LINK_NAME);
+  const link = where ? { name: name || where, where } : null;
+  if (!words && !link) return null;
+  return { ...(words && { words }), ...(link && { link }) };
+}
+
+/** A fresh request id: time-ordered, unique in this tab (`seq` counts up). */
+export function newHandoffId(now, seq) {
+  const ms = Date.parse(now ?? "");
+  return `ho:${(Number.isFinite(ms) ? ms : Date.now()).toString(36)}:${Number(seq || 0).toString(36)}`;
 }
 
 /**
@@ -110,7 +144,11 @@ export function normalizeReply(reply, request = null) {
   const steps = cleanSteps(reply.steps);
   if (steps.length) out.steps = steps;
   const minutes = reply.minutes;
-  if (typeof minutes === "number" && Number.isFinite(minutes) && minutes >= 0) out.minutes = minutes;
+  // A reply that counted no time says nothing about it (a "0 min" reads as a measure).
+  if (typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0) out.minutes = Math.round(minutes);
+  const artifact = cleanArtifact(reply.artifact);
+  if (artifact) out.artifact = artifact;
+  if (typeof reply.at === "string" && reply.at) out.at = reply.at;
   return out;
 }
 
@@ -164,8 +202,8 @@ export function normalizeHandoffRecord(record) {
 
 /**
  * Aggregate the replies across requests (e.g. every session run on one
- * ThinkPad move): `{ sessions, minutes, resolved, lastText }`, or null when
- * none has a reply yet.
+ * ThinkPad move): `{ sessions, minutes, resolved, lastText, timed }`, or null
+ * when none has a reply yet. `timed`: some reply counted time.
  */
 export function summarizeReplies(requests) {
   const answered = (Array.isArray(requests) ? requests : []).filter((h) => h?.reply);
@@ -177,5 +215,6 @@ export function summarizeReplies(requests) {
     minutes: answered.reduce((sum, h) => sum + (h.reply.minutes ?? 0), 0),
     resolved: answered.filter((h) => h.reply.outcome === "resolved").length,
     lastText: texts.length ? texts[texts.length - 1] : "",
+    timed: answered.some((h) => (h.reply.minutes ?? 0) > 0),
   };
 }

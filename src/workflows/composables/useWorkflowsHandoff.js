@@ -37,8 +37,9 @@ export function useWorkflowsHandoff(rb) {
   const pickRequest = computed(() => (pending.value?.want === WANTS.CHOOSE_STEPS ? pending.value : null));
   const requesterName = computed(() => getTool(pickRequest.value?.replyTo?.tool)?.name ?? "");
 
+  /** Back to the item that asked (slice 5: the run's step, the thread), not only its tool. */
   function back(request) {
-    router.push(routeForTool(request.replyTo.tool));
+    router.push(store.routeBack(request) ?? routeForTool(request.replyTo.tool));
   }
 
   // Keep: once the runbook is read, the handed-over steps become a routine (answered with it), opened in the editor. A
@@ -54,7 +55,8 @@ export function useWorkflowsHandoff(rb) {
         return;
       }
       store.answer(h.id, "workflows", { outcome: "resolved", text: rb.data.routines[kept.routineId]?.words ?? h.text, tag: routineTag(rb.data, kept.routineId) });
-      router.replace({ name: "workflows", query: { id: kept.routineId } });
+      // Opened here, with one tap back to the item that asked (`from`, read by the page).
+      router.replace({ name: "workflows", query: { id: kept.routineId, from: h.id } });
     },
     { immediate: true },
   );
@@ -62,7 +64,7 @@ export function useWorkflowsHandoff(rb) {
   // A routine written out as a document is answered by ThinkPad when it arrives; if the routine is removed first, the
   // request is cancelled, so nothing waits on behalf of a routine that is gone.
   watch(
-    () => rb.ready && rb.data,
+    () => rb.ready && store.ready && rb.data,
     (data) => {
       if (!data) return;
       store.cancelOrphans("workflows", (h) => {
@@ -113,7 +115,15 @@ export function useWorkflowsHandoff(rb) {
     return true;
   }
 
+  /** The tool that asked, when this page was opened from a request it answered (`?from=<id>`): its name and the way back. */
+  const askedBy = computed(() => {
+    const raw = route.query.from;
+    const h = typeof raw === "string" && raw ? store.get(raw, "workflows") : null;
+    return h?.replyTo ? { name: getTool(h.replyTo.tool)?.name ?? "", route: store.routeBack(h) } : null;
+  });
+
   return {
+    askedBy,
     writeOut,
     canWriteOut: (routineId) => !!thinkerFor(routineSteps(rb.data, routineId)),
     pickRequest,

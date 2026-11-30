@@ -109,9 +109,9 @@ function openTool(tool) {
       <h2 v-if="loops.length || shelf.items.length" class="home-loops__title">Tools</h2>
       <v-row>
         <v-col v-for="tool in TOOLS" :key="tool.id" cols="12" sm="6">
-          <v-card class="h-100" rounded="lg" variant="outlined" hover :aria-label="`Open ${tool.name}`" @click="openTool(tool)">
+          <v-card class="h-100" rounded="lg" role="button" tabindex="0" :aria-label="`Open ${tool.name}`" @click="openTool(tool)" @keydown.enter="openTool(tool)" @keydown.space.prevent="openTool(tool)">
             <v-card-item :prepend-icon="tool.icon">
-              <v-card-title>{{ tool.name }}</v-card-title>
+              <v-card-title class="text-body-large font-weight-medium">{{ tool.name }}</v-card-title>
               <v-card-subtitle class="text-wrap">{{ tool.job }}</v-card-subtitle>
             </v-card-item>
           </v-card>
@@ -129,7 +129,7 @@ function openTool(tool) {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .home-loops__list {
   list-style: none;
@@ -152,11 +152,11 @@ function openTool(tool) {
   cursor: pointer;
 }
 .home-loops__row:hover .home-loops__name { color: rgb(var(--v-theme-primary)); }
-.home-loops__icon { color: rgba(var(--v-theme-on-surface), 0.55); }
+.home-loops__icon { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .home-loops__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .home-loops__name { font-size: 0.95rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-loops__next { font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-loops__go { color: rgba(var(--v-theme-on-surface), 0.4); }
+.home-loops__next { font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-loops__go { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .home-shelf__item { display: flex; align-items: center; }
 /* The row shares the line with its end button: without this it keeps its full
    width and pushes the button off the right edge of a phone (found by the

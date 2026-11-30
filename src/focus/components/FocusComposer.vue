@@ -60,9 +60,9 @@ function submit() {
 .focus-composer__eyebrow {
   font-size: 0.75rem;
   letter-spacing: 0.18em;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0 0 0.5rem;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .focus-composer__prompt {

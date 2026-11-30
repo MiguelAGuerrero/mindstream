@@ -1,12 +1,12 @@
 # Goals: the starter library and its checkpoints
 
-**Status:** proposed, 2026-11-30. Nothing is built. Companion to `docs/goals-design.md` (the tool) and roadmap Revision 47 (Miguel's decisions). The research behind it is in four reports:
+**Status:** proposed, 2026-11-30. Nothing is built. Companion to `docs/goals-design.md` (the tool) and roadmap Revision 50 (Miguel's decisions). The research behind it is in four reports:
 - `reports/goals-starters-research-inquiry.md`
 - `reports/goals-starters-research-argument.md`
 - `reports/goals-starters-research-making.md`
 - `reports/goals-starters-research-refining.md`
 
-**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Miguel agreed to its recommendations (Revision 47); they are applied here: three skeletons with a short recursion (§5), every output read, and the engine changes in §5.4.
+**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Miguel agreed to its recommendations (Revision 50); they are applied here: three skeletons with a short recursion (§5), every output read, and the engine changes in §5.4.
 
 **How sure the grounding is.** The research agents could not open source pages: the session's network blocked them (Wikipedia, PubMed, DTIC, the Design Council, lizlerman.com and others). Every method below is grounded in search summaries of its sources, not in the sources read in full. The reports list the URLs to check. The prompts are ours: they put the methods into plain words and are meant to be tried, not treated as settled.
 
@@ -99,7 +99,7 @@ Every type in `goals-design.md` §3 has at least one starter that gives it, exce
 
 ## 5. The skeletons
 
-Three starting routines, one per kind of goal: **Make something**, **Find something out**, **Decide something** (decided, Revision 47, after the review). Each is long at the top and recurses through a short routine, so the steps that only make sense once (imagining failure, asking whether it's still the right goal, changing your method) run once, and each piece below gets about five steps.
+Three starting routines, one per kind of goal: **Make something**, **Find something out**, **Decide something** (decided, Revision 50, after the review). Each is long at the top and recurses through a short routine, so the steps that only make sense once (imagining failure, asking whether it's still the right goal, changing your method) run once, and each piece below gets about five steps.
 
 Rules all three follow (from the review):
 

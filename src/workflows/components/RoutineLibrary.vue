@@ -77,7 +77,7 @@ const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, 
 .rt-lib__sub {
   margin: 0;
   font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-lib__list {
@@ -124,6 +124,6 @@ const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, 
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 </style>

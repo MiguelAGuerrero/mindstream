@@ -214,7 +214,6 @@ function truncatePreview(text, max = 280) {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   cursor: pointer;
   text-align: left;
   min-width: 0;
@@ -224,7 +223,6 @@ function truncatePreview(text, max = 280) {
 
 .doc-card:hover {
   border-color: rgba(var(--v-theme-primary), 0.3);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 .doc-card:focus-visible {

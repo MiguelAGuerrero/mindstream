@@ -24,6 +24,8 @@ export default {
   other: [
     "loadPads", "setActivePad", "activatePad", "persistCurrent", "dismissStudyBeat",
     "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "applyTagShortcut",
+    // A reply another tool sent back, written into the thread that asked (slice 5): text, like any written.
+    "landReply",
     // Read-only lookups (getters that take an argument).
     "openItemsAt", "decidedItemsAt", "openCountAt",
   ],

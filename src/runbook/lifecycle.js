@@ -8,7 +8,8 @@
 //   a decomposed focus, a plan       → a level stepped into (a step broken down, Step in)
 //   a parked context                 → a paused run (Pause), resumed from the queue
 //   a waiting-on reason              → a pause note
-//   waiting on another tool for steps→ the same, on the run (awaitSteps)
+//   waiting on another tool for steps→ a step waiting on another tool (askFrom; slice 5,
+//                                      several at once, replacing awaitSteps)
 //   being on a context               → the run the app is on
 //
 // Since slice 4 it is also the routine library's (Workflows): the old workflow
@@ -39,15 +40,26 @@ export default {
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
     { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
+    // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
+    // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).
     { what: "an import preview", start: ["previewImport"], ends: ["bringIn", "cancelImport"] },
-    // A run that asked another tool for steps (Decompose in ThinkPad, steps from a workflow) waits on that one request.
-    // It stops waiting when the steps are taken or turned down, when the request is cancelled, or when the run ends
-    // (Focus then cancels the request: nothing waits on behalf of an ended run).
-    { what: "a run waiting on another tool for steps", start: ["awaitSteps"], ends: ["awaitSteps", "endRun"] },
+    // Slice 5: a run's step asks another tool (think, choose-steps, keep), and the run waits on that request, several at
+    // once. The request and the wait are written together (one Undo takes both back). It stops waiting when the reply is
+    // taken in (takeReply; a reply with steps when they are taken up or put aside: endAsk), when the person stops waiting
+    // (stopAsk: the request is answered "abandoned"), or when the run ends (endRun; Focus then cancels the request:
+    // nothing waits on behalf of an ended run). A request turned down comes back "abandoned" and is taken in the same way.
+    { what: "a step waiting on another tool", start: ["askFrom"], ends: ["takeReply", "endAsk", "stopAsk", "endRun"] },
+    // What a step was given: a reply's words and link (takeReply), or the person's own (giveArtifact). Removed with Undo.
+    { what: "something kept on a step", start: ["giveArtifact", "takeReply"], ends: ["removeGiven"] },
+    // Quiet time (slice 5): off by default; on, each run's sittings are recorded as it is taken up and put down (no row of
+    // its own: a sitting rides on the run the app is on, and closes with it). Turned off by the same setting.
+    { what: "recording time", start: ["setRecordTime"], ends: ["setRecordTime"] },
   ],
   // linkRun: the request a run answers, kept on it (the run's own ending answers the request).
   // importFocusContexts: once, at once; it leaves nothing open of its own (the runs it makes are runs, above).
   // importWorkflows: the same, for the library's workflows (the routines it makes are routines, above).
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows"],
+  // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
+  // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup"],
 };

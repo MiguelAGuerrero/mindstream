@@ -21,17 +21,25 @@
 // brought in, once, and what became of each). A meta record is written in the
 // same transaction as the data it describes. Opening an older database only
 // creates the store that is missing; nothing stored is changed.
+//
+// Version 3 (slice 5) adds the shell's records beside them: `handoffs` (the
+// requests between tools, with their replies) and `shelf` (text in transit),
+// both keyed by id, moved here out of localStorage. They are written in the
+// same transaction as the data, so a run step and the request it waits on are
+// saved, and undone, together.
 // ---------------------------------------------------------------------------
 import { COLLECTIONS, emptyData } from "../../engine/types";
 import { deletesOf, upsertsOf } from "../../engine/diff";
 
 export const DB_NAME = "mindstream_runbook";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 /** One object store per collection, named as the collection. */
 export const STORES = [...COLLECTIONS];
 /** Records about the data, keyed by `key`. */
 export const META = "meta";
-const ALL_STORES = [...STORES, META];
+/** The shell's records (slice 5): requests between tools, and the shelf. Keyed by `id`, stored whole. */
+export const WIRE = ["handoffs", "shelf"];
+const ALL_STORES = [...STORES, META, ...WIRE];
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -46,6 +54,9 @@ function openDb() {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
       }
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "key" });
+      for (const name of WIRE) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB."));
@@ -99,10 +110,11 @@ export async function loadData() {
 const plain = (record) => JSON.parse(JSON.stringify(record));
 
 /**
- * Applies one `DataChanges` in one transaction, with any `meta` records (`{ key, … }`) beside it. Resolves when it has
- * committed; rejects (nothing written) otherwise.
+ * Applies one `DataChanges` in one transaction, with any `meta` records (`{ key, … }`) beside it, and the shell's
+ * records changed with it (`wire`: `{ handoffs: { put: [], del: [] }, shelf: { … } }`, see wire.js). Resolves when it
+ * has committed; rejects (nothing written) otherwise.
  */
-export function writeChanges(changes, meta = []) {
+export function writeChanges(changes, meta = [], wire = null) {
   return inTransaction("readwrite", (tx) => {
     for (const c of STORES) {
       const store = tx.objectStore(c);
@@ -110,7 +122,28 @@ export function writeChanges(changes, meta = []) {
       for (const id of deletesOf(changes, c)) store.delete(id);
     }
     for (const record of meta) tx.objectStore(META).put(plain(record));
+    for (const name of WIRE) {
+      const part = wire?.[name];
+      if (!part) continue;
+      const store = tx.objectStore(name);
+      for (const record of part.put ?? []) store.put(plain(record));
+      for (const id of part.del ?? []) store.delete(id);
+    }
   });
+}
+
+/** The shell's records stored here (slice 5): `{ handoffs: { id: record }, shelf: { id: item } }`. */
+export async function loadWire() {
+  const wire = { handoffs: {}, shelf: {} };
+  await inTransaction("readonly", (tx) => {
+    for (const name of WIRE) {
+      const request = tx.objectStore(name).getAll();
+      request.onsuccess = () => {
+        for (const record of request.result ?? []) put(wire[name], record);
+      };
+    }
+  });
+  return wire;
 }
 
 /** One meta record by key, or null. */
@@ -120,6 +153,18 @@ export async function loadMeta(key) {
     const request = tx.objectStore(META).get(key);
     request.onsuccess = () => {
       out = request.result ?? null;
+    };
+  });
+  return out;
+}
+
+/** Every meta record (slice 6: written into a backup with the data). */
+export async function loadAllMeta() {
+  let out = [];
+  await inTransaction("readonly", (tx) => {
+    const request = tx.objectStore(META).getAll();
+    request.onsuccess = () => {
+      out = request.result ?? [];
     };
   });
   return out;

@@ -13,7 +13,9 @@ import { useRunbook } from "../runbook/useRunbook";
 import { useFocusUi } from "./composables/useFocusUi";
 import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
-import { boardColumns, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
+import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
+import { asksOf } from "../runbook/asks";
+import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
 import RunTrail from "./components/RunTrail.vue";
@@ -22,6 +24,9 @@ import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
 import SendSheet from "../shelf/SendSheet.vue";
+import AskSheet from "./components/AskSheet.vue";
+import GiveSheet from "./components/GiveSheet.vue";
+import FocusSettings from "./components/FocusSettings.vue";
 
 const rb = useRunbook();
 const route = useRoute();
@@ -99,22 +104,36 @@ watch(
   { immediate: true },
 );
 
-// ── requests: kept in step with the runs (answers, orphans, a link back to an accepted one) ──
+// ── requests: kept in step with the runs (answers, orphans, replies taken into steps, a link back) ──
 watch(
-  [loaded, data, () => route.query.handoff],
+  [loaded, data, () => rb.wire, () => route.query.handoff, () => route.query.asked],
   ([ready]) => {
     if (!ready) return;
-    const { dropped, runId } = handoff.reconcile(data.value, rb.focusImport?.report?.contexts ?? {});
-    for (const id of dropped) rb.awaitSteps({ runId: id, handoffId: null });
+    const { replies, runId } = handoff.reconcile(data.value, rb.focusImport?.report?.contexts ?? {});
+    for (const r of replies) rb.takeReply(r);
     if (runId) openRun(runId);
   },
   { immediate: true },
 );
 
-const awaitingId = computed(() => (runningId.value ? data.value.runs[runningId.value]?.focus?.awaiting ?? null : null));
-const awaiting = computed(() => handoff.awaitingState(awaitingId.value));
-const awaitingTool = computed(() => (awaiting.value?.status === "waiting" ? awaiting.value.sourceName || "another tool" : ""));
-const returnOpen = computed(() => awaiting.value?.status === "ready" && showCard.value);
+// ── what the running run waits on, and what its steps were given (slice 5) ──
+const runRaw = computed(() => (runningId.value ? data.value.runs[runningId.value] ?? null : null));
+const asks = computed(() => asksOf(runRaw.value).map((a) => ({ ...a, ...handoff.askState(a.id), item: a.item ?? handoff.askState(a.id)?.item ?? null })));
+/** The requests still waiting, each with what it asked and where: on this step (`here`) or another. */
+const waitingAsks = computed(() =>
+  asks.value
+    .filter((a) => a.status === "waiting")
+    .map((a) => ({ id: a.id, tool: a.sourceName || "another tool", words: a.words, here: !!card.value && a.item === card.value.step.itemId })));
+/** A reply whose steps wait to be taken up (the first), or null. */
+const readyAsk = computed(() => asks.value.find((a) => a.taken && a.status === "ready") ?? null);
+const returnOpen = computed(() => !!readyAsk.value && showCard.value);
+// An ask marked taken whose steps are no longer there (it was cancelled elsewhere): it waits on nothing.
+watch(asks, (list) => {
+  for (const a of list) if (a.taken && a.status !== "ready" && runningId.value) rb.endAsk({ runId: runningId.value, id: a.id });
+});
+const given = computed(() => (runningId.value ? givenList(data.value, runningId.value) : []));
+/** The tool that asked for this run, to go back to it in one tap (null when it was not asked for). */
+const backTo = computed(() => handoff.routeBackFor(card.value?.handoffId));
 
 // ── the composer: Decompose, a new focus, a new routine, Pause ──
 const composer = reactive({ open: false, mode: "drill", value: "" });
@@ -149,7 +168,7 @@ function confirmComposer() {
   }
   composer.open = false;
 }
-const showStepSources = computed(() => composer.mode === "drill" && !awaitingId.value && (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value));
+const showStepSources = computed(() => composer.mode === "drill" && (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value));
 
 // ── the card's moves ──
 const runId = () => card.value?.runId;
@@ -184,31 +203,33 @@ function confirmEnd() {
   const id = runId();
   if (!id) return;
   handoff.reportEnd(data.value, id, "abandoned");
-  if (awaitingId.value) {
-    handoff.cancelAwaiting(awaitingId.value);
-    rb.awaitSteps({ runId: id, handoffId: null });
-  }
+  // What its steps wait on is cancelled by `reconcile` once the run has ended (nothing waits for an ended run).
   said(rb.endRun({ runId: id }));
 }
 
-// Ask another tool for steps for this step: "pick" a workflow, or "decompose" it in ThinkPad.
-function handleAskForSteps(kind) {
+// A step asks another tool (by verb): the run waits on it, and the tool opens on the item that answers it.
+const asking = ref(false);
+function handleAsk(want) {
   const c = card.value;
-  if (!c || awaitingId.value) return;
-  const args = { focus: c.step.words, breadcrumb: trailCards.value.map((x) => x.title), runId: c.runId, itemId: c.step.itemId };
-  const sent = kind === "pick" ? handoff.sendPickSteps(args) : handoff.sendDecompose(args);
-  if (!sent) return;
-  rb.awaitSteps({ runId: c.runId, handoffId: sent.id });
+  asking.value = false;
+  if (!c) return;
+  const sent = handoff.ask(want, { focus: c.step.words, breadcrumb: trailCards.value.map((x) => x.title), runId: c.runId, itemId: c.step.itemId, seq: c.step.seq, ...(want === WANTS.KEEP && levelSteps()) });
+  if (!sent?.route) {
+    said({ ok: false, reason: "cannot" });
+    return;
+  }
   composer.open = false;
   router.push(sent.route);
 }
-function handleOpenAwaiting() {
-  const to = handoff.routeForAwaiting(awaitingId.value);
+function handleAskForSteps(kind) {
+  handleAsk(kind === "pick" ? WANTS.CHOOSE_STEPS : WANTS.THINK);
+}
+function handleOpenAsk(id) {
+  const to = handoff.routeForAsk(id);
   if (to) router.push(to);
 }
-function handleCancelAwaiting() {
-  handoff.cancelAwaiting(awaitingId.value);
-  rb.awaitSteps({ runId: runId(), handoffId: null });
+function handleStopAsk(id) {
+  said(rb.stopAsk({ runId: runId(), id }));
 }
 /**
  * The steps that came back go on the step that asked (still a plain step of the run), else on the step it is on. When
@@ -217,9 +238,10 @@ function handleCancelAwaiting() {
  */
 function handleStartReturned(steps) {
   const c = card.value;
-  if (!c) return;
-  const asked = awaiting.value?.item;
-  const routineId = awaiting.value?.routine;
+  const a = readyAsk.value;
+  if (!c || !a) return;
+  const asked = a.item;
+  const routineId = a.routine;
   const row = asked ? trailSteps.value?.rows.find((r) => r.itemId === asked && r.kind === "step") : null;
   const at = { seq: row?.seq ?? c.step.seq, item: row?.itemId ?? c.step.itemId };
   const called = routineId ? rb.callInto({ ...at, routineId }) : null;
@@ -229,11 +251,23 @@ function handleStartReturned(steps) {
     if (first) said(rb.jumpTo({ runId: c.runId, to: { path: [...row.path, first] } }));
   }
   if (called?.ok) said(rb.stepIn({ runId: c.runId }));
-  rb.awaitSteps({ runId: c.runId, handoffId: null });
+  rb.endAsk({ runId: c.runId, id: a.id });
 }
 function handleDismissReturned() {
-  rb.awaitSteps({ runId: runId(), handoffId: null });
+  if (readyAsk.value) rb.endAsk({ runId: runId(), id: readyAsk.value.id });
 }
+
+// A step given words or a link by the person (an artifact of their own).
+const giving = ref(false);
+function handleGive({ words, link }) {
+  const c = card.value;
+  giving.value = false;
+  if (c) said(rb.giveArtifact({ runId: c.runId, item: c.step.itemId, seq: c.step.seq, words, link }));
+}
+function handleRemoveGiven(id) {
+  said(rb.removeGiven({ runId: runId(), id }));
+}
+const settingsOpen = ref(false);
 
 // The trail: Jump to, Start over, Edit, Save as workflow.
 function handleJump(path) {
@@ -242,16 +276,18 @@ function handleJump(path) {
 function handleRestart() {
   said(rb.restartRun({ runId: runId(), level: 0 }));
 }
-function handleSaveAsWorkflow() {
+/** The level's steps (and its name), for "keep". */
+function levelSteps() {
   const c = card.value;
-  if (!c) return;
   const seq = data.value.routines[c.step.seq];
   const steps = (Array.isArray(seq?.items) ? seq.items : []).map((i) => ({
     prompt: i.text ?? i.wait ?? data.value.routines[i.ref]?.words ?? "",
     ...((i.expects === "decide" || i.expects === "call") && { expects: "decide", options: i.options ?? [] }),
   }));
-  const to = handoff.sendSaveSteps({ title: c.depth > 1 ? c.level : c.name, steps, runId: c.runId });
-  if (to) router.push(to);
+  return { steps, title: c.depth > 1 ? c.level : c.name };
+}
+function handleSaveAsWorkflow() {
+  handleAsk(WANTS.KEEP);
 }
 
 // ── the queue (rail or board) and the routines ──
@@ -296,7 +332,7 @@ function handleUndo() {
 
 <template>
   <div class="session-runner">
-    <div v-if="loaded && hasAnything && !focusUi.expanded && !handoff.pending.value" class="session-runner__bar">
+    <div v-if="loaded && !focusUi.expanded && !handoff.pending.value" class="session-runner__bar">
       <button
         v-if="showCard"
         type="button"
@@ -309,6 +345,16 @@ function handleUndo() {
       </button>
       <v-spacer />
       <button
+        type="button"
+        class="session-runner__bar-action"
+        aria-label="Focus settings"
+        title="Settings"
+        @click="settingsOpen = true"
+      >
+        <v-icon icon="mdi-cog-outline" size="16" />
+      </button>
+      <button
+        v-if="hasAnything"
         type="button"
         class="session-runner__bar-action"
         :aria-label="isStackView ? 'Switch to the run rail' : 'Switch to the stack board'"
@@ -364,7 +410,10 @@ function handleUndo() {
             :key="`${card.runId}:${card.step.itemId}:${card.depth}:${card.each?.n ?? 0}`"
             :card="card"
             :expanded="focusUi.expanded"
-            :awaiting-tool="awaitingTool"
+            :asks="waitingAsks"
+            :given="given"
+            :back-to="backTo?.name ?? ''"
+            :can-ask="handoff.askOptions.value.length > 0"
             @next="handleNext"
             @back="said(rb.backTo({ runId: card.runId }))"
             @step-in="said(rb.stepIn({ runId: card.runId }))"
@@ -375,8 +424,12 @@ function handleUndo() {
             @send="sendText = card.step.words"
             @toggle-expand="focusUi.expanded = !focusUi.expanded"
             @dismiss-reason="rb.setPauseReason({ runId: card.runId, text: '' })"
-            @open-awaiting="handleOpenAwaiting"
-            @cancel-awaiting="handleCancelAwaiting"
+            @open-ask="handleOpenAsk"
+            @stop-ask="handleStopAsk"
+            @ask="asking = true"
+            @give="giving = true"
+            @remove-given="handleRemoveGiven"
+            @back-to-asker="backTo && router.push(backTo.route)"
             @type="handleType"
             @choose="handleChoose"
             @take-part="handleTakePart"
@@ -407,9 +460,9 @@ function handleUndo() {
 
     <DecomposeReturnDialog
       :open="returnOpen"
-      :source-name="awaiting?.sourceName ?? ''"
+      :source-name="readyAsk?.sourceName ?? ''"
       :parent-focus="card?.step.words ?? ''"
-      :sub-focuses="awaiting?.steps ?? []"
+      :sub-focuses="readyAsk?.steps ?? []"
       @start="handleStartReturned"
       @dismiss="handleDismissReturned"
     />
@@ -431,10 +484,10 @@ function handleUndo() {
           <p v-if="composerCopy.hint" class="composer-hint">{{ composerCopy.hint }}</p>
           <div v-if="showStepSources" class="composer-sources">
             <span class="composer-sources__label">Or get steps from</span>
-            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="tonal" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
+            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="outlined" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
               A routine
             </v-btn>
-            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="tonal" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
+            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="outlined" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
               Think it through in ThinkPad
             </v-btn>
           </div>
@@ -466,6 +519,9 @@ function handleUndo() {
       </template>
     </v-snackbar>
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
+    <AskSheet :open="asking" :step="card?.step.words ?? ''" :options="handoff.askOptions.value" @ask="handleAsk" @close="asking = false" />
+    <GiveSheet :open="giving" :step="card?.step.words ?? ''" @give="handleGive" @close="giving = false" />
+    <FocusSettings :open="settingsOpen" :time="rb.settings.time" @time="(on) => said(rb.setRecordTime({ on }))" @close="settingsOpen = false" />
   </div>
 </template>
 
@@ -502,7 +558,7 @@ function handleUndo() {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
@@ -592,7 +648,7 @@ function handleUndo() {
     border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   }
 
-  /* Gutter between the card's elevation-4 shadow and the panel's rule. Inside
+  /* Gutter between the card's outline and the panel's rule. Inside
      the query so the narrow, un-paneled case keeps the full width. */
   .session-runner__stage--paneled .session-runner__main {
     padding-inline: 16px;
@@ -685,7 +741,7 @@ function handleUndo() {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .focus-routines__open {
@@ -717,7 +773,7 @@ function handleUndo() {
 
 .focus-routines__meta {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .composer-sources {
@@ -730,13 +786,13 @@ function handleUndo() {
 
 .composer-sources__label {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .composer-hint {
   margin: 8px 2px 0;
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 

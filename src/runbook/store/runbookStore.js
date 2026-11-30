@@ -17,6 +17,13 @@
 // Every action also leaves a notice (`notice`): what it did, in words, and
 // whether the Undo slot now holds it (slice 3). The run view shows it.
 //
+// Slice 5: the shell's records live here too (`wire`: the requests between
+// tools and the shelf, wire.js), saved in the same transaction as the data, so
+// a run step and the request it sent are written, and undone, together. They
+// were brought in once from localStorage (`hydrate`, meta `wireImport`). And
+// time is kept quietly when the setting is on (`settings.time`): every write
+// keeps the running run's sitting open and closes any other (sittings.js).
+//
 // Several tabs: each tab writes only the records its own actions changed. When
 // another tab has written (a BroadcastChannel message) or this one comes back
 // on screen, the saved data is read again and this tab's unsaved changes, if
@@ -34,8 +41,13 @@ import { whatChanged } from "../../engine/said";
 import { emptyData } from "../../engine/types";
 import { fromBackup } from "../../engine/backup";
 import { planImport } from "../../engine/importPlan";
-import { importChanges, importHolds, importRemovesAll } from "../../engine/importText";
-import { loadData, loadMeta, writeChanges } from "../persistence/runbookDb";
+import { loadAllMeta, loadData, loadMeta, loadWire, writeChanges } from "../persistence/runbookDb";
+import { BACKUP_VERSION, backupHolds, mergeLines, planMerge, wireOfBackup } from "../importMerge";
+import { applyWireUndo, diffWire, emptyWire, isEmptyWireDiff, legacyWire, mergeLegacy, readWire, rebaseWire, trimHandoffs, withRecords, wireUndo } from "../wire";
+import { closeLeftOpen, withSittings } from "../sittings";
+import { asksOf, givenOf, withAsk, withAskTaken, withGiven, withoutAsk, withoutGiven } from "../asks";
+import { createRequest, newHandoffId, normalizeReply } from "../../handoff/handoffModel.js";
+import { getTool } from "../../handoff/toolRegistry.js";
 import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
@@ -59,8 +71,17 @@ const LOADING = { ok: false, reason: "loading" };
 const FOCUS_IMPORT = "focusImport";
 /** The meta record that says the library's workflows were brought in as routines (slice 4). */
 const WORKFLOWS_IMPORT = "workflowsImport";
+/** The meta record that says the shell's requests and shelf were brought in from localStorage (slice 5). */
+const WIRE_IMPORT = "wireImport";
+/** The meta record that holds the runbook's settings (slice 5): `{ key, time }`. */
+const SETTINGS = "settings";
+let handoffSeq = 0;
+const toolName = (id) => getTool(id)?.name ?? "another tool";
 
 const q = (words) => `“${words ?? ""}”`;
+const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
+const settingsFrom = (meta) => ({ time: meta?.time === true });
+const copyOf = (record) => JSON.parse(JSON.stringify(record));
 const nameOf = (data, runId) => {
   const run = runId ? readRun(data, runId) : undefined;
   return run ? (readRoutine(data, run.routineId)?.words ?? "") : "";
@@ -123,7 +144,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   const saveError = ref(null);
   /** The one Undo slot: { entry, said, verb, draft? } or null. */
   const undo = shallowRef(null);
-  /** A checked backup waiting for Bring in or Cancel: { incoming, basis, plan, holds, changes } or null. */
+  /** A checked backup waiting for Bring in or Cancel: { incoming, incomingWire, basis, basisWire, plan, holds, lines, dateRange } or null. */
   const importPreview = shallowRef(null);
   /** What the last action did: { text, undo (the Undo slot holds it), at } or null. */
   const notice = shallowRef(null);
@@ -133,12 +154,20 @@ export const useRunbookStore = defineStore("runbook", () => {
   const workflowsImport = shallowRef(null);
   /** Meta records to write with the next save (in the same transaction as the data). */
   let pendingMeta = [];
+  /** The shell's records (wire.js): the requests between tools and the shelf. Replaced, never mutated. */
+  const wire = shallowRef(emptyWire());
+  /** What of the wire is saved (as far as this tab knows). */
+  let savedWire = wire.value;
+  /** The settings (meta `settings`): `time`, whether sittings are recorded. Off by default. */
+  const settings = shallowRef({ time: false });
+  /** The one-time move of the shell's records out of localStorage, once done (the meta record), else null. */
+  const wireImport = shallowRef(null);
 
   function say(text, undoable = false) {
     notice.value = text ? { text, undo: undoable, at: Date.now() } : null;
   }
 
-  const openLoops = computed(() => openLoopsForRunbook(data.value));
+  const openLoops = computed(() => openLoopsForRunbook(data.value, wire.value));
 
   // ── saving ──
   // Every disk operation goes through one chain, so a write and a re-read never interleave.
@@ -148,17 +177,21 @@ export const useRunbookStore = defineStore("runbook", () => {
 
   async function writePending() {
     const target = data.value;
+    const targetWire = wire.value;
     const meta = pendingMeta;
-    if (target === saved && !meta.length) return;
+    if (target === saved && targetWire === savedWire && !meta.length) return;
     const changes = diffData(saved, target);
-    if (isEmptyDiff(changes) && !meta.length) {
+    const wireChanges = diffWire(savedWire, targetWire);
+    if (isEmptyDiff(changes) && isEmptyWireDiff(wireChanges) && !meta.length) {
       saved = target;
+      savedWire = targetWire;
       return;
     }
     try {
-      await writeChanges(changes, meta);
+      await writeChanges(changes, meta, wireChanges);
       pendingMeta = pendingMeta.filter((m) => !meta.includes(m));
       saved = target;
+      savedWire = targetWire;
       saveError.value = null;
       channel?.postMessage({ wrote: true });
     } catch (error) {
@@ -171,10 +204,15 @@ export const useRunbookStore = defineStore("runbook", () => {
     return serial(writePending);
   }
 
-  /** Puts a result in the store and saves it. */
-  function commit(next) {
-    if (next === data.value) return;
+  /**
+   * Puts a result in the store and saves it, with the shell's records changed beside it (`nextWire`), in one write.
+   * Changed data gets its sittings kept to the rule (sittings.js) on the way in.
+   */
+  function commit(next, nextWire = wire.value) {
+    if (next !== data.value) next = withSittings(next, new Date().toISOString(), settings.value.time);
+    if (next === data.value && nextWire === wire.value) return;
     data.value = next;
+    wire.value = nextWire;
     void flush();
   }
 
@@ -187,10 +225,31 @@ export const useRunbookStore = defineStore("runbook", () => {
       hydrating = serial(async () => {
         try {
           const loaded = await loadData();
+          const loadedWire = readWire(await loadWire());
           data.value = loaded;
           saved = loaded;
+          wire.value = loadedWire;
+          savedWire = loadedWire;
           focusImport.value = await loadMeta(FOCUS_IMPORT);
           workflowsImport.value = await loadMeta(WORKFLOWS_IMPORT);
+          settings.value = settingsFrom(await loadMeta(SETTINGS));
+          wireImport.value = await loadMeta(WIRE_IMPORT);
+          // Once: the requests and the shelf from localStorage (kept there untouched; the meta record says it was done).
+          if (!wireImport.value) {
+            const legacy = legacyWire((key) => globalThis.localStorage?.getItem(key) ?? null);
+            const record = {
+              key: WIRE_IMPORT,
+              at: new Date().toISOString(),
+              found: legacy.found,
+              brought: { handoffs: Object.keys(legacy.wire.handoffs).length, shelf: Object.keys(legacy.wire.shelf).length },
+            };
+            wire.value = mergeLegacy(wire.value, legacy.wire);
+            pendingMeta = [...pendingMeta, record];
+            wireImport.value = record;
+          }
+          // A sitting left open (the tab closed mid-work) is closed at its run's last touch.
+          data.value = closeLeftOpen(data.value, new Date().toISOString());
+          await writePending();
           ready.value = true;
           loadError.value = null;
           watchOtherTabs();
@@ -236,11 +295,22 @@ export const useRunbookStore = defineStore("runbook", () => {
       if (meta) focusImport.value = meta;
       const wfMeta = await loadMeta(WORKFLOWS_IMPORT).catch(() => null);
       if (wfMeta) workflowsImport.value = wfMeta;
+      const set = await loadMeta(SETTINGS).catch(() => null);
+      if (set) settings.value = settingsFrom(set);
+      const loadedWire = await loadWire().catch(() => null);
       const r = rebase(saved, data.value, loaded);
       saved = r.saved;
       if (r.changed) {
         data.value = r.data;
         undo.value = null;
+      }
+      if (loadedWire) {
+        const w = rebaseWire(savedWire, wire.value, loadedWire);
+        savedWire = w.saved;
+        if (w.changed) {
+          wire.value = w.wire;
+          undo.value = null;
+        }
       }
       await writePending();
       return r.changed;
@@ -477,10 +547,191 @@ export const useRunbookStore = defineStore("runbook", () => {
     });
   }
 
-  /** The request this run sent for steps and waits on (null: it waits on nothing). As Focus's context did, one at a time. */
-  function awaitSteps({ runId, handoffId = null } = {}) {
+  // ── a run step asking another tool (slice 5) ──
+
+  /** The data with one raw run replaced. */
+  const withRun = (d, raw) => ({ ...d, runs: { ...d.runs, [raw.id]: raw } });
+
+  /** The step words of item `item` in routine `seq` ("" when not found). */
+  function stepWords(d, seq, item) {
+    const r = own(d.routines, seq);
+    const row = (Array.isArray(r?.items) ? r.items : []).find((i) => i && i.id === item);
+    return row ? (row.text ?? row.wait ?? own(d.routines, row.ref)?.words ?? "") : "";
+  }
+
+  /**
+   * A step of a run asks another tool (`message`: the request's `to`, `want`, `text`, `context`, `steps`, `tag`): the
+   * request is made and the run waits on it (`focus.asks`), in one write, with one Undo that takes both back. A step may
+   * wait on several. Answers { ok, handoff } (a copy of the request), or a refusal.
+   */
+  function askFrom({ runId, item, seq, message } = {}) {
     if (!ready.value) return LOADING;
-    return patchFocus(runId, { awaiting: typeof handoffId === "string" && handoffId ? handoffId : undefined });
+    const raw = own(data.value.runs, runId);
+    if (!raw || raw.endedAt) return { ok: false, reason: raw ? "ended" : "gone" };
+    if (typeof item !== "string" || !item) return { ok: false, reason: "cannot" };
+    const now = new Date().toISOString();
+    const request = createRequest({ ...message, replyTo: { tool: "focus", ref: `${runId}/${item}` } }, { id: newHandoffId(now, handoffSeq++), now });
+    if (!request) return { ok: false, reason: "cannot" };
+    const before = data.value;
+    const beforeWire = wire.value;
+    const next = withRun(before, withAsk(raw, { id: request.id, item, seq, want: request.want, to: request.to.tool, at: now }));
+    const nextWire = trimHandoffs(withRecords(beforeWire, "handoffs", { [request.id]: request }));
+    const said = `Asked ${toolName(request.to.tool)}: ${q(request.text)}`;
+    commit(next, nextWire);
+    undo.value = { entry: undoEntry(before, next), wire: wireUndo(beforeWire, nextWire), said, verb: "ask" };
+    say(said, true);
+    return { ok: true, handoff: copyOf(request) };
+  }
+
+  /**
+   * Stop waiting on request `id` the run sent: the request ends as abandoned (nothing can take it later) and the run
+   * no longer waits on it, in one write, with Undo.
+   */
+  function stopAsk({ runId, id } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    const h = own(wire.value.handoffs, id);
+    const before = data.value;
+    const beforeWire = wire.value;
+    const next = raw ? withRun(before, withoutAsk(raw, id)) : before;
+    const nextRaw = next === before ? raw : next.runs[runId];
+    const now = new Date().toISOString();
+    const nextWire = h && !h.reply
+      ? withRecords(beforeWire, "handoffs", { [id]: { ...h, consumedAt: h.consumedAt ?? now, reply: normalizeReply({ outcome: "abandoned", at: now }, h) } })
+      : beforeWire;
+    if (nextRaw === raw && nextWire === beforeWire) return { ok: false, reason: "gone" };
+    const said = `Stopped waiting on ${toolName(h?.to?.tool)}`;
+    commit(next, nextWire);
+    undo.value = { entry: undoEntry(before, next), wire: wireUndo(beforeWire, nextWire), said, verb: "stopAsk" };
+    say(said, true);
+    return { ok: true };
+  }
+
+  /** The words a reply gives as a step's value: its line, else its words' first line, else its link's name. */
+  function replyWords(reply) {
+    return (reply.text || reply.artifact?.words?.split("\n").find((l) => l.trim()) || reply.artifact?.link?.name || "").trim();
+  }
+
+  /**
+   * The reply to request `id` taken into the run: what came back is given to the step that asked (its words and its
+   * artifact, `focus.given`), and the run stops waiting on it. A reply that carries steps keeps the ask, marked `taken`,
+   * until the steps are taken up or put aside (`endAsk`). When the run is on that step and the step gives a value, the reply's words are
+   * that value (the engine's own value verb; answers to "think" only). No Undo: a given entry is removed with `removeGiven`. A request that is
+   * gone ends the ask too. Answers { ok, outcome, steps }.
+   */
+  function takeReply({ runId, id } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    const ask = raw ? asksOf(raw).find((a) => a.id === id) : undefined;
+    if (!ask) return { ok: false, reason: "gone" };
+    if (ask.taken) return { ok: true, outcome: "resolved", steps: true };
+    const h = own(wire.value.handoffs, id);
+    if (!h) {
+      commit(withRun(data.value, withoutAsk(raw, id)));
+      return { ok: true, outcome: "gone", steps: false };
+    }
+    const reply = h.reply;
+    if (!reply) return { ok: false, reason: "waiting" };
+    const ref = h.replyTo?.ref ?? "";
+    const item = ask.item ?? (ref.includes("/") ? ref.slice(ref.indexOf("/") + 1) : null);
+    const steps = reply.outcome !== "abandoned" && Array.isArray(reply.steps) && reply.steps.length > 0;
+    const words = replyWords(reply);
+    let nextRaw = raw;
+    // A routine chosen for the step comes back as its steps (and its name): the steps are what it gives.
+    const gives = reply.outcome !== "abandoned" && item && (reply.artifact || (reply.text && h.want !== "choose-steps"));
+    if (gives) {
+      nextRaw = withGiven(nextRaw, {
+        id: newId(), item, step: h.text, from: h.to.tool, outcome: reply.outcome,
+        text: reply.text, artifact: reply.artifact, handoff: id, at: reply.at ?? new Date().toISOString(),
+      });
+    }
+    nextRaw = steps ? withAskTaken(nextRaw, id, new Date().toISOString()) : withoutAsk(nextRaw, id);
+    let next = nextRaw === raw ? data.value : withRun(data.value, nextRaw);
+    // Only an answer to "think" is the step's value: a kept routine's name is not what the step gives.
+    if (gives && reply.outcome === "resolved" && words && h.want === "think") {
+      const run = readRun(next, runId);
+      const at = run && !run.endedAt ? place(next, run) : undefined;
+      const out = at?.item?.id === item && typeof at.item.out === "string" ? at.item.out : null;
+      if (out) {
+        const r = runVerb(next, { kind: "value", runId, name: out, text: words, item }, makeEnv());
+        if (r.ok) next = r.data;
+      }
+    }
+    commit(next);
+    const who = toolName(h.to.tool);
+    if (reply.outcome === "abandoned") say(`${who} did not take ${q(h.text)}`);
+    else if (reply.outcome === "question") say(`${who} asks back about ${q(h.text)}`);
+    else say(`${who} answered ${q(h.text)}`);
+    return { ok: true, outcome: reply.outcome, steps };
+  }
+
+  /** The run no longer waits on request `id` (its steps were taken up, or put aside). No Undo, no notice. */
+  function endAsk({ runId, id } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    if (!raw) return { ok: false, reason: "gone" };
+    commit(withRun(data.value, withoutAsk(raw, id)));
+    return { ok: true };
+  }
+
+  /** The person gives a step something to keep: words and/or a link (`{ name, where }`). With Undo. */
+  function giveArtifact({ runId, item, seq, words, link } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    if (!raw || raw.endedAt) return { ok: false, reason: raw ? "ended" : "gone" };
+    const step = stepWords(data.value, seq, item);
+    const nextRaw = withGiven(raw, { id: newId(), item, step, from: "you", artifact: { words, link }, at: new Date().toISOString() });
+    if (nextRaw === raw) return { ok: false, reason: "empty" };
+    const before = data.value;
+    const next = withRun(before, nextRaw);
+    const said = link?.where ? `Kept a link on ${q(step)}` : `Kept words on ${q(step)}`;
+    commit(next);
+    undo.value = { entry: undoEntry(before, next), said, verb: "give" };
+    say(said, true);
+    return { ok: true };
+  }
+
+  /** Remove something a step was given (a reply's words, or the person's own). With Undo. */
+  function removeGiven({ runId, id } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    const entry = raw ? givenOf(raw).find((g) => g.id === id) : undefined;
+    if (!entry) return { ok: false, reason: "gone" };
+    const before = data.value;
+    const next = withRun(before, withoutGiven(raw, id));
+    const said = `Removed it from ${q(entry.step)}`;
+    commit(next);
+    undo.value = { entry: undoEntry(before, next), said, verb: "removeGiven" };
+    say(said, true);
+    return { ok: true };
+  }
+
+  // ── the shell's records (requests between tools, the shelf), for their own stores ──
+
+  /** A change to the shell's records (`wire`, from the handoff or shelf store), saved. Refused `loading` until read. */
+  function putWire({ wire: next } = {}) {
+    if (!ready.value) return LOADING;
+    if (!next || next === wire.value) return { ok: true, changed: false };
+    commit(data.value, trimHandoffs(next));
+    return { ok: true, changed: true };
+  }
+
+  // ── settings ──
+
+  /**
+   * Record time (sittings) on runs, or stop. Off by default. Turning it on opens a sitting on the run that is running;
+   * turning it off closes any that is open, at once. Kept in `meta` (`settings`).
+   */
+  function setRecordTime({ on } = {}) {
+    if (!ready.value) return LOADING;
+    const value = on === true;
+    if (settings.value.time === value) return { ok: true, changed: false };
+    settings.value = { time: value };
+    pendingMeta = [...pendingMeta, { key: SETTINGS, time: value }];
+    commit(withSittings(data.value, new Date().toISOString(), value));
+    void flush();
+    say(value ? "Time is kept quietly on each run" : "Time is no longer kept");
+    return { ok: true, changed: true };
   }
 
   // ── Focus's contexts, brought in once ──
@@ -648,56 +899,95 @@ export const useRunbookStore = defineStore("runbook", () => {
     if (!slot) return { ok: false, reason: "nothing" };
     const back = takeUndo(data.value, slot.entry, slot.draft);
     undo.value = back.next ? { entry: back.next.entry, said: back.next.said, verb: "draft", draft: back.next.draft } : null;
-    commit(back.data);
+    commit(back.data, slot.wire ? applyWireUndo(wire.value, slot.wire) : wire.value);
     say(`Undone: ${slot.said}`, !!undo.value);
     return { ok: true, said: slot.said };
   }
 
-  // ── importing a runbook-app backup ──
+  // ── importing a backup, and exporting one ──
+  //
+  // Slice 6 (Revision 48): Bring in adds beside what is here and never removes (importMerge.js), since Focus's runs,
+  // the routine library, the requests and the shelf share this database. The engine's import plan (`planImport`, the
+  // runbook app's replace) is used only for the backup's date range; the merge is Mindstream's rule.
 
-  function previewOf(basis, incoming) {
-    const plan = planImport(basis, incoming);
+  function previewOf(basis, basisWire, incoming, incomingWire) {
+    const plan = planMerge(basis, incoming, { here: basisWire, incoming: incomingWire });
     return {
       incoming,
+      incomingWire,
       basis,
+      basisWire,
       plan,
-      holds: importHolds(plan),
-      changes: plan.identical ? "It is the same as what is here." : plan.empty ? importRemovesAll(plan) : importChanges(plan),
+      holds: backupHolds(incoming, incomingWire),
+      lines: mergeLines(plan),
+      dateRange: planImport(emptyData(), incoming).dateRange ?? null,
     };
   }
 
-  /** Checks a backup (`{ app: "wanderment", … }`) and shows what Bring in would do. Writes nothing. */
+  /**
+   * Checks a backup (`{ app: "wanderment", … }`, the runbook app's or Mindstream's own export) and shows what Bring in
+   * would add, rename, update and leave. Writes nothing.
+   */
   function previewImport({ text } = {}) {
     if (!ready.value) return LOADING;
+    const raw = typeof text === "string" ? text : "";
     let incoming;
+    let incomingWire;
     try {
-      incoming = fromBackup(typeof text === "string" ? text : "");
+      incoming = fromBackup(raw);
+      incomingWire = wireOfBackup(JSON.parse(raw));
     } catch (error) {
       return { ok: false, reason: "refused", message: error?.message ?? String(error) };
     }
-    importPreview.value = previewOf(data.value, incoming);
+    importPreview.value = previewOf(data.value, wire.value, incoming, incomingWire);
     return { ok: true, preview: importPreview.value };
   }
 
   /**
-   * Bring in: what is here becomes the backup's data, exactly (nothing converted or dropped), in one write, with one
-   * Undo. Refused `changed` (with the new preview) if the data changed since the preview, `identical` if nothing would.
+   * Bring in: the backup's records added beside what is here (importMerge.js), in one write, with one Undo that takes
+   * all of it back. Refused `changed` (with the new preview) if anything changed since the preview, `identical` when
+   * there is nothing to bring in.
    */
   function bringIn() {
     if (!ready.value) return LOADING;
     const p = importPreview.value;
     if (!p) return { ok: false, reason: "no-preview" };
-    if (p.basis !== data.value) {
-      importPreview.value = previewOf(data.value, p.incoming);
+    if (p.basis !== data.value || p.basisWire !== wire.value) {
+      importPreview.value = previewOf(data.value, wire.value, p.incoming, p.incomingWire);
       return { ok: false, reason: "changed", preview: importPreview.value };
     }
-    if (p.plan.identical) return { ok: false, reason: "identical" };
+    if (p.plan.nothing) return { ok: false, reason: "identical" };
     const before = data.value;
-    undo.value = { entry: undoEntry(before, p.incoming), said: "Brought in the backup", verb: "import" };
+    const beforeWire = wire.value;
+    const said = "Brought in the backup";
+    undo.value = { entry: undoEntry(before, p.plan.data), wire: wireUndo(beforeWire, p.plan.wire), said, verb: "import" };
     importPreview.value = null;
-    commit(p.incoming);
-    say("Brought in the backup", true);
-    return { ok: true, counts: Object.fromEntries(Object.entries(p.incoming).filter(([k]) => k !== "version").map(([k, v]) => [k, Object.keys(v).length])) };
+    commit(p.plan.data, p.plan.wire);
+    say(said, true);
+    return { ok: true, counts: p.plan.counts, renamed: p.plan.renamed, starters: p.plan.starters };
+  }
+
+  /**
+   * Export: everything in `mindstream_runbook` as one backup file, in the format Import reads (the runbook app's
+   * `{ app, exportedAt, data }`), with Mindstream's own records beside it under `mindstream` (versioned: the requests,
+   * the shelf, and the meta records). Writes nothing. Answers { ok, text, name }.
+   */
+  async function exportBackup({ now = new Date() } = {}) {
+    if (!ready.value) return LOADING;
+    await flush();
+    let meta = [];
+    try {
+      meta = await loadAllMeta();
+    } catch {
+      meta = [];
+    }
+    const file = {
+      app: "wanderment",
+      exportedAt: now.toISOString(),
+      data: copyOf(data.value),
+      mindstream: { version: BACKUP_VERSION, handoffs: copyOf(wire.value.handoffs), shelf: copyOf(wire.value.shelf), meta: copyOf(meta) },
+    };
+    return { ok: true, text: JSON.stringify(file, null, 2), name: `mindstream-backup-${now.toISOString().slice(0, 10)}.json` };
   }
 
   /** Cancel: the preview goes; nothing was written. */
@@ -717,6 +1007,9 @@ export const useRunbookStore = defineStore("runbook", () => {
     notice,
     focusImport,
     workflowsImport,
+    wire,
+    wireImport,
+    settings,
     openLoops,
     hydrate,
     refresh,
@@ -754,7 +1047,14 @@ export const useRunbookStore = defineStore("runbook", () => {
     takePart,
     editRoutine,
     linkRun,
-    awaitSteps,
+    askFrom,
+    stopAsk,
+    takeReply,
+    endAsk,
+    giveArtifact,
+    removeGiven,
+    putWire,
+    setRecordTime,
     importFocusContexts,
     importWorkflows,
     beginEdit,
@@ -767,6 +1067,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     previewImport,
     bringIn,
     cancelImport,
+    exportBackup,
   };
 });
 

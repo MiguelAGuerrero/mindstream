@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap");
 
 *,
 *::before,
@@ -28,6 +28,68 @@ html {
 
 .v-application {
   font-family: var(--font-sans);
+  font-size: 1rem; /* body text at 16px */
+}
+
+/* ── The outline-only look (roadmap Revision 49) ─────────────────────────
+   One border token: Vuetify's border-color / border-opacity, set per theme in
+   main.js. Components draw their rules with var(--ms-border) (a 1px line) or
+   var(--ms-border-color). */
+.v-theme--light,
+.v-theme--dark {
+  --ms-border-color: rgba(var(--v-border-color), var(--v-border-opacity));
+  --ms-border: 1px solid var(--ms-border-color);
+  /* Text-field outlines are what identify the field: 3:1 or more in both themes. */
+  --v-field-border-opacity: 0.5;
+}
+
+/* Nothing is raised. Bars, menus, sheets, dialogs and snackbars are flat with
+   a thin border; the defaults in main.js take elevation away, and these catch
+   the shadows Vuetify draws for overlays on its own. */
+.v-app-bar.v-toolbar {
+  border-bottom: var(--ms-border);
+}
+.v-overlay__content > .v-card,
+.v-overlay__content > .v-list,
+.v-overlay__content > .v-sheet,
+.v-menu > .v-overlay__content,
+.v-snackbar__wrapper {
+  box-shadow: none !important;
+}
+.v-menu > .v-overlay__content > .v-list,
+.v-menu > .v-overlay__content > .v-sheet,
+.v-snackbar__wrapper {
+  border: var(--ms-border);
+}
+/* Cards are outlined (the default): a 1px line from the token, not Vuetify's
+   currentColor, on an opaque surface so a dialog or sheet never shows through. */
+.v-card--variant-outlined {
+  border: var(--ms-border);
+  background: rgb(var(--v-theme-surface));
+}
+.v-btn--variant-elevated,
+.v-btn--variant-flat {
+  box-shadow: none !important;
+}
+
+/* Placeholder text is read as text: medium emphasis (AA), not disabled. */
+.v-field__input::placeholder,
+.v-field__input input::placeholder,
+.v-field__input textarea::placeholder {
+  opacity: var(--v-medium-emphasis-opacity);
+}
+
+/* Focus rings stay visible on everything a keyboard can reach. */
+.v-btn:focus-visible,
+.v-card--link:focus-visible,
+.v-list-item:focus-visible,
+.v-chip:focus-visible,
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="option"]:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-primary));
+  outline-offset: 2px;
 }
 
 body {

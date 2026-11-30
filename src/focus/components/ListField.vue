@@ -54,7 +54,7 @@ function remove(i) {
 .list-field__label {
   margin: 0 0 4px;
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .list-field__rows {

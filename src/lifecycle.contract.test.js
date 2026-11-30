@@ -16,6 +16,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { IDBFactory } from "fake-indexeddb";
 import { usePadStore } from "./thinkpad/store/padStore";
 import { useShelfStore } from "./shelf/shelfStore";
 import { useHandoffStore } from "./handoff/handoffStore";
@@ -55,6 +56,8 @@ function actionsOf(store) {
 
 beforeEach(() => {
   stubLocalStorage();
+  // Requests and the shelf live in the runbook's database since slice 5.
+  globalThis.indexedDB = new IDBFactory();
   setActivePinia(createPinia());
 });
 
@@ -85,7 +88,7 @@ describe.each(TOOLS)("lifecycle of $name", ({ manifest, useStore }) => {
 });
 
 describe("rows reported as unfinished", () => {
-  function sampleLoops() {
+  async function sampleLoops() {
     const env = makeTestEnv();
     let pad = createPad({ title: "doc", now: env.now }, env);
     pad = setPadText(pad, { text: "alpha beta gamma" }, env);
@@ -94,6 +97,7 @@ describe("rows reported as unfinished", () => {
     pad = setPadText(d.pad, { padLocator: d.frame.id, text: "a thought" }, env);
 
     const handoffs = useHandoffStore();
+    expect(await handoffs.hydrate()).toBe(true);
     const pending = handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:1" }, to: { tool: "focus" }, want: "step-through", text: "Pending" });
     const accepted = handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:2" }, to: { tool: "focus" }, want: "step-through", text: "Accepted" });
     handoffs.accept(accepted.id, "focus", "ctx:1");
@@ -124,8 +128,8 @@ describe("rows reported as unfinished", () => {
     ].filter((x) => x.loop);
   }
 
-  it("each say how they end: an action Home can run, or the place they open", () => {
-    const rows = sampleLoops();
+  it("each say how they end: an action Home can run, or the place they open", async () => {
+    const rows = await sampleLoops();
     expect(rows.length).toBeGreaterThanOrEqual(7);
     for (const { loop, store } of rows) {
       const label = `${loop.tool} row "${loop.title}" (${loop.next})`;
@@ -141,8 +145,9 @@ describe("rows reported as unfinished", () => {
     }
   });
 
-  it("a waiting request ended from its row stops waiting", () => {
+  it("a waiting request ended from its row stops waiting", async () => {
     const handoffs = useHandoffStore();
+    expect(await handoffs.hydrate()).toBe(true);
     handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:1" }, to: { tool: "focus" }, want: "step-through", text: "x" });
     const [row] = handoffs.openLoops;
     handoffs[row.end.action](row.end.args);

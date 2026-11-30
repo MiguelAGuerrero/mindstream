@@ -284,7 +284,7 @@ watch(
                 icon="mdi-plus"
                 color="primary"
                 size="large"
-                elevation="4"
+                variant="flat"
                 aria-label="New think-pad"
                 title="New think-pad"
                 @click="sessionUi.newPadDialogOpen = true"
@@ -445,7 +445,7 @@ watch(
                   <v-btn
                     v-if="currentSetAside"
                     size="small"
-                    variant="tonal"
+                    variant="outlined"
                     prepend-icon="mdi-tray-arrow-up"
                     title="This thread is set aside. Bring it back to your unfinished work."
                     @click="padStore.bringBackThread({ threadId: surface.surfaceHead })"
@@ -463,18 +463,18 @@ watch(
                   <v-chip
                     v-if="focusHandoff.focusSummary.value"
                     size="small"
-                    variant="tonal"
-                    prepend-icon="mdi-timer-outline"
+                    variant="outlined"
+                    prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-timer" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
+                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-format-list-checks" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
                   <v-btn class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-arrow-up-left" title="Back" aria-label="Back" @click="surface.handleAscend()">Back</v-btn>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
                   <span :title="surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
                     <v-btn
                       size="small"
                       :color="surface.openItems.length ? 'warning' : 'primary'"
-                      :variant="surface.openItems.length ? 'tonal' : 'flat'"
+                      :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
                       :disabled="!surface.canResolve"
                       @click="surface.handleResolve()"
@@ -997,7 +997,7 @@ watch(
 .drill-bar__intent-chevron {
   flex-shrink: 0;
   margin-top: 2px;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .drill-bar__move-symbol {
@@ -1026,7 +1026,7 @@ watch(
   min-width: 40px;
   justify-content: center;
   border-color: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .quote-src {
@@ -1112,7 +1112,7 @@ watch(
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font: inherit;
   font-size: 0.78rem;
   cursor: pointer;
@@ -1279,7 +1279,7 @@ watch(
 }
 
 .thinkpad-prompt__input::placeholder {
-  color: rgba(var(--v-theme-on-surface), 0.4);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .thinkpad-prompt__submit {
@@ -1311,7 +1311,7 @@ watch(
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   font-size: 0.85rem;
   cursor: pointer;
@@ -1348,7 +1348,6 @@ watch(
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
   cursor: pointer;
   text-align: left;
   min-width: 0;
@@ -1358,7 +1357,6 @@ watch(
 
 .thinkpad-doc-card:hover {
   border-color: rgba(var(--v-theme-primary), 0.3);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 .thinkpad-doc-card:focus-visible {

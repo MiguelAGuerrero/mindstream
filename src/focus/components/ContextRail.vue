@@ -110,8 +110,8 @@ const cards = computed(() =>
   display: block;
   font-size: 0.72rem;
   letter-spacing: 0.16em;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .ctx-rail__list {
@@ -199,7 +199,7 @@ const cards = computed(() =>
 }
 
 .ctx-card__status--muted {
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .ctx-card__problem {
@@ -213,7 +213,7 @@ const cards = computed(() =>
 
 .ctx-card__current {
   font-size: 0.78rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -222,7 +222,7 @@ const cards = computed(() =>
 
 .ctx-card__result {
   font-size: 0.78rem;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;

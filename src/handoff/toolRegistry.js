@@ -14,6 +14,11 @@ import { allProduceText } from "./steps.js";
 
 /** Query param that carries a handoff id (and nothing else) to the target route. */
 export const HANDOFF_QUERY_PARAM = "handoff";
+/**
+ * Query param that carries a handoff id back to the tool that SENT it (slice 5): one tap from the item that answers a
+ * request back to the item that asked. The asker reads its own request (`replyTo.ref`) to find where to open.
+ */
+export const ASKED_QUERY_PARAM = "asked";
 
 /**
  * The shell's short list of neutral verbs. Tool words (ThinkPad's moves and
@@ -32,16 +37,16 @@ export const TOOLS = Object.freeze([
     name: "ThinkPad",
     job: "Think a problem through, one move at a time.",
     route: Object.freeze({ name: "thinkpad" }),
-    icon: "mdi-notebook",
+    icon: "mdi-notebook-outline",
     // Takes steps that all produce text and writes them out as a document (decisions 15, 19).
     receives: Object.freeze({ wants: Object.freeze([WANTS.THINK]), steps: "text" }),
   }),
   Object.freeze({
     id: "focus",
     name: "Focus",
-    job: "Work on one thing with a timer and nothing else.",
+    job: "Work through one thing, one step at a time.",
     route: Object.freeze({ name: "focus" }),
-    icon: "mdi-timer",
+    icon: "mdi-format-list-checks",
     receives: Object.freeze({ wants: Object.freeze([WANTS.STEP_THROUGH]), steps: "any" }),
   }),
   Object.freeze({

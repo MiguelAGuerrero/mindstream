@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 47 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 50 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -28,8 +28,8 @@ A thinking workspace: a suite of independent tools that help one person process 
 - **ThinkPad** is a document. You free-write (Stream), freeze the draft (Reflect), drill a passage into its own blank sub-pad, converge it to one idea, and resolve that back up to replace the passage. It holds the context of your thinking.
 - **The Focus runner** is a stepper. One focus in view; decompose it into a smaller one; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
 - **Workflows** is the routine library ("Routines" on screen since Revision 46), a tool with its own page (`/workflows`): routines kept in the runbook store, found, edited (Edit, then Save or Cancel) and started there. Asked for steps, it answers with a routine's steps: ThinkPad writes them as headings; Focus runs the routine itself at the step that asked.
-- More tools may join. A Goals tool is in design (Revision 47, `docs/goals-design.md`).
-- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Slice 3 (Revision 45): Focus is the run view on the runbook store; `sessionRunStore` is retired and Focus's old contexts were brought in once as runs. Slice 4 (Revision 46): Workflows is the routine library on the same store; the workflow store is retired and the old workflows were brought in once as routines (or the starter routines, into a library never seeded); a workflow's gap line, version and `produces` are routine fields. Handoffs and the shelf stay in localStorage until slice 5.
+- More tools may join. A Goals tool is in design (Revision 50, `docs/goals-design.md`).
+- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Slice 3 (Revision 45): Focus is the run view on the runbook store; `sessionRunStore` is retired and Focus's old contexts were brought in once as runs. Slice 4 (Revision 46): Workflows is the routine library on the same store; the workflow store is retired and the old workflows were brought in once as routines (or the starter routines, into a library never seeded); a workflow's gap line, version and `produces` are routine fields. Slice 5 (Revision 47): handoffs and the shelf live in `mindstream_runbook` beside the runs (moved once from localStorage); a run's step asks other tools and can wait on several requests; replies land as content (an artifact of words or a link) on the step and in ThinkPad's thread; one tap from a waiting step to the item that answers it and back (`asked=`); time is recorded quietly as a run's sittings when the setting is on (off by default).
 
 Phases 0 and 1 are done (Revisions 9 and 13); Phase 2's exit test passed (Revision 27), with tag shortcuts and pins waiting on decisions. Phase 4's exit test passed (Revision 28). Phase 3 is built except the multi-tool layout (dropped); its exit test (a) was not run (Revision 30). What is built (roadmap Revision 8): the runner persists and holds plans of steps with decision steps; the message in §4 is real in `src/handoff/` (a store plus a registry of `want` verbs, not yet the shell's layout, "Send to…" or shelf); bridges exist between ThinkPad, the runner and the library.
 
@@ -82,6 +82,8 @@ Message = {
   inReplyTo: id,
   outcome: "resolved" | "question" | "abandoned",
   notes: [],       // plain lines that qualify the result
+  artifact: null,  // optional { words?, link?: { name, where } } (Revision 47); only an http(s) link opens
+  at: null,        // when the reply was written (Revision 47)
 }
 ```
 
@@ -137,7 +139,10 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Defaults settled in Revision 29:** the runner's opt-in Reflect button stays; the typed thesis on resolve stays; a decision step does not branch; receivers never read the library (they ask with choose-steps; only the library page writes).
 - **Reflection is not an app feature.** Nothing prompts it. It is a step or a workflow the person chooses.
 - **Human executes.** No AI agent in this horizon. If revisited, an agent would be one more tool behind the shell.
+- **Time is recorded quietly, off by default** (Revision 47): a run's sittings, opened when it is taken up and closed when it is put down, kept by the runbook store (never `run.ts`). No countdown, alarm, streak or time shown while working; minutes go into replies. Time-boxing is words in a template, never enforced. One engine, two views: Focus is where work is done, Routines where methods are kept.
+- **"question" is sent where a tool genuinely asks back** (Revision 47): ThinkPad's reply column ("Ask back instead"). Every request a run's step sends is answered resolved, question or abandoned; nothing waits for an ended run.
 - **The runbook engine is the model for routines and runs** (Revision 43). Port it, do not rewrite it: `run.ts` is held correct by its tests and fuzz tests. Its rules for callers are in `src/engine/README.md`: pass `env = { now, id }`, never mutate (copy-on-write, identity caches), hold its data in a `shallowRef` replaced whole, and use `policy.ts` for Undo and one run at a time. A finished run has no Undo. The runbook app's retired records (threads, activities) are kept, never deleted or converted.
+- **Bring in adds; it never replaces** (Revision 48, revisiting "Replace for now"). A backup's records are added beside what is here; the same id is kept as the newer copy (version, then its own dates; a tie keeps the one here); a taken routine name gets "(2)"; requests and the shelf here are never changed; an unused starter gives way to the backup's of the same name; one Undo takes it all back. Export writes everything in `mindstream_runbook` (format the importer reads, plus `mindstream: { version: 1, handoffs, shelf, meta }`).
 - **No shared data model between tools.** Considered and rejected in favour of message passing. The strongest counter-argument (Ink and Switch, "one shared reality") is known; do not re-propose a shared tree without new evidence.
 
 ## 7. Vocabulary
@@ -163,6 +168,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Additive persistence.** New fields are default-filled in `padPersistenceMapper.js`. Old records must load unchanged.
 - **Tests sit beside the code** as `*.test.js` (`*.test.ts` in `src/engine/`), run in Node without a DOM. Keep domain logic free of Vue so it stays testable that way.
 - **One TypeScript folder:** `src/engine/`, compiled by Vite and vitest, checked by `npm run typecheck:engine`. The rest of the app is JavaScript. Engine reducers have the same shape as ThinkPad's: `(data, args, env) -> { ok, data, … }`, the same object back on a refusal.
+- **The look is outline-only** (Revision 49). Plain, bare, nothing raised. The Vuetify `defaults` in `src/main.js` make cards outlined, buttons text, chips and fields outlined, and bars, sheets, dialogs and snackbars flat; set `variant="flat"` (filled) only on the one primary action of a screen or dialog, and use `outlined` (never `tonal`) for a secondary emphasis. Lines are 1px from one token, `var(--ms-border)` (`style.css`, from Vuetify's `border-color` / `border-opacity`); no `box-shadow` or `elevation` for depth. State (selected, current, waiting) is a primary border or primary text, never a shadow. One accent (teal); two themes, `light` and `dark`, following the system setting; muted text uses `var(--v-medium-emphasis-opacity)`, not a hand-set opacity below it (AA in both themes). Typography classes are Vuetify 4's (`text-body-large`, `text-title-medium`, …): the MD2 names (`text-body-2`, `text-caption`, `text-subtitle-1`, `text-overline`) no longer exist and do nothing.
 - **Paths:** `src/thinkpad/` and `src/focus/` are separate modules. `docs/FRONTEND_PATHS.md` maps them; if it disagrees with the tree, trust the tree and fix the doc.
 
 ## 9. Known open questions
@@ -170,7 +176,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 Check the documents for the current list. At last sync:
 
 - The core model for synthesis (roadmap §6 question 15, revised after an adversarial review, Revision 19): synthesis in a thread with quoted passages; landing decided by anchor count; references follow a resolved passage; moves stay built in; a thesis is a kind of resolution, not a mechanic. Amended by a manual run (Revision 20; `reports/Mindstream synthesis model manual run.md`). Not decided.
-- The Goals tool (Revision 47, `docs/goals-design.md`): opinionated, on the shared routines; typed values from a fixed vocabulary of creative types; integration's further work produced by the routine's own steps, not the interface; refinement applied to the routine during the work. Its words, type list and slices are proposed.
+- The Goals tool (Revision 50, `docs/goals-design.md`): opinionated, on the shared routines; typed values from a fixed vocabulary of creative types; integration's further work produced by the routine's own steps, not the interface; refinement applied to the routine during the work. Its words, type list and slices are proposed.
 - How much of the shell already exists in the undeployed multi-tool layout work.
 - Whether ThinkPad's one-way stamp into Reflect is too formal. Research found a published critique of mandatory drafts ("formality on demand"); the roadmap already calls for a "Write more" escape.
 

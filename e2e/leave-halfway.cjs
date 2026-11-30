@@ -249,13 +249,13 @@ const FLOWS = {
     await page.locator(".srun-focus", { hasText: "Find where uploads are mocked" }).waitFor({ state: "visible", timeout: 8000 });
   },
 
-  // Runbook merge, slice 2: the importer on the hidden /runbook page.
+  // Runbook merge, slice 2: the importer (on /runbook until slice 6, now Import and export at /data).
   "a runbook backup previewed and walked away from is cancelled, and nothing is written": async (page) => {
     await chooseRunbookBackup(page, "p115-backup.json");
     check(/This backup has/.test(await page.locator('[data-test="runbook-holds"]').innerText()), "no import preview");
     await goHome(page);
     check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
-    await page.goto(`${BASE}/runbook`);
+    await page.goto(`${BASE}/data`);
     await page.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator('[aria-label="Import preview"]').count()), "the preview is still there after walking away");
     // Home brought in the starter routines (the one-time workflows import, slice 4); the preview wrote nothing.
@@ -268,7 +268,7 @@ const FLOWS = {
 
   "a runbook backup brought in is kept after a reload, Undo takes it back, and another tab sees it": async (page) => {
     const other = await page.context().newPage();
-    await other.goto(`${BASE}/runbook`);
+    await other.goto(`${BASE}/runbook`); // the old address still leads there
     await other.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
     await chooseRunbookBackup(page, "p115-backup.json");
     await tap(page, page.getByRole("button", { name: "Bring in" }));
@@ -417,7 +417,330 @@ const FLOWS = {
     await goHome(page);
     check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
   },
+
+  // Runbook merge, slice 5: a run's step asks another tool; replies land as content; the shell's records moved; time.
+  "a step that asked ThinkPad and was walked away from waits on Home, and stops waiting from there": async (page) => {
+    await newFocus(page, "Plan the talk");
+    await askFromStep(page, "Think it through in ThinkPad");
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await page.locator("#reply-words").waitFor({ state: "attached", timeout: 8000 });
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.some((r) => /Waiting on ThinkPad/.test(r)), `expected a Waiting on ThinkPad row, saw ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Running: Plan the talk · waiting on ThinkPad/.test(r)), `the run does not say what it waits on: ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).some((r) => /Waiting on ThinkPad/.test(r)), "the wait did not survive a reload");
+    await tap(page, page.getByRole("button", { name: "Stop waiting" }));
+    const after = await pickUp(page);
+    check(!after.some((r) => /aiting on/.test(r)), `still waiting after Stop waiting: ${JSON.stringify(after)}`);
+  },
+
+  "a step that asked ThinkPad is answered later: the words and the link land on the step, one tap there and back": async (page) => {
+    await newFocus(page, "Outline the talk");
+    await askFromStep(page, "Think it through in ThinkPad");
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await goHome(page);
+    // Later: from the run, the waiting step opens the pad that answers it.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Outline the talk" }));
+    const chip = page.locator(".srun-ask", { hasText: "Waiting on ThinkPad" });
+    await chip.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "1-waiting-step");
+    await tap(page, chip, { at: "start" });
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await page.locator("#reply-words").waitFor({ state: "attached", timeout: 8000 });
+    await page.locator("#reply-words").fill("Three parts: the problem, the turn, the ask.\nOpen with the bus story.");
+    await page.locator("#reply-link").fill("https://example.com/talk-notes");
+    await page.locator('input[aria-label="Its name"]').fill("Talk notes");
+    await tap(page, page.getByRole("button", { name: /Send back to Focus/ }));
+    // Back on the run, at the step that asked, with what came back as content.
+    await page.waitForURL(/focus/, { timeout: 8000 });
+    const given = page.locator(".srun-given", { hasText: "From ThinkPad" });
+    await given.waitFor({ state: "visible", timeout: 8000 });
+    check(/Open with the bus story/.test(await given.innerText()), "the reply's words are not on the step");
+    check((await given.locator('a[href="https://example.com/talk-notes"]').count()) === 1, "the link does not open");
+    await shot(page, "2-reply-artifact-on-card");
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Outline the talk" }));
+    await page.locator(".srun-given", { hasText: "From ThinkPad" }).waitFor({ state: "visible", timeout: 8000 });
+  },
+
+  "a step's request turned down comes back to the run and leaves nothing waiting": async (page) => {
+    await newFocus(page, "Plan the move");
+    await askFromStep(page, "Choose a routine in Routines");
+    await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    await page.waitForURL(/focus/, { timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "Plan the move" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-ask").count()), "the step still shows a wait");
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(rows)}`);
+  },
+
+  "a focus request from ThinkPad finished with a link lands in the thread as content": async (page) => {
+    await padWithThread(page);
+    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await tap(page, page.getByRole("button", { name: "Start focus" }));
+    await page.locator(".srun-focus").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Keep words or a link" }));
+    await page.locator(".v-dialog textarea").first().fill("Weigh in on Mondays only.");
+    await page.getByLabel("Where: a link, or a place in words").fill("https://example.com/plan");
+    await page.getByLabel("Link name (optional)").fill("The plan");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await tap(page, page.getByRole("button", { name: /^Done/ }));
+    await page.waitForTimeout(600);
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Leave-halfway check" }).or(page.locator(".home-loops__row").first()));
+    await page.locator(".ProseMirror", { hasText: "From Focus" }).first().waitFor({ state: "visible", timeout: 8000 });
+    const text = await page.locator(".ProseMirror").first().innerText();
+    check(/Weigh in on Mondays only/.test(text) && /The plan/.test(text), `the reply did not land as content: ${text}`);
+    await shot(page, "3-reply-in-thinkpad");
+    // Landed once: opened again after a reload, it is not written again.
+    await page.reload();
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Leave-halfway check" }).or(page.locator(".home-loops__row").first()));
+    await page.locator(".ProseMirror", { hasText: "From Focus" }).first().waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(800);
+    const again = await page.locator(".ProseMirror").first().innerText();
+    check((again.match(/From Focus/g) ?? []).length <= 1, "the reply landed twice");
+  },
+
+  "requests and the shelf in localStorage move into the runbook once, and the old keys are left as they were": async (page) => {
+    await page.goto(`${BASE}/mindstream-icon.svg`);
+    const blob = JSON.stringify({ schemaVersion: 1, handoffs: [
+      { id: "ho:old:1", createdAt: "2026-11-20T10:00:00.000Z", kind: "request", text: "Old ask", context: [], want: "step-through", replyTo: { tool: "thinkpad", ref: "gone-thread" }, tag: null, to: { tool: "focus" }, consumedAt: null, reply: null },
+    ] });
+    const shelf = JSON.stringify([{ id: "shelf:old", text: "Call the framer", from: "focus", at: "2026-11-20T10:00:00.000Z" }]);
+    await page.evaluate(([b, s]) => { localStorage.setItem("mindstream.handoffs.v1", b); localStorage.setItem("mindstream.shelf", s); }, [blob, shelf]);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Waiting on Focus/.test(r)), `the old request was not brought in: ${JSON.stringify(await pickUp(page))}`);
+    check(/Call the framer/.test(await page.locator('section[aria-label="Shelf"]').innerText()), "the shelf was not brought in");
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).filter((r) => /Waiting on Focus/.test(r)).length === 1, "brought in twice");
+    // Ended here, it stays ended: the old key is not read again.
+    await tap(page, page.getByRole("button", { name: "Stop waiting" }));
+    await tap(page, page.getByRole("button", { name: "Remove from the shelf" }));
+    await page.reload();
+    await page.waitForTimeout(800);
+    check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), "the old request came back");
+    check(!(await page.locator('section[aria-label="Shelf"]').count()), "the shelf item came back");
+    const kept = await page.evaluate(() => [localStorage.getItem("mindstream.handoffs.v1"), localStorage.getItem("mindstream.shelf")]);
+    check(kept[0] === blob && kept[1] === shelf, "the old localStorage keys were changed");
+  },
+
+  "time turned on and a sitting left open is closed at the run's last touch, and Home still lists the run": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    await tap(page, page.locator('[aria-label="Focus settings"]'));
+    await tap(page, page.getByLabel("Record time on runs"));
+    await shot(page, "4-setting");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    await newFocus(page, "Sand the shelf", { from: "here" });
+    check(!(await page.locator(".srun-note").innerText()).match(/\bmin\b/), "time is shown while working");
+    await page.waitForTimeout(600);
+    const runs = () => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_runbook");
+      open.onsuccess = () => {
+        const all = open.result.transaction("runs").objectStore("runs").getAll();
+        all.onsuccess = () => { open.result.close(); resolve(all.result); };
+      };
+    }));
+    const [run] = (await runs()).filter((r) => !r.endedAt);
+    check(run?.sittings?.length === 1 && !run.sittings[0].to, `no open sitting: ${JSON.stringify(run?.sittings)}`);
+    // Walked away for two hours (the run last touched then), and the app opened again.
+    const touched = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    await page.evaluate(([id, t]) => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_runbook");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("runs", "readwrite");
+        const store = tx.objectStore("runs");
+        const get = store.get(id);
+        get.onsuccess = () => {
+          const r = get.result;
+          store.put({ ...r, touchedAt: t, sittings: [{ ...r.sittings[0], from: new Date(Date.parse(t) - 600000).toISOString() }] });
+        };
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    }), [run.id, touched]);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Sand the shelf/.test(r)), "the run is not on Home");
+    const [after] = (await runs()).filter((r) => r.id === run.id);
+    check(after.sittings[0].to === touched && after.sittings[0].cut === true, `not closed at the last touch: ${JSON.stringify(after.sittings)}`);
+  },
+  // Runbook merge, slice 6: Import and export, reached from Home's ⋯; Bring in adds beside what is here.
+  "Home's menu opens Import, and a backup chosen there then walked away from writes nothing": async (page) => {
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "More" }));
+    await page.locator(".v-overlay--active .v-list-item", { hasText: "Export a backup" }).waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "1-home-menu");
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Import a runbook backup" }));
+    await page.waitForURL(/\/data$/, { timeout: 8000 });
+    check(/Import and export/.test(await page.locator("h1").innerText()), "the page is not called Import and export");
+    const stored = page.locator('[data-test="runbook-stored"]');
+    const before = await stored.innerText();
+    await chooseRunbookBackup(page, "p90-backup.json");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
+    // Back in: no preview, nothing written. And Back leads home.
+    await tap(page, page.getByRole("button", { name: "More" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Import a runbook backup" }));
+    await stored.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator('[aria-label="Import preview"]').count()), "the preview is still there after walking away");
+    check((await stored.innerText()) === before, `something was written: ${await stored.innerText()}`);
+    await tap(page, page.getByRole("button", { name: "Back" }));
+    await page.waitForURL((u) => new URL(u).pathname === "/", { timeout: 8000 });
+  },
+
+  "a backup brought in beside a run and its request keeps both, and one Undo takes back all it brought": async (page) => {
+    await newFocus(page, "Tidy the desk");
+    await askFromStep(page, "Think it through in ThinkPad");
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await goHome(page);
+    const rowsBefore = await pickUp(page);
+    check(rowsBefore.some((r) => /Waiting on ThinkPad/.test(r)), `expected a request on Home: ${JSON.stringify(rowsBefore)}`);
+    await page.goto(`${BASE}/data`);
+    const stored = page.locator('[data-test="runbook-stored"]');
+    await stored.waitFor({ state: "visible", timeout: 8000 });
+    const before = await stored.innerText();
+    await chooseRunbookBackup(page, "p90-backup.json");
+    check(/^Adds 3 routines and \d+ runs\.$/.test(await page.locator('[data-test="runbook-adds"]').innerText()), "the preview does not say what it adds");
+    check(/Nothing here is removed/.test(await page.locator('[aria-label="Import preview"]').innerText()), "the preview does not say nothing is removed");
+    await shot(page, "2-import-preview");
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    const after = await stored.innerText();
+    check(after !== before && /Stored: \d+ routines/.test(after), `not brought in: ${after}`);
+    await shot(page, "3-brought-in");
+    await goHome(page);
+    const rowsAfter = await pickUp(page);
+    check(rowsAfter.some((r) => /Waiting on ThinkPad/.test(r)) && rowsAfter.some((r) => /Tidy the desk/.test(r)), `Mindstream's own work is gone: ${JSON.stringify(rowsAfter)}`);
+    // Undo, on the page right after Bring in.
+    await page.goto(`${BASE}/data`);
+    await chooseRunbookBackup(page, "p115-backup.json");
+    const mid = await stored.innerText();
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check((await stored.innerText()) === mid, `Undo did not take it all back: ${await stored.innerText()} (was ${mid})`);
+    await page.reload();
+    await stored.waitFor({ state: "visible", timeout: 8000 });
+    check((await stored.innerText()) === mid, `after a reload: ${await stored.innerText()} (was ${mid})`);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Waiting on ThinkPad/.test(r)), "the request went with the Undo");
+  },
+
+  "an export brought into a fresh profile loses nothing, and none of the starter routines is there twice": async (page) => {
+    await newFocus(page, "Water the plants");
+    await page.goto(`${BASE}/data`);
+    await chooseRunbookBackup(page, "p115-backup.json");
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "More" }));
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 8000 }),
+      tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Export a backup" })),
+    ]);
+    const file = require("node:path").join(require("node:os").tmpdir(), `ms-export-${Date.now()}.json`);
+    await download.saveAs(file);
+    const text = require("node:fs").readFileSync(file, "utf8");
+    const exported = JSON.parse(text);
+    check(exported.app === "wanderment" && exported.mindstream?.version === 1 && exported.data?.version === 2, "the export is not a versioned backup");
+    const original = await dumpRunbook(page);
+    for (const k of ["routines", "runs", "threads", "activities"]) {
+      check(JSON.stringify(sorted(Object.values(exported.data[k]))) === JSON.stringify(sorted(original[k])), `the export's ${k} are not what is stored`);
+    }
+    for (const k of ["handoffs", "shelf"]) {
+      check(JSON.stringify(sorted(Object.values(exported.mindstream[k]))) === JSON.stringify(sorted(original[k])), `the export's ${k} are not what is stored`);
+    }
+
+    const fresh = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      const p2 = await fresh.newPage();
+      await goHome(p2); // a new profile: its starter routines are brought in
+      await p2.goto(`${BASE}/data`);
+      const [chooser] = await Promise.all([p2.waitForEvent("filechooser", { timeout: 8000 }), tap(p2, p2.getByRole("button", { name: "Import a runbook backup" }))]);
+      await chooser.setFiles(file);
+      await p2.locator('[aria-label="Import preview"]').waitFor({ state: "visible", timeout: 8000 });
+      check(!(await p2.locator('[data-test="runbook-renamed"]').count()), "a starter routine would be there twice");
+      await tap(p2, p2.getByRole("button", { name: "Bring in" }));
+      await p2.waitForTimeout(500);
+      const restored = await dumpRunbook(p2);
+      for (const k of ["routines", "runs", "threads", "activities", "handoffs", "shelf"]) {
+        check(JSON.stringify(sorted(restored[k])) === JSON.stringify(sorted(original[k])), `the round trip changed ${k}`);
+      }
+    } finally {
+      await fresh.close();
+      require("node:fs").rmSync(file, { force: true });
+    }
+  },
+
+  "a backup brought in twice adds nothing the second time": async (page) => {
+    await chooseRunbookBackup(page, "p115-backup.json");
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    const stored = page.locator('[data-test="runbook-stored"]');
+    const once = await stored.innerText();
+    await chooseRunbookBackup(page, "p115-backup.json");
+    check(/^Nothing to bring in/.test(await page.locator('[data-test="runbook-adds"]').innerText()), "the second preview offers something");
+    check(/already here/.test(await page.locator('[data-test="runbook-matches"]').innerText()), "the second preview does not say what matches");
+    check(await page.getByRole("button", { name: "Bring in" }).isDisabled(), "Bring in is offered for nothing");
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    check((await stored.innerText()) === once, `something changed: ${await stored.innerText()}`);
+    // Another backup with names taken here: the preview names each rename.
+    await chooseRunbookBackup(page, "p90-backup.json");
+    const renamed = await page.locator('[data-test="runbook-renamed"]').innerText();
+    check(/“Tidy the desk” as “Tidy the desk \(2\)”/.test(renamed) && /“Learn Spanish” as “Learn Spanish \(2\)”/.test(renamed), `renames not named: ${renamed}`);
+    await shot(page, "2b-import-preview-renamed");
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+  },
 };
+
+/** Everything in the runbook's database, store by store, read in the page. */
+function dumpRunbook(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("mindstream_runbook");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const names = ["routines", "runs", "threads", "activities", "handoffs", "shelf"];
+      const tx = db.transaction(names, "readonly");
+      const out = {};
+      for (const n of names) {
+        const r = tx.objectStore(n).getAll();
+        r.onsuccess = () => { out[n] = r.result; };
+      }
+      tx.oncomplete = () => { db.close(); resolve(out); };
+    };
+  }));
+}
+
+/** Records by id, for comparing two lists whatever their order. */
+const sorted = (records) => [...records].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+/** In Focus: a new one-off focus with these words, running. */
+async function newFocus(page, words, { from = "focus" } = {}) {
+  if (from === "focus") await page.goto(`${BASE}/focus`);
+  const field = page.locator(".session-runner textarea, .session-runner input").first();
+  await field.waitFor({ state: "visible", timeout: 8000 });
+  await field.fill(words);
+  await field.press("Enter");
+  await page.locator(".srun-focus", { hasText: words }).waitFor({ state: "visible", timeout: 8000 });
+}
+
+/** On a run's card: Ask…, then one of the tools' verbs. */
+async function askFromStep(page, label) {
+  await tap(page, page.getByRole("button", { name: "Ask…" }));
+  await tap(page, page.locator(".ask-sheet__option", { hasText: label }));
+}
+
+/** A screenshot for the slice's report (E2E_SHOTS=<dir>), at phone size. */
+async function shot(page, name) {
+  if (!process.env.E2E_SHOTS) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: require("node:path").join(process.env.E2E_SHOTS, `${name}.png`) });
+}
 
 /** In a run's card: End, then confirm (End is final). */
 async function endRun(page) {
@@ -447,9 +770,9 @@ async function rowMenu(page, words, item) {
   await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: item }));
 }
 
-/** On /runbook, Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
+/** On Import and export (/data), Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
 async function chooseRunbookBackup(page, name) {
-  if (!/\/runbook$/.test(page.url())) await page.goto(`${BASE}/runbook`);
+  if (!/\/data$/.test(page.url())) await page.goto(`${BASE}/data`);
   const button = page.getByRole("button", { name: "Import a runbook backup" });
   await button.waitFor({ state: "visible", timeout: 8000 });
   const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 8000 }), tap(page, button)]);

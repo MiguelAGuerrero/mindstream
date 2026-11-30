@@ -248,7 +248,7 @@ describe("importing a runbook-app backup", () => {
     const shown = a.previewImport({ text: fixture(backup) });
     expect(shown.ok).toBe(true);
     expect(a.importPreview.holds).toMatch(/^This backup has /);
-    expect(a.importPreview.plan.incoming.activities).toBe(Object.keys(expected.activities).length);
+    expect(Object.keys(a.importPreview.incoming.activities).length).toBe(Object.keys(expected.activities).length);
 
     const did = a.bringIn();
     expect(did.ok).toBe(true);
@@ -288,18 +288,19 @@ describe("importing a runbook-app backup", () => {
     expect(a.importPreview).toBeNull();
   });
 
-  it("says what Bring in would replace when there is data here, and re-plans if the data changed since the preview", async () => {
+  it("adds beside what is here (slice 6), and re-plans if the data changed since the preview", async () => {
     const a = await openPage();
     await routineWithSteps(a, "Mine", ["x"]);
     a.previewImport({ text: fixture("p90-backup.json") });
-    expect(a.importPreview.changes).toMatch(/^Replacing would .*remove 1 routine/);
+    expect(a.importPreview.lines.adds).toMatch(/^Adds 3 routines and \d+ runs\.$/);
+    expect(a.importPreview.lines.keeps).toMatch(/^Nothing here is removed/);
     a.newRoutine({ words: "Made after the preview" });
     const refused = a.bringIn();
     expect(refused.reason).toBe("changed");
-    expect(a.importPreview.plan.routines.removed).toBe(2);
     expect(a.bringIn().ok).toBe(true);
-    a.undoLast(); // Undo brings back what was here
-    expect(Object.values(a.data.routines).map((r) => r.words).sort()).toEqual(["Made after the preview", "Mine"]);
+    expect(Object.values(a.data.routines).filter((r) => r.named).map((r) => r.words)).toEqual(expect.arrayContaining(["Mine", "Made after the preview", "Learn Spanish"]));
+    a.undoLast(); // Undo takes away only what was brought in
+    expect(Object.values(a.data.routines).filter((r) => r.named).map((r) => r.words).sort()).toEqual(["Made after the preview", "Mine"]);
   });
 
   it("an identical backup has nothing to bring in", async () => {
@@ -307,7 +308,7 @@ describe("importing a runbook-app backup", () => {
     a.previewImport({ text: fixture("p90-backup.json") });
     a.bringIn();
     a.previewImport({ text: fixture("p90-backup.json") });
-    expect(a.importPreview.plan.identical).toBe(true);
+    expect(a.importPreview.plan.nothing).toBe(true);
     expect(a.bringIn()).toEqual({ ok: false, reason: "identical" });
     expect(a.cancelImport().ok).toBe(true);
   });
@@ -451,16 +452,19 @@ describe("one run at a time, from Focus (slice 3)", () => {
     expect(a.focusOn({ words: "  " })).toMatchObject({ ok: false, reason: "empty" });
   });
 
-  it("a run keeps the request it answers and the one it waits on, through a reload", async () => {
+  it("a run keeps the request it answers and the ones it waits on, through a reload", async () => {
     const a = await openPage();
     const made = a.focusOn({ words: "Think" });
     a.linkRun({ runId: made.runId, handoffId: "ho:1", notes: "Pad › Thread", origin: { tool: "thinkpad", ref: "t:1" } });
-    a.awaitSteps({ runId: made.runId, handoffId: "ho:2" });
+    const item = runnerView(a.data, made.runId).step.itemId;
+    const asked = a.askFrom({ runId: made.runId, item, message: { to: { tool: "thinkpad" }, want: "think", text: "Think" } });
+    expect(asked.ok).toBe(true);
     await a.whenSaved();
     const b = await openPage();
-    expect(b.data.runs[made.runId].focus).toEqual({ handoffId: "ho:1", notes: "Pad › Thread", origin: { tool: "thinkpad", ref: "t:1" }, awaiting: "ho:2" });
-    b.awaitSteps({ runId: made.runId, handoffId: null });
-    expect(b.data.runs[made.runId].focus.awaiting).toBeUndefined();
+    expect(b.data.runs[made.runId].focus).toMatchObject({ handoffId: "ho:1", notes: "Pad › Thread", origin: { tool: "thinkpad", ref: "t:1" }, asks: [{ id: asked.handoff.id, item, want: "think", to: "thinkpad" }] });
+    expect(b.wire.handoffs[asked.handoff.id]).toMatchObject({ text: "Think", replyTo: { tool: "focus", ref: `${made.runId}/${item}` } });
+    b.endAsk({ runId: made.runId, id: asked.handoff.id });
+    expect(b.data.runs[made.runId].focus.asks).toBeUndefined();
     // The engine keeps the field through its own writes.
     b.nextStep({ runId: made.runId });
     expect(b.data.runs[made.runId].focus.handoffId).toBe("ho:1");

@@ -42,3 +42,20 @@ export function itemsFromDraft(draft) {
     .filter(Boolean)
     .slice(0, MAX_ITEMS);
 }
+
+/**
+ * Suggest the reply's words from pad text (slice 5): the prose, i.e. every line that is not a list item (those are the
+ * steps), blank runs folded. "" when the pad holds only a list.
+ * @param {string} text
+ * @returns {string}
+ */
+export function proseFromPadText(text) {
+  if (typeof text !== "string") return "";
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !MARKER.test(line))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 4000);
+}

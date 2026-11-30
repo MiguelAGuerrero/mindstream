@@ -8,6 +8,8 @@
 // run.
 // ---------------------------------------------------------------------------
 import { readRecord } from "../../engine/record";
+import { givenOf } from "../../runbook/asks";
+import { minutesOf, sittingsWords } from "../../runbook/sittings";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
@@ -23,8 +25,10 @@ export function runForRequest(data, h, contexts = {}) {
 
 /**
  * The reply a finished run gives the request it answers: resolved, with what it gave — the values it logged (one line
- * each, "name: words"; the last one given is the reply's text) and its notes — and the minutes Focus counted before the
- * runbook (a context brought in), if any.
+ * each, "name: words"; the last one given is the reply's text), its notes, and what its steps were given (the last
+ * words or link given is the reply's artifact) — and its minutes: the sittings kept while time was recorded (slice 5),
+ * else the minutes Focus counted before the runbook (a context brought in). A run with no time kept says nothing of
+ * time (no "0 min").
  */
 export function requestOutcome(data, runId) {
   const raw = own(data.runs, runId);
@@ -32,13 +36,21 @@ export function requestOutcome(data, runId) {
   const values = (record?.values ?? raw?.values ?? []).filter((v) => v && typeof v.name === "string" && Array.isArray(v.items));
   const lines = values.map((v) => `${v.name}: ${v.items.join(", ")}`);
   const notes = (record?.notes ?? []).map((n) => n.text).filter(Boolean);
+  const given = givenOf(raw).filter((g) => g.outcome === "resolved");
+  const lastGiven = given.at(-1);
+  // Each step's given, one line each — but the last, which travels whole as the reply's artifact.
+  const givenLines = given.slice(0, -1).map((g) => `${(g.step || "A step").replace(/[.:]+$/, "")}: ${g.artifact?.link?.name ?? g.text ?? g.artifact?.words?.split("\n")[0] ?? ""}`);
   const last = values.at(-1);
-  const text = last ? last.items.join(", ") : notes.at(-1) ?? "";
+  const text = last ? last.items.join(", ") : notes.at(-1) ?? lastGiven?.text ?? "";
+  const kept = minutesOf(raw);
   const seconds = raw?.focus?.spentSeconds;
+  const minutes = kept > 0 ? kept : typeof seconds === "number" && seconds > 0 ? Math.round(seconds / 60) : 0;
+  const time = sittingsWords(raw);
   return {
     outcome: "resolved",
     ...(text && { text }),
-    notes: [...lines, ...notes].slice(0, 10),
-    ...(typeof seconds === "number" && seconds > 0 && { minutes: Math.round(seconds / 60) }),
+    notes: [...lines, ...givenLines, ...notes, ...(time ? [`Time: ${time}`] : [])].slice(0, 10),
+    ...(minutes > 0 && { minutes }),
+    ...(lastGiven?.artifact && { artifact: lastGiven.artifact }),
   };
 }

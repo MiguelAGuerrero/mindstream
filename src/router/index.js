@@ -6,7 +6,7 @@ const ThinkPadPage = () => import("../thinkpad/ThinkPadPage.vue");
 const FocusLayout = () => import("../focus/FocusLayout.vue");
 const FocusRunnerPage = () => import("../focus/FocusRunnerPage.vue");
 const WorkflowsPage = () => import("../workflows/WorkflowsPage.vue");
-// The runbook's data and its importer (roadmap Revision 43, slice 2). Not linked from Home yet.
+// Import and export (roadmap Revision 48, slice 6): reached from Home's ⋯ menu.
 const RunbookDataPage = () => import("../runbook/RunbookDataPage.vue");
 
 const routes = [
@@ -31,10 +31,12 @@ const routes = [
     component: WorkflowsPage,
   },
   {
-    path: "/runbook",
-    name: "runbook",
+    path: "/data",
+    name: "data",
     component: RunbookDataPage,
   },
+  // Its address before slice 6.
+  { path: "/runbook", redirect: "/data" },
   { path: "/:pathMatch(.*)*", redirect: "/" },
 ];
 

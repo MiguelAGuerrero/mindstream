@@ -91,7 +91,7 @@ function step(by) {
 
 .move-sheet__count {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-variant-numeric: tabular-nums;
 }
 

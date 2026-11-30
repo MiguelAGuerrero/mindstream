@@ -1,6 +1,6 @@
 # Goals: design and a worked example
 
-**Status:** proposed design, 2026-11-30, second draft. Nothing is built. The direction is roadmap Revision 47 (Miguel's decisions are quoted there). §10 separates what is decided from what is proposed here.
+**Status:** proposed design, 2026-11-30, second draft. Nothing is built. The direction is roadmap Revision 50 (Miguel's decisions are quoted there). §10 separates what is decided from what is proposed here.
 
 **What changed from the first draft** (`pursuits-design.md`, replaced by this file):
 - *Conventional words.* "Pursuit" was a working term. The unit is now a **goal**, a goal inside another is a **sub-goal**, and what a goal produces is its **output**. The tool is called **Goals** on screen (proposed).
@@ -166,13 +166,13 @@ Each change keeps its reason and the run and goal it came from. **Make it a rout
 
 **Needs, in the engine** (slice 1, §12): declared signatures, bindings on an open place, a carried value, and a test that a mid-run edit reaches later calls. Details in `goals-starter-library.md` §5.4.
 
-**Needs, outside the engine:** the type vocabulary and the editor offering it; fit, a pure function on `callIO`; values across runs, a read over records by type; editing a step without pausing the run; outputs with links.
+**Needs, outside the engine:** the type vocabulary and the editor offering it; fit, a pure function on `callIO`; values across runs, a read over records by type; editing a step without pausing the run; outputs with links, which build on what slice 5 of the runbook merge landed (Revision 47: a step keeps words or a link as its artifact, `giveArtifact`; a reply's words become the asking step's value, `takeReply`; a step can ask ThinkPad or Routines and wait on several requests).
 
 ## 10. Decided, proposed, open
 
-**Decided by Miguel (Revision 47):** a tool on the shared routines; opinionated; relevance by interface; reflection applied to the routine; outputs by reference, not media; every call produces an output; the process is a routine with open places; its own structured view, not Focus; conventional words instead of "pursuit"; integration's outcomes are produced by the routine, not by the interface; a fixed vocabulary of creative types in families, like ThinkPad's moves.
+**Decided by Miguel (Revision 50):** a tool on the shared routines; opinionated; relevance by interface; reflection applied to the routine; outputs by reference, not media; every call produces an output; the process is a routine with open places; its own structured view, not Focus; conventional words instead of "pursuit"; integration's outcomes are produced by the routine, not by the interface; a fixed vocabulary of creative types in families, like ThinkPad's moves.
 
-**Also decided (Revision 47, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
+**Also decided (Revision 50, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
 
 **Also decided (after the review):** three skeletons (Make something, Find something out, Decide something), long at the top with a short recursion; every output read by a later step; open questions settled, chased or kept open on purpose; independent pieces by For each, dependent ones in order; declared signatures, opt-in, that calls honour; bindings on open places; *strength* and *aim* as types; sureness from a short list; grounding on search summaries accepted for a first version.
 

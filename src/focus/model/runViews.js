@@ -6,6 +6,9 @@
 // ---------------------------------------------------------------------------
 import { currentRun, isRunning, queueRows, readRoutine, readRun } from "../../engine/run";
 import { partsText, runnerView, seeItAll, sinceWords } from "../../engine/runView";
+import { shownPlace } from "../../engine/places";
+import { givenOf } from "../../runbook/asks";
+import { getTool } from "../../handoff/toolRegistry.js";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const focusOf = (data, runId) => {
@@ -138,6 +141,27 @@ export function runCard(data, runId) {
     canDecompose: v.step.kind === "step" && !!v.step.itemId && !v.choose && !v.step.removed,
     editable: !!routine?.named,
   };
+}
+
+/**
+ * What a run's steps were given (slice 5), as the card and the values row show it: each with who gave it (a tool's
+ * name, or "You"), its words, and its link as a place (`href` only for an http(s) address; anything else is words), and
+ * `here` when it belongs to the step the run is on.
+ */
+export function givenList(data, runId) {
+  const raw = own(data.runs, runId);
+  const v = runnerView(data, runId);
+  return givenOf(raw).map((g) => ({
+    id: g.id,
+    item: g.item,
+    step: g.step,
+    from: g.from === "you" ? "You" : getTool(g.from)?.name ?? g.from,
+    question: g.outcome === "question",
+    text: g.text ?? "",
+    words: g.artifact?.words ?? "",
+    link: g.artifact?.link ? shownPlace({ id: g.id, name: g.artifact.link.name, where: g.artifact.link.where }) : null,
+    here: !!v && g.item === v.step.itemId,
+  }));
 }
 
 // The library's views (the named routines, the routine editor) are the runbook's since slice 4: src/runbook/routineViews.js.
