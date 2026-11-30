@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-27, Revision 42)
+**Date:** 2026-11-23 (last revised 2026-11-30, Revision 43)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,21 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 43 (2026-11-30): Mindstream absorbs the runbook app; slice 1 (the engine) built.** Miguel decided that Mindstream absorbs the runbook app (repo `wanderment`, a personal runbook: routines kept in your own words, run one small step at a time), and chose the order: read Mindstream's rules, record the merge in them, then build from the plan. The plan is the engine-merge assessment of 2026-11-30 (revised against `master` at `4ebf43f`). **Decided:**
+- *The runbook engine becomes Mindstream's model for routines and runs.* It is pure TypeScript with its own tests, including fuzz tests that check every invariant after every action. It has what the runner and the library lack: routines that call routines (and themselves), values handed in and back, loops, For each, In any order, waits, a queue, and exact Undo. Focus's contexts and frames become runs and levels; Workflows becomes the routine library; ThinkPad stays as it is; handoff carries work between tools and gains an artifact field (words or a link). Mindstream's shell, its handoff broker, and the lifecycle rule (Revisions 40 to 42) stay and guard the merged engine.
+- *Slice order* (each slice keeps the app working, and lands like a phase):
+  1. **The engine and its tests, with no visible change** (this revision).
+  2. **Storage and Pinia.** One new IndexedDB database for routines, runs and the runbook app's retired records (kept, never shown or converted), with handoffs and the shelf moved beside them out of localStorage; a store that holds the data whole.
+  3. **Focus becomes the run view** on the engine (one step, the trail, Park, the rail as the queue); `sessionRunStore` retires; existing Focus contexts are imported as runs (a one-time import, since Mindstream does no IndexedDB migrations).
+  4. **Workflows become routines.** Existing workflows are imported; the library is where routines live.
+  5. **Handoff gains an artifact**, routes to a run's step, lets a step wait on more than one request, and writes a reply into the step's value.
+  6. **An importer for the runbook app's backups**: nothing converted or dropped.
+  7. **The look: outline only** (outlined cards, text or outlined buttons, no hand-set shadows).
+  8. **A creative-pursuit template**, written fresh.
+**Built (slice 1):** the engine in `src/engine/` (`run`, `values`, `record`, `places`, `tags`, `model`, `types`, `diff`, `migrate`, `backup`, `draft`, `library`), copied verbatim with its tests; `npm run typecheck:engine` checks it. The runbook app's library content was left behind (the library ships empty until Mindstream's workflows fill it). Two rules its store held are now pure functions with tests (`policy.ts`): which actions leave an Undo (none after a finished run), and one run running at a time for Resume and Jump to. `src/engine/README.md` has the model and the rules the Pinia store must follow. No store, screen or stored data changed, so the lifecycle contract is unaffected.
+**Known, not changed in this slice:** *the name `call` means two things.* Mindstream's step marker `expects: "call"` (Revision 8) is a **decision step**; in the engine a **call** is a step that runs another routine. Both meanings meet in slice 4, when workflows become routines; the step marker is to be renamed before then (the stored field needs an import that reads both). Not renamed yet.
+**Departures:** none from a settled rule, but two points to watch. Tool contract point 2 ("owns its state") now has one engine behind two tools (Focus runs what Workflows keeps); it is read here as one model with two views, the same way the runner already took steps from the library. Undo after "Done" is ruled out by the runbook app's owner rule (P-102), which the engine keeps.
 
 **Revision 42 (2026-11-27): the lifecycle rule is enforced, not remembered.** Miguel: the skill was "just a proposal"; the concern is that "during development those sort of UI UX concerns were less likely to happen", and it is "weird" that an agent would forget them. Testing the audit skill showed the knowledge is not missing (an agent asked directly finds these lapses without help); what was missing is anything that makes it look. Miguel then said: "Build them and deploy to master". **Built:**
 - *A rule file every session reads.* `CLAUDE.md` now exists, with the rule and the five things a new feature must do.
@@ -454,6 +469,10 @@ With the broker in place, the workspace home can answer "what is my next small s
 - The atmospheric contrast between Stream and Reflect from the lifecycle doc §8, including the transition.
 - A tree overview of a pad (read-only map of what was resolved into what), shown on demand.
 - Code-split the routes and trim the icon fonts. *(Routes split in Revision 28: first download about 832 kB → 292 kB. Icon fonts not yet trimmed.)*
+
+### Phase 6 — The runbook merge (Revision 43) — slice 1 built
+
+The runbook app's engine becomes the model for routines and runs, in the eight slices listed in Revision 43: the engine (built), storage and Pinia, Focus as the run view, workflows as routines, handoff artifacts, an importer for runbook backups, the outline-only look, and a creative-pursuit template. Each slice keeps the app working; its exit test has the two halves from `CLAUDE.md`. Known item before slice 4: rename the decision marker `expects: "call"`, which clashes with the engine's calls.
 
 ### Phase status after Revision 8
 
