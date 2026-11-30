@@ -15,14 +15,23 @@
 //
 // A write is one `DataChanges` (the engine's `diffData`) in ONE readwrite
 // transaction over the four stores: all of it lands, or none of it.
+//
+// Version 2 (slice 3) adds one more store, `meta`: small records keyed by name
+// about the data rather than in it (`focusImport`: that Focus's contexts were
+// brought in, once, and what became of each). A meta record is written in the
+// same transaction as the data it describes. Opening an older database only
+// creates the store that is missing; nothing stored is changed.
 // ---------------------------------------------------------------------------
 import { COLLECTIONS, emptyData } from "../../engine/types";
 import { deletesOf, upsertsOf } from "../../engine/diff";
 
 export const DB_NAME = "mindstream_runbook";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 /** One object store per collection, named as the collection. */
 export const STORES = [...COLLECTIONS];
+/** Records about the data, keyed by `key`. */
+export const META = "meta";
+const ALL_STORES = [...STORES, META];
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -36,6 +45,7 @@ function openDb() {
       for (const name of STORES) {
         if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
       }
+      if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "key" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB."));
@@ -47,7 +57,7 @@ async function inTransaction(mode, body) {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORES, mode);
+      const tx = db.transaction(ALL_STORES, mode);
       let out;
       tx.oncomplete = () => resolve(out);
       tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted."));
@@ -88,15 +98,31 @@ export async function loadData() {
 /** A record as stored: whole, as JSON (Vue proxies, if any slipped in, and undefined fields go). */
 const plain = (record) => JSON.parse(JSON.stringify(record));
 
-/** Applies one `DataChanges` in one transaction. Resolves when it has committed; rejects (nothing written) otherwise. */
-export function writeChanges(changes) {
+/**
+ * Applies one `DataChanges` in one transaction, with any `meta` records (`{ key, … }`) beside it. Resolves when it has
+ * committed; rejects (nothing written) otherwise.
+ */
+export function writeChanges(changes, meta = []) {
   return inTransaction("readwrite", (tx) => {
     for (const c of STORES) {
       const store = tx.objectStore(c);
       for (const record of upsertsOf(changes, c)) store.put(plain(record));
       for (const id of deletesOf(changes, c)) store.delete(id);
     }
+    for (const record of meta) tx.objectStore(META).put(plain(record));
   });
+}
+
+/** One meta record by key, or null. */
+export async function loadMeta(key) {
+  let out = null;
+  await inTransaction("readonly", (tx) => {
+    const request = tx.objectStore(META).get(key);
+    request.onsuccess = () => {
+      out = request.result ?? null;
+    };
+  });
+  return out;
 }
 
 /** Test helper: removes the whole database. */

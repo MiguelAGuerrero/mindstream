@@ -1,0 +1,53 @@
+{
+  "//": "Focus contexts as Focus stored them (mindstream_focus / focusContextsV1), one of each shape, for the one-time import (slice 3).",
+  "contexts": [
+    {
+      "id": 1, "createdAt": "2026-11-20T09:00:00.000Z",
+      "stack": [{ "id": 2, "title": "Ship the release", "result": null, "createdAt": "2026-11-20T09:00:00.000Z" }],
+      "parked": false, "waitingOn": "", "resolved": false, "notes": "", "origin": null, "handoffId": null, "spentSeconds": 0, "awaitingHandoffId": null
+    },
+    {
+      "id": 3, "createdAt": "2026-11-21T09:00:00.000Z",
+      "stack": [{ "id": 4, "title": "Renew the passport", "result": null, "createdAt": "2026-11-21T09:00:00.000Z" }],
+      "parked": true, "parkedAt": "2026-11-22T10:00:00.000Z", "waitingOn": "the photo booth to reopen", "resolved": false,
+      "notes": "", "origin": null, "handoffId": null, "spentSeconds": 300, "awaitingHandoffId": null
+    },
+    {
+      "id": 5, "createdAt": "2026-11-21T11:00:00.000Z",
+      "stack": [{ "id": 6, "title": "Pick a gym", "result": "The one by the station", "createdAt": "2026-11-21T11:00:00.000Z" }],
+      "parked": false, "waitingOn": "", "resolved": true, "notes": "Health › Get stronger", "origin": { "tool": "thinkpad", "ref": "thread:9" },
+      "handoffId": "ho:done:1", "spentSeconds": 1200, "awaitingHandoffId": null
+    },
+    {
+      "id": 7, "createdAt": "2026-11-23T08:00:00.000Z",
+      "stack": [
+        {
+          "id": 8, "title": "Fix the flaky upload", "result": null, "createdAt": "2026-11-23T08:00:00.000Z",
+          "steps": [
+            { "prompt": "Reproduce it", "produces": "action" },
+            { "prompt": "Pick a fix", "produces": "text", "expects": "call", "options": ["Retry", "Bigger timeout"] },
+            { "prompt": "Write the test", "produces": "action" }
+          ],
+          "stepIndex": 2, "stepDone": [true, true, false],
+          "stepResults": ["Fails one time in five", "", ""],
+          "stepChoices": ["", "Retry", ""],
+          "planTag": "wf:abc@v2"
+        },
+        { "id": 9, "title": "Write the test", "result": null, "createdAt": "2026-11-23T08:30:00.000Z", "fromStep": 2 },
+        { "id": 10, "title": "Find where uploads are mocked", "result": null, "createdAt": "2026-11-23T08:40:00.000Z" }
+      ],
+      "parked": false, "waitingOn": "", "resolved": false, "notes": "", "origin": { "tool": "thinkpad", "ref": "thread:12" },
+      "handoffId": "ho:open:2", "spentSeconds": 600, "awaitingHandoffId": "ho:asked:3"
+    },
+    {
+      "id": 11, "createdAt": "2026-11-24T08:00:00.000Z",
+      "stack": [
+        { "id": 12, "title": "Ship the release", "result": "half way", "createdAt": "2026-11-24T08:00:00.000Z",
+          "steps": ["Write notes", "Tag it"], "stepIndex": 0 }
+      ],
+      "parked": false, "waitingOn": "", "resolved": false, "notes": "", "origin": null, "handoffId": null, "spentSeconds": 0, "awaitingHandoffId": null
+    },
+    { "id": 13, "stack": [{ "id": 14, "title": "   " }], "parked": false },
+    { "nope": true }
+  ]
+}

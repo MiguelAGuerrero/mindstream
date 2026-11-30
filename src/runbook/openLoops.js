@@ -4,24 +4,25 @@
 // row with its own ending, an action of the runbook store.
 //
 //   an open run    ends where it opens (`endsAt: "destination"`): the run view
-//                  has Done, Next and End. Not from a list, for the reason Focus
-//                  contexts are not: End is final (no Undo, P-102), and the
-//                  engine refuses it for the run that is running or one resting
-//                  on a wait. The run view is slice 3; until then Home does not
-//                  list these rows.
+//                  (Focus, `/focus?run=<id>`) has Next, Done and End. Not from a
+//                  list, for the reason Focus contexts were not: End is final
+//                  (no Undo, P-102), and the engine refuses it for a run resting
+//                  on a wait.
 //   a one-off task ends by Done, from its row (with Undo)
 //   an open draft  ends by Cancel (the saved routine stays as it was; Undo
 //                  brings the draft back when it held changes)
 // ---------------------------------------------------------------------------
 import { isRunning, openRuns, readRoutine } from "../engine/run";
+import { runnerView } from "../engine/runView";
 import { draftOf, hasChanges } from "../engine/draft";
 
 const own = (records, id) => (Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
 function runNext(data, run) {
-  if (isRunning(data, run)) return "Running";
   if (run.reason) return `Paused: ${run.reason}`;
-  return "Paused";
+  const step = runnerView(data, run.id)?.step.words ?? "";
+  if (isRunning(data, run)) return step ? `Running: ${step}` : "Running";
+  return step ? `Continue: ${step}` : "Paused";
 }
 
 export function openLoopsForRunbook(data) {
@@ -31,11 +32,11 @@ export function openLoopsForRunbook(data) {
     const words = routine?.words ?? own(data.routines, run.routineId)?.words ?? "";
     const task = !!routine?.task;
     const loop = {
-      tool: "runbook",
+      tool: "focus",
       id: `run:${run.id}`,
       title: run.label ? `${words} · ${run.label}` : words,
       next: runNext(data, run),
-      where: "Runbook",
+      where: "Focus",
       place: { run: run.id },
     };
     if (task) loop.end = { label: "Done", action: "taskOff", args: { runId: run.id, how: "done" }, undo: "undoLast", done: `Done: “${words}”.` };
@@ -49,11 +50,11 @@ export function openLoopsForRunbook(data) {
       const d = draftOf(data, id);
       const words = own(data.routines, id)?.words ?? "";
       return {
-        tool: "runbook",
+        tool: "focus",
         id: `draft:${id}`,
         title: words,
         next: hasChanges(d) ? `Editing: ${d.log.length} unsaved ${d.log.length === 1 ? "change" : "changes"}` : "Editing",
-        where: "Runbook",
+        where: "Focus",
         place: { routine: id },
         end: {
           label: "Cancel edit",

@@ -1,24 +1,41 @@
 // What a person can start in the runbook (routines and runs, the engine in
 // src/engine/), and what ends each thing. See CLAUDE.md.
 //
-// Rows on a list report their own ending (openLoops.js): an open run ends by
-// End (or a one-off task by Done), an open draft by Cancel.
+// Since slice 3 this is also Focus's list: Focus is the run view on this store,
+// and its old store (sessionRunStore) is retired. What Focus's own lifecycle.js
+// listed is here under the run's words:
+//   a context                        → a one-off focus (focusOn) or a run of a routine
+//   a decomposed focus, a plan       → a level stepped into (a step broken down, Step in)
+//   a parked context                 → a paused run (Pause), resumed from the queue
+//   a waiting-on reason              → a pause note
+//   waiting on another tool for steps→ the same, on the run (awaitSteps)
+//   being on a context               → the run the app is on
+//
+// Rows on a list report their own ending (openLoops.js): an open run ends where
+// it opens (the run view), a one-off task by Done, an open draft by Cancel.
 export default {
   store: "runbook",
   starts: [
     // A run ends by Done at the top level, End (the whole run, where it stands), Next off its last step, a task's Done or
     // Remove, or Start over (Restart: that attempt is ended and the run begins again from its first step).
-    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
+    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
-    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
-    { what: "a level stepped into", start: ["stepIn"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
+    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
+    // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
     // A routine is removed by the Plan edit "removeRoutine" (with Undo); it is never hard-deleted.
-    { what: "a routine", start: ["newRoutine"], ends: ["editRoutine"] },
+    { what: "a routine", start: ["newRoutine", "startFromSteps"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
     { what: "an import preview", start: ["previewImport"], ends: ["bringIn", "cancelImport"] },
+    // A run that asked another tool for steps (Decompose in ThinkPad, steps from a workflow) waits on that one request.
+    // It stops waiting when the steps are taken or turned down, when the request is cancelled, or when the run ends
+    // (Focus then cancels the request: nothing waits on behalf of an ended run).
+    { what: "a run waiting on another tool for steps", start: ["awaitSteps"], ends: ["awaitSteps", "endRun"] },
   ],
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "undoLast"],
+  // linkRun: the request a run answers, kept on it (the run's own ending answers the request).
+  // importFocusContexts: once, at once; it leaves nothing open of its own (the runs it makes are runs, above).
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "undoLast", "dismissNotice", "linkRun", "importFocusContexts"],
 };

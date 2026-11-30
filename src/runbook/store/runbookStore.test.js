@@ -8,6 +8,7 @@ import { useRunbookStore } from "./runbookStore";
 import { loadData, writeChanges } from "../persistence/runbookDb";
 import { emptyChanges } from "../../engine/diff";
 import { emptyData } from "../../engine/types";
+import { runnerView } from "../../engine/runView";
 import { currentRun, place, readRun } from "../../engine/run";
 import { draftOf } from "../../engine/draft";
 
@@ -141,10 +142,10 @@ describe("Undo", () => {
     expect(a.undo).toBeNull();
     a.jumpTo({ runId: run.runId, to: { level: 0 } });
     expect(a.undo?.verb).toBe("jump");
-    expect(a.endRun({ runId: run.runId })).toMatchObject({ ok: false, reason: "running" }); // End is for a paused run
-    a.pauseRun({ runId: run.runId });
+    // End, from the run view, ends the run that is running too: it is paused first, in the same write (slice 3).
     const ended = a.endRun({ runId: run.runId });
     expect(ended.ended).toBe(true);
+    expect(readRun(a.data, run.runId).endedAt).toBeTruthy();
     expect(a.undo).toBeNull(); // P-102: no Undo after Done
     expect(a.undoLast()).toEqual({ ok: false, reason: "nothing" });
   });
@@ -389,5 +390,119 @@ describe("two tabs", () => {
     await a.whenSaved();
     await b.refresh();
     expect(b.data).toEqual(JSON.parse(fixture("p115-expected.json")).data);
+  });
+});
+
+describe("notices (slice 3)", () => {
+  it("every action says what it did; the notice offers Undo only when the slot holds it", async () => {
+    const a = await openPage();
+    const id = await routineWithSteps(a, "Tidy", ["Desk", "Floor"]);
+    expect(a.notice).toMatchObject({ text: "Added “Floor”", undo: true });
+    const run = a.startRoutine({ routineId: id });
+    expect(a.notice).toMatchObject({ text: "Started “Tidy”", undo: false });
+    a.nextStep({ runId: run.runId });
+    expect(a.notice).toMatchObject({ text: "Next: “Floor”", undo: false });
+    a.jumpTo({ runId: run.runId, to: { level: 0 } });
+    expect(a.notice.text).toMatch(/^Jumped from/);
+    expect(a.notice.undo).toBe(true);
+    a.undoLast();
+    expect(a.notice.text).toMatch(/^Undone: /);
+    a.pauseRun({ runId: run.runId, reason: "out of bags" });
+    expect(a.notice).toMatchObject({ text: "Paused “Tidy”: out of bags", undo: false });
+    a.resumeRun({ runId: run.runId });
+    a.nextStep({ runId: run.runId });
+    expect(a.notice.text).toBe("Done with Tidy");
+    a.dismissNotice();
+    expect(a.notice).toBeNull();
+  });
+
+  it("typing into a step's field says nothing", async () => {
+    const a = await openPage();
+    const id = await routineWithSteps(a, "Name it", ["Pick a name"]);
+    const item = a.data.routines[id].items[0].id;
+    a.editRoutine({ routineId: id, edit: { kind: "gives", item, name: "name" } });
+    const run = a.startRoutine({ routineId: id });
+    a.dismissNotice();
+    expect(a.typeValue({ runId: run.runId, item, name: "name", text: "Ada" }).ok).toBe(true);
+    expect(a.notice).toBeNull();
+  });
+});
+
+describe("one run at a time, from Focus (slice 3)", () => {
+  it("Start and Resume can put the running run down in the same write", async () => {
+    const a = await openPage();
+    const one = await routineWithSteps(a, "One", ["x"]);
+    const two = await routineWithSteps(a, "Two", ["y"]);
+    const r1 = a.startRoutine({ routineId: one });
+    const r2 = a.startRoutine({ routineId: two, putDown: true });
+    expect(r2.ok).toBe(true);
+    expect(currentRun(a.data).id).toBe(r2.runId);
+    expect(readRun(a.data, r1.runId).endedAt).toBeUndefined();
+    expect(a.resumeRun({ runId: r1.runId, putDown: true }).ok).toBe(true);
+    expect(currentRun(a.data).id).toBe(r1.runId);
+  });
+
+  it("a one-off focus is a task, running at once", async () => {
+    const a = await openPage();
+    const made = a.focusOn({ words: "Call the bank" });
+    expect(made.ok).toBe(true);
+    expect(currentRun(a.data).id).toBe(made.runId);
+    expect(runnerView(a.data, made.runId)).toMatchObject({ status: "running", step: { words: "Call the bank" } });
+    expect(a.focusOn({ words: "  " })).toMatchObject({ ok: false, reason: "empty" });
+  });
+
+  it("a run keeps the request it answers and the one it waits on, through a reload", async () => {
+    const a = await openPage();
+    const made = a.focusOn({ words: "Think" });
+    a.linkRun({ runId: made.runId, handoffId: "ho:1", notes: "Pad › Thread", origin: { tool: "thinkpad", ref: "t:1" } });
+    a.awaitSteps({ runId: made.runId, handoffId: "ho:2" });
+    await a.whenSaved();
+    const b = await openPage();
+    expect(b.data.runs[made.runId].focus).toEqual({ handoffId: "ho:1", notes: "Pad › Thread", origin: { tool: "thinkpad", ref: "t:1" }, awaiting: "ho:2" });
+    b.awaitSteps({ runId: made.runId, handoffId: null });
+    expect(b.data.runs[made.runId].focus.awaiting).toBeUndefined();
+    // The engine keeps the field through its own writes.
+    b.nextStep({ runId: made.runId });
+    expect(b.data.runs[made.runId].focus.handoffId).toBe("ho:1");
+  });
+});
+
+describe("Focus's contexts, brought in once (slice 3)", () => {
+  const records = JSON.parse(fixture("../focus/contexts.json")).contexts;
+
+  it("brings them in, writes the marker with them, and does nothing the second time, after a reload too", async () => {
+    const a = await openPage();
+    let reads = 0;
+    const read = async () => {
+      reads++;
+      return records;
+    };
+    const first = await a.importFocusContexts({ read });
+    expect(first.ok).toBe(true);
+    expect(first.report.runs).toBe(5);
+    expect(a.notice.text).toBe("Brought in 5 Focus contexts as runs");
+    expect(Object.keys(a.data.runs)).toHaveLength(5);
+    expect(await a.importFocusContexts({ read })).toMatchObject({ ok: true, done: true });
+    await a.whenSaved();
+    const b = await openPage();
+    expect(b.focusImport.report.contexts).toEqual(first.report.contexts);
+    expect(await b.importFocusContexts({ read })).toMatchObject({ ok: true, done: true });
+    expect(Object.keys(b.data.runs)).toHaveLength(5);
+    expect(reads).toBe(1);
+  });
+
+  it("with nothing to bring in, it is still marked done", async () => {
+    const a = await openPage();
+    expect((await a.importFocusContexts({ read: async () => [] })).report.runs).toBe(0);
+    await a.whenSaved();
+    const b = await openPage();
+    expect(b.focusImport).toMatchObject({ found: 0 });
+  });
+
+  it("an unreadable old database leaves it to be tried again", async () => {
+    const a = await openPage();
+    const r = await a.importFocusContexts({ read: async () => { throw new Error("blocked"); } });
+    expect(r).toMatchObject({ ok: false, reason: "unreadable" });
+    expect(a.focusImport).toBeNull();
   });
 });
