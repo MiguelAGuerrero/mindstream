@@ -25,7 +25,7 @@ const emit = defineEmits(["select", "update-waiting-on"]);
 // shows none; the rail uses the same two icons for the same two states.
 const STATUS = {
   resolved: { icon: "mdi-check-circle", label: "Resolved" },
-  parked: { icon: "mdi-pause-circle", label: "Stopped" },
+  parked: { icon: "mdi-pause-circle", label: "Paused" },
 };
 </script>
 

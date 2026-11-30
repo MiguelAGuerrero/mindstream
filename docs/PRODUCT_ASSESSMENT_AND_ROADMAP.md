@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-30, Revision 44)
+**Date:** 2026-11-23 (last revised 2026-11-30, Revision 45)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,19 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 45 (2026-11-30): slice 3 of the runbook merge: Focus is the run view on the engine.** Miguel's direction for the slice: "What survives is just the behavior. The UI is going to have to change to be more minimal … very plain, very bare, almost outline-ish in terms of look. And still afford the user the ability to navigate the routines within Mindstream's look and feel." Focus's screens stay (the card with only the current step, the trail beside it, Park with its note, the rail and the board); the outline-only restyle stays slice 7, and nothing raised was added. **Built:**
+- *The run view.* Focus runs the runbook store's runs: the card is the step the run is on, with Next (Done when that press ends the run; "It's happened" on a wait), Back, Step in, Step out, Decompose (the step broken into smaller ones, and the run inside it), Pause with an optional note, End (final, so it asks first), a step's value field, a decision's choices, and Undo on a notice line after every action that leaves one. The trail lists the levels and every step of the run: tap one to Jump to it; Start over, Edit routine and Save as workflow sit under it. Asking ThinkPad or the library for steps still works: the run waits on that one request (`focus.awaiting` on the run), and the steps go onto the step that asked.
+- *The queue is the rail and the board* (`queueRows`): each open run, top first; tapping one puts the running one down and takes it up. A one-off focus ("What are you working on?") is a runbook task.
+- *Routines in Focus.* New routine, then its editor on an engine draft: Edit, then Save or Cancel; add, reword, reorder and remove steps, break a step down, add a step inside one, run another routine as a step, rename. For each, In any order and kept lists run as the engine runs them and are shown in the editor, where they can be moved or removed, not built.
+- *Home lists runs and drafts* (`src/runbook/openLoops.js`): an open run opens the run view (where End is), a one-off task ends by Done from its row, a draft by Cancel edit (with Undo).
+- *Focus's contexts are brought in once.* On first open, Focus's old database (`mindstream_focus` / `focusContextsV1`) is read, never written, and each context becomes a routine and a run at its place: a plan becomes the routine's steps, a decomposition below a step that step broken down, parked becomes Pause with its waiting-on words, resolved a finished run whose record keeps the takeaway, a decision a step that gives a value with its options kept, a step's note or choice that value. The run keeps the context's id, notes, origin and requests (`focus` on the run). A `meta` store in `mindstream_runbook` (version 2) marks the import done, in the same transaction.
+- *Retired:* `sessionRunStore`, Focus's model (`session.js`), its database code and timer. Focus's `lifecycle.js` entries moved to `src/runbook/lifecycle.js`. A request Focus accepts makes a run and is answered when it ends: Done answers resolved with what the run gave (its values and notes), End answers abandoned.
+- *The decision marker is renamed* `expects: "decide"` (Revision 43's known item): readers take "decide" and "call", writers write "decide".
+- *The engine:* `runView.ts`, `atPick.ts` and `hash.ts` moved out of `testing/` with the runbook app's tests for them.
+- *Checks:* three new leave-halfway flows (a run walked away from, a routine edit walked away from, the one-time import); every earlier flow passes.
+**Decisions to confirm with Miguel:** End asks for confirmation (it is final); the per-focus timer is gone (a reply's minutes come only from a context brought in); a reflection on a focus that is not a plan step becomes the run's pause note; a request's steps stay on the step that asked even if the run moved on (Focus used to cancel the ask when you left its focus); decompose and Plan edits change the routine itself, so later runs have the change.
+**Deferred:** handoffs and the shelf into IndexedDB, routing to a run's step and several waits per step (slice 5); the library of routines, the workflows import, building For each, In any order and kept lists in the editor, gives/binds in the editor (slice 4); the outline-only look (slice 7).
 
 **Revision 44 (2026-11-30): slice 2 of the runbook merge (storage and Pinia) built.** No product decision was made; one point of the slice is moved (handoffs and the shelf, below). **Built:**
 - *A new IndexedDB database*, `mindstream_runbook` (version 1), with a store per collection of the engine's data: `routines`, `runs`, and the runbook app's retired `threads` and `activities`. Records are kept whole (unknown fields too). Each action's changes (`diffData`) are saved in one transaction. The three existing databases are not opened.
@@ -479,9 +492,9 @@ With the broker in place, the workspace home can answer "what is my next small s
 - A tree overview of a pad (read-only map of what was resolved into what), shown on demand.
 - Code-split the routes and trim the icon fonts. *(Routes split in Revision 28: first download about 832 kB → 292 kB. Icon fonts not yet trimmed.)*
 
-### Phase 6 — The runbook merge (Revision 43) — slices 1 and 2 built
+### Phase 6 — The runbook merge (Revision 43) — slices 1 to 3 built
 
-The runbook app's engine becomes the model for routines and runs, in the eight slices listed in Revision 43: the engine (built), storage and Pinia (built, Revision 44, with the importer; handoffs and the shelf moved to slice 5), Focus as the run view, workflows as routines, handoff artifacts, an importer for runbook backups, the outline-only look, and a creative-pursuit template. Each slice keeps the app working; its exit test has the two halves from `CLAUDE.md`. Known item before slice 4: rename the decision marker `expects: "call"`, which clashes with the engine's calls.
+The runbook app's engine becomes the model for routines and runs, in the eight slices listed in Revision 43: the engine (built), storage and Pinia (built, Revision 44, with the importer; handoffs and the shelf moved to slice 5), Focus as the run view (built, Revision 45), workflows as routines, handoff artifacts, an importer for runbook backups, the outline-only look, and a creative-pursuit template. Each slice keeps the app working; its exit test has the two halves from `CLAUDE.md`. The decision marker is now `expects: "decide"` (Revision 45).
 
 ### Phase status after Revision 8
 

@@ -2,7 +2,7 @@
 
 The model for routines and runs, ported from the runbook app (repo `wanderment`, `src/domain/`) in slice 1 of the
 merge (roadmap Revision 43). It is the one TypeScript folder in Mindstream: Vite and vitest compile it as they find
-it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Since slice 2 the runbook store (`src/runbook/`) holds its data; no screen runs it yet.
+it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Since slice 2 the runbook store (`src/runbook/`) holds its data; since slice 3 Focus is its run view.
 
 **It was moved, not rewritten.** `run.ts` (about 4,150 lines) is correct mainly because of its tests. Change it only
 with a failing test first, and keep the ported tests passing unchanged.
@@ -80,7 +80,8 @@ in slice 2, unchanged).
 copied unchanged except for import paths, including the fuzz tests (`run.fuzz`, `calls.fuzz`, `executions.fuzz`),
 which walk random verbs and edits and check every invariant and that each Undo restores the data exactly.
 
-`testing/` holds copies of runbook-app modules the tests use as oracles and that are **not** part of the engine:
-its screen selectors (`runView.ts`, `atPick.ts`, `hash.ts`, `goText.ts`, `routines.ts`), the retired app's record builders (`records.ts`) and two golden fixtures. No
-engine module may import from it (`boundary.test.ts` checks). A later slice either promotes what the run view needs
-into the engine or deletes it.
+`runView.ts` (the screens' selectors: `runnerView`, `seeItAll`, `planView`, `noticeFor`…), `atPick.ts` and `hash.ts` were
+promoted out of `testing/` in slice 3 with the runbook app's tests for them; Focus reads them through
+`src/focus/model/runViews.js`. `testing/` still holds copies the tests use as oracles and that are **not** part of the
+engine: `goText.ts`, `routines.ts`, the retired app's record builders (`records.ts`) and two golden fixtures. No engine
+module may import from it (`boundary.test.ts` checks).

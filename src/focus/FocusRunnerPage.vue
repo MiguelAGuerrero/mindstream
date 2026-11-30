@@ -1,147 +1,133 @@
 <script setup>
-// The Focus Runner page (route name: "focus"). Authoring is the source.
-// Holds many isolated contexts: a left rail to switch between them (click), the
-// active one shown center as a sticky note. Decompose / Resolve open a
-// small text composer — no workflow is consulted (deferred). Stop sets the
-// context aside immediately (optional reason on the rail when paused). Only this route
-// touches the store.
-import { computed, reactive, ref, watch, nextTick, onBeforeUnmount } from "vue";
+// The Focus page (route name: "focus"), the run view on the runbook's engine
+// since slice 3 of the runbook merge. One run is on at a time: its current step
+// is the card, its levels and steps the trail beside it. The queue (open runs,
+// top first) is the rail or the board, where a run is picked up again. Routines
+// are started and edited here (Edit, then Save or Cancel). Everything is the
+// runbook store's (src/runbook/); this page only reads its data through
+// runViews.js and calls its actions.
+import { computed, reactive, ref, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useSessionRunStore } from "./store/sessionRunStore";
-import { useTimer } from "./composables/useTimer";
+import { useRunbook } from "../runbook/useRunbook";
 import { useFocusUi } from "./composables/useFocusUi";
-import { useFocusBootstrap } from "./composables/useFocusBootstrap";
 import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
-import { formatElapsed } from "./model/session.js";
+import { boardColumns, levelCards, queueList, routineEditor, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
-import ContextTrail from "./components/ContextTrail.vue";
+import RunTrail from "./components/RunTrail.vue";
+import RunCard from "./components/RunCard.vue";
+import RoutineEditor from "./components/RoutineEditor.vue";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
-import SessionPromptCard from "./components/SessionPromptCard.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 
-const runStore = useSessionRunStore();
+const rb = useRunbook();
+const route = useRoute();
+const router = useRouter();
+const focusUi = useFocusUi();
+const handoff = useFocusHandoff();
 const sendText = ref("");
 
-// Deep link from the workspace's open loops (Phase 4): ?context=… opens it
-// (resuming a parked one at its exact depth), then the query is dropped.
-const deepRoute = useRoute();
-const deepRouter = useRouter();
-watch(
-  [() => deepRoute.query.context, () => runStore.isLoaded],
-  ([id, loaded]) => {
-    if (!loaded || id == null || id === "") return;
-    const match = runStore.contexts.find((c) => String(c.id) === String(id));
-    if (match) runStore.switchContext(match.id);
-    const { context: _c, ...rest } = deepRoute.query;
-    deepRouter.replace({ name: "focus", query: rest });
-  },
-  { immediate: true },
-);
-const focusUi = useFocusUi();
-// A task handed in from another tool (/focus?handoff=<id>) lands on a
-// "ready to start" card; a missing or consumed handoff is just a plain session.
-const handoff = useFocusHandoff();
-const router = useRouter();
+const loaded = computed(() => rb.ready);
+const data = computed(() => rb.data);
+const runningId = computed(() => (loaded.value ? runningRunId(data.value) : null));
+const card = computed(() => (runningId.value ? runCard(data.value, runningId.value) : null));
+const rows = computed(() => (loaded.value ? queueList(data.value) : []));
+const columns = computed(() => (loaded.value ? boardColumns(data.value) : []));
+const routines = computed(() => (loaded.value ? routineList(data.value) : []));
+const hasAnything = computed(() => rows.value.length > 0 || routines.value.length > 0);
 
-// Decompose elsewhere: the active context may have sent its focus to ThinkPad
-// and be waiting on the answer. The handoff id lives on the context, so the
-// wait survives navigating away and back.
-const awaiting = computed(() => handoff.awaitingState(runStore.activeContext?.awaitingHandoffId));
-// The tool we're waiting on ("ThinkPad", "Workflows"), or "" when not waiting.
-const awaitingTool = computed(() =>
-  awaiting.value?.status === "waiting" ? awaiting.value.sourceName || "another tool" : "",
-);
-const returnOpen = computed(() => awaiting.value?.status === "ready");
-// Requests and contexts stay in step: a link back to an accepted request opens
-// its context, and a request whose context is gone is answered (abandoned).
-watch(
-  [() => runStore.isLoaded, () => runStore.contexts.map((c) => c.id).join("|"), () => deepRoute.query.handoff],
-  ([loaded]) => {
-    if (!loaded) return;
-    const contextId = handoff.reconcile(runStore.contexts);
-    if (contextId != null) runStore.switchContext(contextId);
-  },
-  { immediate: true },
-);
-function clearAwaiting() {
-  const ctx = runStore.activeContext;
-  if (ctx) runStore.setAwaitingHandoff({ id: ctx.id, handoffId: null });
-}
-// A reply that came back empty or abandoned just ends the wait, quietly.
-watch(
-  () => awaiting.value?.status,
-  (status) => {
-    if (status === "dropped") clearAwaiting();
-  },
-  { immediate: true },
-);
+// The routine open in the editor (`?routine=<id>`, or Edit / New routine here).
+const editorId = ref(null);
+const editor = computed(() => (editorId.value && loaded.value ? routineEditor(data.value, editorId.value) : null));
 
-// Which context surface is showing. The board vs. the card is derived from
-// activeContextId (null = board), so this only picks the *shape* of the picker.
 const isStackView = computed(() => focusUi.viewMode === "stack");
+const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
+const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
+const showCard = computed(() => !!card.value && !editor.value);
+const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0);
 
-// Whether the stack trail stands beside the card. Extracted because it drives
-// both the v-if and the stage modifier, and those must never drift apart.
-// The container query below decides whether it actually has room.
-//
-// Requiring rows is not belt-and-braces: an empty panel would still paint its
-// border and hold its width while showing nothing, AND the --paneled modifier
-// it sets would hide the card's inline trail — losing BOTH views of the
-// ancestors at once. With no rows we render no panel, so the card re-centers
-// and the inline trail comes back through its var() fallback.
-const trailCards = computed(() => runStore.activeStackCards ?? []);
-const showTrailPanel = computed(
-  () => isStackView.value && runStore.hasFocus && !focusUi.expanded && trailCards.value.length > 0,
+/** A refusal said in words, on the notice line. */
+const REFUSED = {
+  running: "Another run is going: put it down first.",
+  asking: "It has no step to stand on yet: add one in its routine.",
+  planning: "It is in Plan: resume it first.",
+  empty: "Nothing to add.",
+  ended: "That run has ended.",
+  gone: "That is gone.",
+  "no-steps": "It has no steps yet.",
+  "too-deep": "It goes no deeper.",
+  "not-a-step": "Only a plain step can be broken down.",
+  self: "A routine can't run itself as a step here.",
+  changed: "It was changed elsewhere since you began editing.",
+  parts: "Every part comes back first.",
+  cannot: "That can't be done here.",
+};
+const refusal = ref("");
+function said(r) {
+  if (r && !r.ok && r.reason !== "loading") refusal.value = REFUSED[r.reason] ?? "That can't be done here.";
+  return r;
+}
+
+// ── deep links: ?run=, ?routine=, ?context= (a link from before the runbook) ──
+function stripQuery(...keys) {
+  const rest = { ...route.query };
+  for (const k of keys) delete rest[k];
+  return router.replace({ name: "focus", query: rest });
+}
+function openRun(runId) {
+  if (!runId || !data.value.runs[runId] || data.value.runs[runId].endedAt) return;
+  editorId.value = null;
+  if (runningId.value !== runId) said(rb.resumeRun({ runId, putDown: true }));
+}
+watch(
+  [() => route.query.run, () => route.query.routine, () => route.query.context, loaded],
+  ([run, routine, context, ready]) => {
+    if (!ready) return;
+    if (typeof run === "string" && run) {
+      openRun(run);
+      stripQuery("run");
+    } else if (typeof routine === "string" && routine) {
+      editorId.value = routine;
+      stripQuery("routine");
+    } else if (context != null && context !== "") {
+      openRun(rb.focusImport?.report?.contexts?.[String(context)]);
+      stripQuery("context");
+    }
+  },
+  { immediate: true },
 );
 
-// Hydrate persisted contexts wherever the runner mounts (route or widget).
-useFocusBootstrap();
+// ── requests: kept in step with the runs (answers, orphans, a link back to an accepted one) ──
+watch(
+  [loaded, data, () => route.query.handoff],
+  ([ready]) => {
+    if (!ready) return;
+    const { dropped, runId } = handoff.reconcile(data.value, rb.focusImport?.report?.contexts ?? {});
+    for (const id of dropped) rb.awaitSteps({ runId: id, handoffId: null });
+    if (runId) openRun(runId);
+  },
+  { immediate: true },
+);
 
-// Each focus gets a fresh clock; display-only (no auto-advance).
-const { value: timerValue, reset, resume, pause } = useTimer(1000);
-const timerFormatted = computed(() => formatElapsed(timerValue.value));
-function restartTimer() {
-  reset();
-  resume();
-}
-// The timer is in-memory and every restart zeroes it, so bank the elapsed
-// seconds into the active context first; the total feeds the handoff result.
-function bankElapsed() {
-  const ctx = runStore.activeContext;
-  if (!ctx || !(timerValue.value > 0)) return;
-  runStore.addSpentSeconds({ id: ctx.id, seconds: timerValue.value });
-}
-onBeforeUnmount(bankElapsed);
+const awaitingId = computed(() => (runningId.value ? data.value.runs[runningId.value]?.focus?.awaiting ?? null : null));
+const awaiting = computed(() => handoff.awaitingState(awaitingId.value));
+const awaitingTool = computed(() => (awaiting.value?.status === "waiting" ? awaiting.value.sourceName || "another tool" : ""));
+const returnOpen = computed(() => awaiting.value?.status === "ready" && showCard.value);
 
-// One composer dialog, three modes:
-//   'drill'    → author a sub-focus to decompose into (required)
-//   'reflect'  → an optional note on the current focus (opt-in; Resolve never asks)
-//   'new'      → author a new top-level context without leaving the rail
+// ── the composer: Decompose, a new focus, a new routine, Pause ──
 const composer = reactive({ open: false, mode: "drill", value: "" });
 const composerField = ref(null);
-
-// Closure moment — completing at root shows a brief summary (habit-loop
-// reward) instead of the card just vanishing; the rail keeps the durable record.
-const closure = reactive({ open: false, title: "", takeaway: "", elapsed: "" });
-
 const COPY = {
-  drill: {
-    title: "Decompose this focus",
-    label: "What sub-problem do you want to work on?",
-    hint: "Shift+Enter adds a line. Several lines queue as ordered steps.",
-    confirm: "Decompose",
-    requireText: true,
-  },
-  reflect: { title: "Reflect", label: "What did you notice or conclude?", confirm: "Save", requireText: false },
-  new: { title: "New context", label: "What problem do you want to focus on?", confirm: "Create context", requireText: true },
+  drill: { title: "Decompose this step", label: "What smaller steps does it take?", hint: "One step per line. They become this step's own steps, and you start on the first.", confirm: "Decompose", requireText: true },
+  new: { title: "New focus", label: "What do you want to focus on?", confirm: "Start", requireText: true },
+  routine: { title: "New routine", label: "What is it called?", hint: "You add its steps next.", confirm: "Make it", requireText: true },
+  pause: { title: "Pause", label: "Waiting on… (optional)", hint: "It stays on the queue, with this note, to pick up again.", confirm: "Pause", requireText: false },
 };
 const composerCopy = computed(() => COPY[composer.mode]);
 const canConfirm = computed(() => !composerCopy.value.requireText || composer.value.trim().length > 0);
-
 function openComposer(mode) {
   composer.mode = mode;
   composer.value = "";
@@ -150,229 +136,191 @@ function openComposer(mode) {
 }
 function confirmComposer() {
   if (!canConfirm.value) return;
-  bankElapsed();
-  if (composer.mode === "drill") {
-    // Several lines queue an ordered plan; a single line is one sub-focus.
-    const steps = stepsFromText(composer.value);
-    if (steps.length > 1) runStore.planSteps({ steps });
-    else runStore.drillIntoFocus({ title: composer.value });
+  const text = composer.value;
+  const c = card.value;
+  if (composer.mode === "drill" && c) said(rb.decompose({ seq: c.step.seq, item: c.step.itemId, steps: stepsFromText(text) }));
+  else if (composer.mode === "new") said(rb.focusOn({ words: text }));
+  else if (composer.mode === "pause" && c) said(rb.pauseRun({ runId: c.runId, reason: text.trim() }));
+  else if (composer.mode === "routine") {
+    const made = said(rb.newRoutine({ words: text }));
+    if (made.ok) {
+      said(rb.beginEdit({ routineId: made.routineId }));
+      editorId.value = made.routineId;
+    }
   }
-  else if (composer.mode === "reflect") {
-    // A note on the current focus. It does not complete it or reset the clock.
-    runStore.reflectOnFocus({ text: composer.value });
-    composer.open = false;
-    return;
-  }
-  else if (composer.mode === "new") runStore.newContext({ title: composer.value });
   composer.open = false;
-  restartTimer();
 }
+const showStepSources = computed(() => composer.mode === "drill" && !awaitingId.value && (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value));
 
-/** Resolve the current focus right away. Any reflection was recorded separately. */
-function handleResolve() {
-  bankElapsed();
-  const takeaway = runStore.currentResult ?? "";
-  if (runStore.depth === 1) {
-    closure.title = runStore.currentFocus;
-    closure.takeaway = takeaway;
-    closure.elapsed = timerFormatted.value;
-    closure.open = true;
-    const ctx = runStore.activeContext;
-    dropAwaitingOfActiveFrame();
-    runStore.resolveFocus({ result: takeaway });
-    handoff.reportEnd(ctx, { outcome: "resolved", text: takeaway });
-  } else {
-    dropAwaitingOfActiveFrame();
-    runStore.resolveFocus({ result: takeaway });
+// ── the card's moves ──
+const runId = () => card.value?.runId;
+function handleNext() {
+  const c = card.value;
+  if (!c) return;
+  if (c.next === "take" && c.choose?.take) said(rb.takePart({ runId: c.runId, level: c.choose.level, part: c.choose.take.part }));
+  else said(rb.nextStep({ runId: c.runId }));
+}
+function handleChoose(option) {
+  const c = card.value;
+  if (!c?.decision?.name) return;
+  const typed = said(rb.typeValue({ runId: c.runId, item: c.step.itemId, name: c.decision.name, text: option }));
+  if (typed.ok) said(rb.nextStep({ runId: c.runId }));
+}
+function handleType({ name, text }) {
+  const c = card.value;
+  if (c) rb.typeValue({ runId: c.runId, item: c.step.itemId, name, text });
+}
+function handleBackToBoard() {
+  if (runId()) said(rb.leaveRun({ runId: runId() }));
+}
+// End: final (no Undo), so it asks first. The request the run answers is answered "abandoned"; what it waits on is cancelled.
+const ending = ref(false);
+function confirmEnd() {
+  ending.value = false;
+  const id = runId();
+  if (!id) return;
+  handoff.reportEnd(data.value, id, "abandoned");
+  if (awaitingId.value) {
+    handoff.cancelAwaiting(awaitingId.value);
+    rb.awaitSteps({ runId: id, handoffId: null });
   }
-  restartTimer();
+  said(rb.endRun({ runId: id }));
 }
 
-function openReflect() {
-  openComposer("reflect");
-  composer.value = runStore.currentResult ?? "";
-}
-
-const showStepSources = computed(
-  () =>
-    composer.mode === "drill" &&
-    !awaiting.value &&
-    (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value),
-);
-
-// Ask another tool for steps for the current focus: "pick" a workflow, or
-// "decompose" it in ThinkPad. The answer comes back to this context either way.
-// Navigating away unmounts this page, which banks the elapsed time itself.
+// Ask another tool for steps for this step: "pick" a workflow, or "decompose" it in ThinkPad.
 function handleAskForSteps(kind) {
-  const ctx = runStore.activeContext;
-  const frame = runStore.activeFrame;
-  if (!ctx || !frame || awaiting.value) return;
-  const args = { focus: frame.title, frameId: frame.id, breadcrumb: runStore.breadcrumb };
+  const c = card.value;
+  if (!c || awaitingId.value) return;
+  const args = { focus: c.step.words, breadcrumb: trailCards.value.map((x) => x.title), runId: c.runId, itemId: c.step.itemId };
   const sent = kind === "pick" ? handoff.sendPickSteps(args) : handoff.sendDecompose(args);
   if (!sent) return;
-  runStore.setAwaitingHandoff({ id: ctx.id, handoffId: sent.id });
+  rb.awaitSteps({ runId: c.runId, handoffId: sent.id });
   composer.open = false;
   router.push(sent.route);
 }
 function handleOpenAwaiting() {
-  const route = handoff.routeForAwaiting(runStore.activeContext?.awaitingHandoffId);
-  if (route) router.push(route);
+  const to = handoff.routeForAwaiting(awaitingId.value);
+  if (to) router.push(to);
 }
 function handleCancelAwaiting() {
-  handoff.cancelAwaiting(runStore.activeContext?.awaitingHandoffId);
-  clearAwaiting();
+  handoff.cancelAwaiting(awaitingId.value);
+  rb.awaitSteps({ runId: runId(), handoffId: null });
 }
-function handleStartPlan(steps) {
-  bankElapsed();
-  runStore.planSteps({ steps, tag: awaiting.value?.tag ?? null });
-  clearAwaiting();
-  restartTimer();
+/** The steps that came back go on the step that asked (still a plain step of the run), else on the step it is on. */
+function handleStartReturned(steps) {
+  const c = card.value;
+  if (!c) return;
+  const asked = awaiting.value?.item;
+  const row = asked ? trailSteps.value?.rows.find((r) => r.itemId === asked && r.kind === "step") : null;
+  const r = said(rb.decompose({ seq: row?.seq ?? c.step.seq, item: row?.itemId ?? c.step.itemId, steps }));
+  if (r.ok && row && !row.here) {
+    const first = data.value.routines[r.seq]?.items?.[0]?.id;
+    if (first) said(rb.jumpTo({ runId: c.runId, to: { path: [...row.path, first] } }));
+  }
+  rb.awaitSteps({ runId: c.runId, handoffId: null });
 }
-function handleJumpToStep(index) {
-  bankElapsed();
-  runStore.jumpToStep({ index });
-  restartTimer();
-}
-function handleStartStep(index) {
-  bankElapsed();
-  runStore.startStep({ index });
-  restartTimer();
-}
-
-function handleStart(title) {
-  runStore.newContext({ title });
-  restartTimer();
-}
-function handleStartHandoff() {
-  const seed = handoff.accept((s) => {
-    runStore.newContext({
-      title: s.request.text,
-      notes: s.request.context.join(" › "),
-      origin: s.origin,
-      handoffId: s.handoffId,
-    });
-    return runStore.activeContextId;
-  });
-  if (!seed) return;
-  // Started from a workflow (a routine): its steps become the plan, on step 1.
-  if (seed.request.steps?.length) runStore.planSteps({ steps: seed.request.steps, tag: seed.request.tag });
-  restartTimer();
+function handleDismissReturned() {
+  rb.awaitSteps({ runId: runId(), handoffId: null });
 }
 
-/** Finish the running decision step with its chosen output. */
-function handleDecide(choice) {
-  bankElapsed();
-  runStore.decideStep({ choice });
-  restartTimer();
+// The trail: Jump to, Start over, Edit, Save as workflow.
+function handleJump(path) {
+  said(rb.jumpTo({ runId: runId(), to: { path } }));
 }
-
-/** Keep the current plan's steps as a reusable workflow (opens its editor). */
+function handleRestart() {
+  said(rb.restartRun({ runId: runId(), level: 0 }));
+}
 function handleSaveAsWorkflow() {
-  const plan = runStore.activePlan;
-  if (!plan) return;
-  const route = handoff.sendSaveSteps({ title: plan.title, steps: plan.steps, frameId: plan.frameId });
-  if (route) router.push(route);
+  const c = card.value;
+  if (!c) return;
+  const seq = data.value.routines[c.step.seq];
+  const steps = (Array.isArray(seq?.items) ? seq.items : []).map((i) => ({
+    prompt: i.text ?? i.wait ?? data.value.routines[i.ref]?.words ?? "",
+    ...((i.expects === "decide" || i.expects === "call") && { expects: "decide", options: i.options ?? [] }),
+  }));
+  const to = handoff.sendSaveSteps({ title: c.depth > 1 ? c.level : c.name, steps, runId: c.runId });
+  if (to) router.push(to);
 }
-function handleBackToBoard() {
-  bankElapsed();
-  runStore.deactivate();
-}
+
+// ── the queue (rail or board) and the routines ──
 function handleSwitch(id) {
-  bankElapsed();
-  runStore.switchContext(id);
-  restartTimer();
-}
-function openNewContext() {
-  composer.mode = "new";
-  composer.value = "";
-  composer.open = true;
-  nextTick(() => composerField.value?.focus?.());
-}
-// Leaving the focus that asked another tool for steps (Back, or resolving it
-// without them) ends that ask; otherwise the steps would land on its parent.
-function dropAwaitingOfActiveFrame() {
-  const ctx = runStore.activeContext;
-  const frame = runStore.activeFrame;
-  if (!ctx?.awaitingHandoffId || !frame) return;
-  if (handoff.askerOf(ctx.awaitingHandoffId) !== String(frame.id)) return;
-  handoff.cancelAwaiting(ctx.awaitingHandoffId);
-  runStore.setAwaitingHandoff({ id: ctx.id, handoffId: null });
-}
-function handleDiscardPlan() {
-  bankElapsed();
-  runStore.discardPlan();
-  restartTimer();
-}
-function handleAbandon() {
-  bankElapsed();
-  dropAwaitingOfActiveFrame();
-  runStore.abandonFocus();
-  restartTimer();
-}
-function handleStopAside() {
-  bankElapsed();
-  runStore.parkActiveContext();
-  restartTimer();
-}
-function handleCloseContext() {
-  bankElapsed();
-  // Whatever this context was still waiting on is no longer wanted.
-  handoff.cancelAwaiting(runStore.activeContext?.awaitingHandoffId);
-  handoff.reportEnd(runStore.activeContext, { outcome: "abandoned" });
-  runStore.endActiveContext();
+  const row = rows.value.find((r) => r.id === id) ?? rows.value.find((r) => r.runId === id);
+  if (!row) return;
+  openRun(row.runId);
+  if (row.part !== undefined) said(rb.takePart({ runId: row.runId, level: row.level, part: row.part }));
 }
 function handleUpdateWaitingOn({ id, reason }) {
-  runStore.setWaitingOn({ id, reason });
+  const row = rows.value.find((r) => r.id === id) ?? rows.value.find((r) => r.runId === id);
+  if (row) rb.setPauseReason({ runId: row.runId, text: reason ?? "", quiet: true });
+}
+function startRoutine(r) {
+  editorId.value = null;
+  if (r.runId) openRun(r.runId);
+  else said(rb.startRoutine({ routineId: r.id, putDown: true }));
 }
 
-// Stop the clock whenever no context is active (stopped / ended / stepped off).
-watch(
-  () => runStore.hasFocus,
-  (has) => {
-    if (!has) {
-      pause();
-      reset();
-      focusUi.expanded = false;
-    }
-  },
-);
-// While a session runs the app shell hides launcher chrome (App.vue reads this).
-watch(
-  () => runStore.hasFocus,
-  (has) => {
-    focusUi.sessionActive = has;
-  },
-  { immediate: true },
-);
+// ── the routine editor ──
+function handleEditorChange({ seq, edit }) {
+  said(rb.editDraft({ routineId: editorId.value, seq, edit }));
+}
+function handleEditorSave() {
+  const r = rb.saveDraft({ routineId: editorId.value });
+  if (!r.ok && r.reason === "changed") {
+    if (window.confirm("This routine was changed elsewhere since you began editing. Save your changes over it?")) said(rb.saveDraft({ routineId: editorId.value, anyway: true }));
+  } else said(r);
+}
+function handleEditorStart() {
+  const ed = editor.value;
+  if (!ed) return;
+  startRoutine({ id: ed.routineId, runId: ed.runId });
+}
+
+// ── a request handed to Focus ──
+function handleStartHandoff() {
+  handoff.accept((seed) => {
+    const h = seed.request;
+    const r = h.steps?.length ? rb.startFromSteps({ words: h.text, steps: h.steps }) : rb.focusOn({ words: h.text });
+    if (!r.ok) return null;
+    rb.linkRun({ runId: r.runId, ...(h.replyTo && { handoffId: h.id }), notes: h.context.join(" › "), origin: h.replyTo });
+    return r.runId;
+  });
+}
+
+// ── chrome ──
+watch(showCard, (on) => {
+  if (!on) focusUi.expanded = false;
+});
+watch(showCard, (on) => (focusUi.sessionActive = on), { immediate: true });
+
+// The notice: what the last action did, with Undo when it left one.
+const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice));
+function closeNotice() {
+  refusal.value = "";
+  rb.dismissNotice();
+}
+function handleUndo() {
+  rb.undoLast();
+}
 </script>
 
 <template>
   <div class="session-runner">
-    <!-- Chrome band: the one place mounted in EVERY state and both hosts, so
-         it can carry the view toggle (the rail and the board are each hidden
-         in some state) and give "back to the board" a home. -->
-    <div
-      v-if="runStore.isLoaded && runStore.hasContexts && !focusUi.expanded"
-      class="session-runner__bar"
-    >
+    <div v-if="loaded && hasAnything && !focusUi.expanded && !handoff.pending.value" class="session-runner__bar">
       <button
-        v-if="runStore.hasFocus"
+        v-if="showCard"
         type="button"
         class="session-runner__bar-back"
-        title="Step off this context without changing it"
+        title="Put this run down (it stays on the queue)"
         @click="handleBackToBoard"
       >
         <v-icon icon="mdi-arrow-left" size="16" />
-        <span>{{ isStackView ? "Board" : "Contexts" }}</span>
+        <span>{{ isStackView ? "Board" : "Runs" }}</span>
       </button>
-
       <v-spacer />
-
-      <!-- The icon names the view you'd switch TO; the label says so outright. -->
       <button
         type="button"
         class="session-runner__bar-action"
-        :aria-label="isStackView ? 'Switch to the context rail' : 'Switch to the stack board'"
+        :aria-label="isStackView ? 'Switch to the run rail' : 'Switch to the stack board'"
         :title="isStackView ? 'Rail view' : 'Stack view'"
         @click="focusUi.toggleViewMode()"
       >
@@ -383,128 +331,116 @@ watch(
     <div
       class="session-runner__stage"
       :class="{
-        'session-runner__stage--railed': !isStackView && runStore.hasContexts,
+        'session-runner__stage--railed': !isStackView && rows.length && !editor,
         'session-runner__stage--paneled': showTrailPanel,
       }"
     >
       <ContextRail
-        v-if="!isStackView && runStore.hasContexts && !focusUi.expanded"
-        :contexts="runStore.contextList"
+        v-if="!isStackView && rows.length && !focusUi.expanded && !editor && !handoff.pending.value"
+        :contexts="rows"
         @switch="handleSwitch"
-        @new="openNewContext"
+        @new="openComposer('new')"
         @update-waiting-on="handleUpdateWaitingOn"
       />
 
-      <!-- Left of the card, where the rail sits in the other view: the stack
-           reads top-left, the same direction a board column grows. Mutually
-           exclusive with ContextRail (rail view vs. stack view). -->
-      <ContextTrail
+      <RunTrail
         v-if="showTrailPanel"
         :cards="trailCards"
-        :resolved="runStore.currentResolved"
-        :plan="runStore.activePlan"
+        :steps="trailSteps"
         :can-save="handoff.canSaveSteps.value"
-        @jump="handleJumpToStep"
+        :can-edit="!!card?.editable"
+        @jump="handleJump"
+        @restart="handleRestart"
+        @edit="editorId = card.routineId"
         @save-workflow="handleSaveAsWorkflow"
-        @discard-plan="handleDiscardPlan"
       />
 
       <div class="session-runner__main">
-        <!-- Waits for load: loadContexts replaces `contexts`, which would drop a context started earlier. -->
+        <!-- Waits for load: the run it makes must not be put down by reading what is saved. -->
         <HandoffReadyCard
-          v-if="runStore.isLoaded && handoff.pending.value"
+          v-if="loaded && handoff.pending.value"
           :title="handoff.pending.value.text"
           :notes="handoff.pending.value.context.join(' › ')"
           :step-count="handoff.pending.value.steps?.length ?? 0"
           @start="handleStartHandoff"
           @dismiss="handoff.dismiss"
         />
-        <FocusComposer v-else-if="runStore.isLoaded && !runStore.hasContexts" @submit="handleStart" />
 
-        <!-- Keyed on the active FRAME, so completing or decomposing swaps the
-             card: the one you finished lifts away and the level above settles
-             into its place. This is where the stack pops in front of you —
-             the board is unmounted while a card is up, so a transition there
-             would never be seen. -->
-        <Transition v-else-if="runStore.hasFocus" name="focus-pop" mode="out-in">
-          <SessionPromptCard
-            :key="runStore.activeFrame?.id"
-            :focus="runStore.currentFocus"
-            :result="runStore.currentResult"
-            :timer-formatted="timerFormatted"
-            :depth="runStore.depth"
-            :breadcrumb="runStore.breadcrumb"
-            :resolved="runStore.currentResolved"
+        <RoutineEditor
+          v-else-if="editor"
+          :editor="editor"
+          @close="editorId = null"
+          @edit="said(rb.beginEdit({ routineId: editorId }))"
+          @save="handleEditorSave"
+          @cancel="said(rb.cancelDraft({ routineId: editorId }))"
+          @start="handleEditorStart"
+          @change="handleEditorChange"
+        />
+
+        <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routine="openComposer('routine')" />
+
+        <Transition v-else-if="showCard" name="focus-pop" mode="out-in">
+          <RunCard
+            :key="`${card.runId}:${card.step.itemId}:${card.depth}`"
+            :card="card"
             :expanded="focusUi.expanded"
-            :waiting-on="runStore.activeContext?.waitingOn ?? ''"
-            :notes="runStore.activeContext?.notes ?? ''"
             :awaiting-tool="awaitingTool"
-            :plan="runStore.activePlan"
-            @start-step="handleStartStep"
-            @drill="openComposer('drill')"
-            @resolve="handleResolve"
-            @reflect="openReflect"
-            @decide="handleDecide"
-            @abandon="handleAbandon"
-            @stop="handleStopAside"
-            @send="sendText = runStore.currentFocus"
-            @close="handleCloseContext"
+            @next="handleNext"
+            @back="said(rb.backTo({ runId: card.runId }))"
+            @step-in="said(rb.stepIn({ runId: card.runId }))"
+            @step-out="said(rb.doneLevel({ runId: card.runId }))"
+            @decompose="openComposer('drill')"
+            @pause="openComposer('pause')"
+            @end="ending = true"
+            @send="sendText = card.step.words"
             @toggle-expand="focusUi.expanded = !focusUi.expanded"
-            @dismiss-waiting-on="runStore.clearWaitingOn({ id: runStore.activeContextId })"
+            @dismiss-reason="rb.setPauseReason({ runId: card.runId, text: '' })"
             @open-awaiting="handleOpenAwaiting"
             @cancel-awaiting="handleCancelAwaiting"
+            @type="handleType"
+            @choose="handleChoose"
           />
         </Transition>
 
-        <!-- Nothing active: in stack view the board IS the picker; in rail view
-             the rail is, so the main area just explains itself. -->
-        <ContextBoard
-          v-else-if="runStore.isLoaded && isStackView"
-          :columns="runStore.contextBoard"
-          @switch="handleSwitch"
-          @new="openNewContext"
-          @update-waiting-on="handleUpdateWaitingOn"
-        />
+        <div v-else-if="loaded" class="session-runner__pick">
+          <ContextBoard v-if="isStackView && rows.length" :columns="columns" @switch="handleSwitch" @new="openComposer('new')" @update-waiting-on="handleUpdateWaitingOn" />
+          <template v-else-if="!rows.length">
+            <p class="session-runner__pick-title">Nothing running</p>
+            <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="openComposer('new')">New focus</v-btn>
+          </template>
+          <p v-else class="session-runner__pick-hint text-medium-emphasis">Pick a run up from the rail, or start something new.</p>
 
-        <div v-else-if="runStore.isLoaded" class="session-runner__pick">
-          <p class="session-runner__pick-title">No context selected</p>
-          <p class="session-runner__pick-hint text-medium-emphasis">
-            Choose one from the rail, or create a new context.
-          </p>
-          <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="openNewContext">
-            New context
-          </v-btn>
+          <section class="focus-routines" aria-label="Routines">
+            <div class="focus-routines__head">
+              <h2 class="focus-routines__title">Routines</h2>
+              <v-btn size="small" variant="text" prepend-icon="mdi-plus" @click="openComposer('routine')">New routine</v-btn>
+            </div>
+            <ul v-if="routines.length" class="focus-routines__list">
+              <li v-for="r in routines" :key="r.id" class="focus-routines__row">
+                <button type="button" class="focus-routines__open" @click="editorId = r.id">
+                  <span class="focus-routines__name">{{ r.words }}</span>
+                  <span class="focus-routines__meta">{{ r.steps }} {{ r.steps === 1 ? "step" : "steps" }}<template v-if="r.draft"> · editing</template><template v-if="r.runId"> · on the queue</template></span>
+                </button>
+                <v-btn size="small" variant="text" :disabled="!r.steps" @click="startRoutine(r)">{{ r.runId ? "Resume" : "Start" }}</v-btn>
+              </li>
+            </ul>
+            <p v-else class="session-runner__pick-hint text-medium-emphasis">A routine is steps you keep, to run again.</p>
+          </section>
         </div>
       </div>
     </div>
 
-    <v-snackbar
-      v-model="closure.open"
-      :timeout="4500"
-      location="bottom"
-      color="success"
-      variant="tonal"
-    >
-      <div class="closure-line">
-        <v-icon icon="mdi-check-circle" size="18" class="me-2" />
-        <span>Resolved: {{ closure.title }}<span class="closure-elapsed"> · {{ closure.elapsed }}</span></span>
-      </div>
-      <div v-if="closure.takeaway" class="closure-takeaway">
-        <v-icon icon="mdi-subdirectory-arrow-right" size="14" class="me-1" />{{ closure.takeaway }}
-      </div>
-    </v-snackbar>
-
     <DecomposeReturnDialog
       :open="returnOpen"
       :source-name="awaiting?.sourceName ?? ''"
-      :parent-focus="runStore.currentFocus"
+      :parent-focus="card?.step.words ?? ''"
       :sub-focuses="awaiting?.steps ?? []"
-      @start="handleStartPlan"
-      @dismiss="clearAwaiting"
+      @start="handleStartReturned"
+      @dismiss="handleDismissReturned"
     />
 
     <v-dialog v-model="composer.open" max-width="520" scrim="rgba(0,0,0,0.35)">
-      <v-card rounded="lg">
+      <v-card rounded="lg" variant="outlined" class="focus-composer-card">
         <v-card-title class="px-6 pt-6 pb-1">{{ composerCopy.title }}</v-card-title>
         <v-card-text class="px-6 py-3">
           <v-textarea
@@ -520,22 +456,10 @@ watch(
           <p v-if="composerCopy.hint" class="composer-hint">{{ composerCopy.hint }}</p>
           <div v-if="showStepSources" class="composer-sources">
             <span class="composer-sources__label">Or get steps from</span>
-            <v-btn
-              v-if="handoff.canPickSteps.value"
-              size="small"
-              variant="tonal"
-              prepend-icon="mdi-format-list-numbered"
-              @click="handleAskForSteps('pick')"
-            >
+            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="tonal" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
               A workflow
             </v-btn>
-            <v-btn
-              v-if="handoff.canDecomposeElsewhere.value"
-              size="small"
-              variant="tonal"
-              prepend-icon="mdi-notebook-outline"
-              @click="handleAskForSteps('decompose')"
-            >
+            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="tonal" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
               Think it through in ThinkPad
             </v-btn>
           </div>
@@ -543,14 +467,31 @@ watch(
         <v-card-actions class="px-6 pb-5">
           <v-spacer />
           <v-btn variant="text" @click="composer.open = false">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :disabled="!canConfirm" @click="confirmComposer">
-            {{ composerCopy.confirm }}
-          </v-btn>
+          <v-btn color="primary" variant="flat" :disabled="!canConfirm" @click="confirmComposer">{{ composerCopy.confirm }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
-  </div>
+
+    <v-dialog v-model="ending" max-width="420" scrim="rgba(0,0,0,0.35)">
+      <v-card rounded="lg" variant="outlined" class="focus-composer-card">
+        <v-card-title class="px-6 pt-6 pb-1">End this run?</v-card-title>
+        <v-card-text class="px-6 py-3">It ends where it stands and leaves the queue. This can't be undone; Pause keeps it instead.</v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-spacer />
+          <v-btn variant="text" @click="ending = false">Keep it</v-btn>
+          <v-btn color="primary" variant="flat" aria-label="End it" @click="confirmEnd">End it</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-snackbar :model-value="!!notice" :timeout="5000" location="bottom" @update:model-value="(v) => { if (!v) closeNotice(); }">
+      {{ notice?.text }}
+      <template #actions>
+        <v-btn v-if="notice?.undo && rb.undo" variant="text" color="primary" @click="handleUndo">Undo</v-btn>
+      </template>
+    </v-snackbar>
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
+  </div>
 </template>
 
 <style scoped>
@@ -695,7 +636,7 @@ watch(
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 12px;
   width: 100%;
   padding: 24px;
@@ -718,7 +659,7 @@ watch(
    pops it back off, so the leaving card lifts UP and out (back under its
    parent) and the arriving one settles down into the vacated place. `out-in`
    keeps them from overlapping — you see one card at a time, like a real deck.
-   These class names land on SessionPromptCard's root, which carries this
+   These class names land on RunCard's root, which carries this
    file's scope id as the child component root. */
 .focus-pop-enter-active {
   transition: opacity 0.16s ease, transform 0.16s ease;
@@ -745,6 +686,75 @@ watch(
   }
 }
 
+/* The board sits above the routines in the picker: as tall as its columns, not the screen. */
+.session-runner__pick :deep(.ctx-board) {
+  flex: 0 0 auto;
+}
+
+.focus-routines {
+  width: 100%;
+  max-width: 560px;
+  margin-top: 24px;
+  text-align: start;
+}
+
+.focus-routines__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.focus-routines__title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.focus-routines__list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.focus-routines__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.focus-routines__open {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  justify-content: center;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.focus-routines__name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-routines__meta {
+  font-size: 0.8rem;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
 .composer-sources {
   display: flex;
   flex-wrap: wrap;
@@ -764,24 +774,8 @@ watch(
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
-.closure-line {
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-}
 
-.closure-elapsed {
-  font-weight: 400;
-  opacity: 0.75;
-}
 
-.closure-takeaway {
-  display: flex;
-  align-items: flex-start;
-  margin-top: 4px;
-  font-size: 0.85rem;
-  opacity: 0.85;
-}
 
 /* Container query, not media query: the runner lives both full-route and in a
    dashboard widget cell, so "narrow" means MY box, not the screen. The nearest

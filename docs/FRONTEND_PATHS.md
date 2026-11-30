@@ -45,16 +45,15 @@ App bar, route chrome, `router-view`. Provides Focus UI state (`provideFocusUi`)
 |------|------|
 | `FocusLayout.vue` | Route layout |
 | `FocusRunnerPage.vue` | Page |
-| `components/` | ContextRail, ContextBoard, ContextStack, ContextTrail (stack + plan steps side panel), FocusComposer, SessionPromptCard (current focus only; decision buttons), HandoffReadyCard, DecomposeReturnDialog |
-| `store/` | sessionRunStore (contexts, plans: `planSteps`, `startStep`, `jumpToStep`, `decideStep`, `reflectOnFocus`) |
-| `model/` | session.js (frames, contexts, plan fields), decomposeHandoff.js (Focus's handoff adapter) |
-| `composables/` | useTimer, useFocusUi, useFocusBootstrap, useFocusHandoff |
-| `persistence/` | focusDb (own IndexedDB `mindstream_focus`), focusUiStorage (view preferences) |
+| `components/` | ContextRail (the queue as a list), ContextBoard + ContextStack (the queue as columns), RunTrail (levels + every step, Jump to), RunCard (the current step only; moves, fields, decision choices), RoutineEditor (Edit, then Save or Cancel), FocusComposer, HandoffReadyCard, DecomposeReturnDialog |
+| `model/` | runViews.js (what the screens read from the runbook's data), requests.js (runs that answer requests), decomposeHandoff.js (Focus's handoff adapter) |
+| `composables/` | useFocusUi, useFocusHandoff |
+| `persistence/` | focusUiStorage (view preferences). Since slice 3 (Revision 45) the runs are the runbook store's (`src/runbook/`); Focus's old database `mindstream_focus` is only read, once, by the import. |
 
 ## `src/handoff/` — tool registry and messages
 Shared channel between tools (the message in `PRODUCT_ASSESSMENT_AND_ROADMAP.md` §4.2); tools never read each other's state.
 - `toolRegistry.js`: tools (name, job, route, icon, what each `receives`: `wants` verbs and whether it takes `steps`) and the shell's verb list `WANTS` (`step-through`, `think`, `choose-steps`, `keep`). `toolsFor(want, steps)` is the broker's match. The launcher lists the tools.
-- `steps.js`: the step every tool exchanges, `{ prompt, produces: "text" | "action", expects?: "call", options? }`.
+- `steps.js`: the step every tool exchanges, `{ prompt, produces: "text" | "action", expects?: "decide", options? }` (`"call"` is still read).
 - `handoffModel.js`: pure `createRequest` / `normalizeReply` / `normalizeHandoffRecord` (also reads the earlier `{ from, task, result }` records) / `summarizeReplies`. `handoffStorage.js`: localStorage blob. `handoffStore.js`: Pinia store (`create`, `peek`, `consume`, `reply`, `get`, `replyFor`, `bindTarget`, `openFor`, `cancel`, `summaryFor`, `routeFor`).
 - The URL carries only the request id.
 

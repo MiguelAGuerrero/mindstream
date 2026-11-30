@@ -4,7 +4,7 @@
 // typed by you, not prescribed by a template.
 import { ref } from "vue";
 
-const emit = defineEmits(["submit"]);
+const emit = defineEmits(["submit", "routine"]);
 const text = ref("");
 
 function submit() {
@@ -40,6 +40,7 @@ function submit() {
     >
       Start focus
     </v-btn>
+    <v-btn variant="text" class="mt-2" prepend-icon="mdi-format-list-checks" @click="emit('routine')">New routine</v-btn>
   </div>
 </template>
 

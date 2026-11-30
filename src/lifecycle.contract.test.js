@@ -17,13 +17,11 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { usePadStore } from "./thinkpad/store/padStore";
-import { useSessionRunStore } from "./focus/store/sessionRunStore";
 import { useWorkflowStore } from "./workflows/store/workflowStore";
 import { useShelfStore } from "./shelf/shelfStore";
 import { useHandoffStore } from "./handoff/handoffStore";
 import { useRunbookStore } from "./runbook/store/runbookStore";
 import thinkpad from "./thinkpad/lifecycle";
-import focus from "./focus/lifecycle";
 import workflows from "./workflows/lifecycle";
 import shelf from "./shelf/lifecycle";
 import handoff from "./handoff/lifecycle";
@@ -33,12 +31,10 @@ import { editRoutine, runVerb } from "./engine/run";
 import { beginDraft, draftEdit } from "./engine/draft";
 import { emptyData } from "./engine/types";
 import { createPad, setPadText, enterReflect, drillIntoSpan, openLoopsFor } from "./thinkpad/domain/padDomain";
-import { openLoopsForContexts } from "./focus/model/openLoops";
 import { makeTestEnv } from "./thinkpad/domain/__testkit__";
 
 const TOOLS = [
   { name: "thinkpad", manifest: thinkpad, useStore: usePadStore },
-  { name: "focus", manifest: focus, useStore: useSessionRunStore },
   { name: "workflows", manifest: workflows, useStore: useWorkflowStore },
   { name: "shelf", manifest: shelf, useStore: useShelfStore },
   { name: "handoff", manifest: handoff, useStore: useHandoffStore },
@@ -100,17 +96,13 @@ describe("rows reported as unfinished", () => {
     const d = drillIntoSpan(pad, { parentThreadId: null, title: "Why beta?", selectionStart: 6, selectionEnd: 10, selectedText: "beta" }, env);
     pad = setPadText(d.pad, { padLocator: d.frame.id, text: "a thought" }, env);
 
-    const contexts = [
-      { id: 1, stack: [{ id: 2, title: "Live" }] },
-      { id: 3, stack: [{ id: 4, title: "Parked" }], parked: true, parkedAt: env.now, waitingOn: "review" },
-    ];
-
     const handoffs = useHandoffStore();
     const pending = handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:1" }, to: { tool: "focus" }, want: "step-through", text: "Pending" });
     const accepted = handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:2" }, to: { tool: "focus" }, want: "step-through", text: "Accepted" });
     handoffs.accept(accepted.id, "focus", "ctx:1");
 
-    // The runbook: a routine with a run left open, a one-off task, and a draft with a change in it.
+    // The runbook (Focus's runs since slice 3): a routine with a run left open, a paused run with a note, a one-off task,
+    // and a draft with a change in it.
     let n = 0;
     const rbEnv = { now: env.now, id: () => `rb${n++}` };
     let data = emptyData();
@@ -118,15 +110,18 @@ describe("rows reported as unfinished", () => {
     data = made.data;
     data = editRoutine(data, made.routineId, { kind: "addStep", text: "Draft it" }, rbEnv).data;
     data = runVerb(data, { kind: "start", routineId: made.routineId }, rbEnv).data;
+    const parked = runVerb(data, { kind: "new", words: "Renew the passport" }, rbEnv);
+    data = editRoutine(parked.data, parked.routineId, { kind: "addStep", text: "Book a photo" }, rbEnv).data;
+    data = runVerb(data, { kind: "push", routineId: parked.routineId }, rbEnv).data;
+    data = runVerb(data, { kind: "pause", runId: Object.keys(data.runs).at(-1), reason: "review" }, rbEnv).data;
     data = runVerb(data, { kind: "task", words: "Call the bank" }, rbEnv).data;
     data = beginDraft(data, made.routineId, rbEnv).data;
     data = draftEdit(data, made.routineId, { seq: made.routineId, edit: { kind: "addStep", text: "Write it" } }, rbEnv).data;
 
-    expect(openLoopsForRunbook(data).map((l) => l.id)).toHaveLength(3);
+    expect(openLoopsForRunbook(data).map((l) => l.id)).toHaveLength(4);
     return [
       ...openLoopsFor(pad).map((loop) => ({ loop, store: usePadStore() })),
       ...openLoopsForRunbook(data).map((loop) => ({ loop, store: useRunbookStore() })),
-      ...openLoopsForContexts(contexts).map((loop) => ({ loop, store: useSessionRunStore() })),
       ...handoffs.openLoops.map((loop) => ({ loop, store: handoffs })),
       { pending },
     ].filter((x) => x.loop);
@@ -134,7 +129,7 @@ describe("rows reported as unfinished", () => {
 
   it("each say how they end: an action Home can run, or the place they open", () => {
     const rows = sampleLoops();
-    expect(rows.length).toBeGreaterThanOrEqual(8);
+    expect(rows.length).toBeGreaterThanOrEqual(7);
     for (const { loop, store } of rows) {
       const label = `${loop.tool} row "${loop.title}" (${loop.next})`;
       if (loop.endsAt !== undefined) {

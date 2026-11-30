@@ -3,18 +3,19 @@ import { useRoute, useRouter } from "vue-router";
 import { useHandoffStore } from "../../handoff/handoffStore.js";
 import { HANDOFF_QUERY_PARAM, WANTS, getTool, toolsFor } from "../../handoff/toolRegistry.js";
 import { focusToRequest, stepsFromReply } from "../model/decomposeHandoff.js";
+import { requestOutcome, runForRequest } from "../model/requests.js";
 
 /**
- * Focus's side of the channel (roadmap §4.2).
+ * Focus's side of the channel (roadmap §4.2), on the runbook's runs since slice 3.
  *
- * Receiving: reads `/focus?handoff=<id>`, exposes the pending request for the
- * "ready to start" screen, consumes it once on accept/dismiss, and replies when
- * the context resolves or is closed. A missing, consumed or malformed request
- * yields `pending === null` (a plain session), never an error.
+ * Receiving ("step-through"): reads `/focus?handoff=<id>`, exposes the pending request for the "ready to start" screen,
+ * and on Start makes a run for it (a one-off focus, or a routine of the steps it came with) and accepts the request
+ * naming that run. The request is answered when the run ends: Done (or Next off its last step) answers "resolved" with
+ * what the run gave; End answers "abandoned". A request whose run is gone is answered "abandoned" too.
  *
- * Sending: asks for steps for the current focus by verb ("think", "choose-steps")
- * and hands a plan over to be kept ("keep"). Focus never names the tool that
- * serves a verb; the registry finds it. Imports only the shared channel.
+ * Sending: asks for steps for the step a run is on by verb ("think", "choose-steps"), and hands a level's steps over to
+ * be kept ("keep"). The run waits on one request at a time (`focus.awaiting` on the run). Focus never names the tool
+ * that serves a verb; the registry finds it.
  */
 export function useFocusHandoff() {
   const route = useRoute();
@@ -37,18 +38,20 @@ export function useFocusHandoff() {
   }
 
   /**
-   * Accept the pending request. `makeWork(seed)` creates the context for it and
-   * returns that context's id, which the request is bound to; a request is
-   * never taken without work standing behind it. Returns the seed, or null.
+   * Accept the pending request. `makeWork(seed)` makes the run for it and returns its id, which the request is bound to;
+   * a request is never taken without work standing behind it. Returns the seed (with `runId`), or null.
    */
   function accept(makeWork) {
     const h = pending.value;
-    if (!h) { stripQuery(); return null; }
+    if (!h) {
+      stripQuery();
+      return null;
+    }
     const seed = { request: h, origin: h.replyTo, handoffId: h.id };
     const ref = makeWork(seed);
     const taken = ref != null && store.accept(h.id, "focus", String(ref));
     stripQuery();
-    return taken ? seed : null;
+    return taken ? { ...seed, runId: ref } : null;
   }
 
   /** "Not now": turn it down, so reload/back cannot bring it back and the asker stops waiting. */
@@ -58,34 +61,40 @@ export function useFocusHandoff() {
     stripQuery();
   }
 
-  /** Reply to the request the context started from. No-op for plain sessions. */
-  function reportEnd(ctx, { outcome, text } = {}) {
-    if (!ctx?.handoffId) return;
-    store.reply(ctx.handoffId, {
-      outcome,
-      text,
-      minutes: Math.round((ctx.spentSeconds || 0) / 60),
-    });
+  /** Answer the request a run answers, now (End: "abandoned"; the run's own ending is answered by `reconcile`). */
+  function reportEnd(data, runId, outcome) {
+    const id = data.runs[runId]?.focus?.handoffId;
+    if (!id) return;
+    store.reply(id, outcome === "abandoned" ? { outcome } : requestOutcome(data, runId));
   }
 
   /**
-   * Keep requests and contexts in step once contexts are loaded:
-   * - a link back to a request already accepted here opens its context
-   *   (returns that context's id), instead of a blank runner;
-   * - a request whose context is gone is answered as abandoned.
-   * @param {Array<{id: number, handoffId?: string}>} contexts
+   * Keep requests and runs in step (on load and after every change to the runbook's data):
+   * - a request accepted here whose run has ended is answered with the run's outcome; one whose run is gone, abandoned;
+   * - a request a run asked for steps is cancelled when the run has ended, is gone, or stopped waiting on it;
+   * - a run whose request came back empty or turned down stops waiting (returned in `dropped`);
+   * - a link back to a request already accepted here opens its run (returned as `runId`).
+   * @param {object} data the runbook's data; `contexts`: the import's map from old context ids to runs.
    */
-  function reconcile(contexts = []) {
-    const byHandoff = new Map(contexts.filter((c) => c.handoffId).map((c) => [c.handoffId, c.id]));
-    store.settleAccepted("focus", (h) => byHandoff.has(h.id));
-    // And what Focus itself asked for: nothing waits on behalf of a context
-    // that is gone or has stopped waiting.
-    const awaited = new Set(contexts.map((c) => c.awaitingHandoffId).filter(Boolean));
+  function reconcile(data, contexts = {}) {
+    for (const h of store.acceptedBy("focus")) {
+      const runId = runForRequest(data, h, contexts);
+      const run = runId ? data.runs[runId] : undefined;
+      if (run?.endedAt) store.reply(h.id, requestOutcome(data, runId));
+    }
+    store.settleAccepted("focus", (h) => !!runForRequest(data, h, contexts));
+    const awaited = new Map();
+    for (const run of Object.values(data.runs)) {
+      const id = run?.focus?.awaiting;
+      if (typeof id === "string" && !run.endedAt) awaited.set(id, run.id);
+    }
     store.cancelOrphans("focus", (h) => awaited.has(h.id));
+    const dropped = [...awaited].filter(([id]) => awaitingState(id)?.status === "dropped").map(([, runId]) => runId);
     const id = handoffId.value;
-    if (!id || store.peek(id, "focus")) return null;
+    if (!id || store.peek(id, "focus")) return { dropped, runId: null };
     stripQuery();
-    return byHandoff.get(id) ?? null;
+    const h = store.get(id, "focus");
+    return { dropped, runId: h && h.to.tool === "focus" ? runForRequest(data, h, contexts) : null };
   }
 
   // --- Sending --------------------------------------------------------------
@@ -100,79 +109,60 @@ export function useFocusHandoff() {
   /** Something can keep a plan's steps. */
   const canSaveSteps = computed(() => keeper.value != null);
 
-  // Ask for steps for the current focus. Returns `{ id, route }` for the caller
-  // to remember and navigate to, or null when nothing can take it.
-  function askForSteps(target, want, { focus, frameId, breadcrumb } = {}) {
+  /** What asked: the run and the step, as the request's opaque `replyTo.ref`. */
+  const askerRef = (runId, itemId) => `${runId}/${itemId}`;
+
+  // Ask for steps for the step a run is on. Returns `{ id, route }` to remember and go to, or null.
+  function askForSteps(target, want, { focus, breadcrumb, runId, itemId } = {}) {
     const body = focusToRequest({ focus, breadcrumb });
-    if (!target || !body || frameId == null) return null;
-    const handoff = store.create({
-      replyTo: { tool: "focus", ref: String(frameId) },
-      to: { tool: target.id },
-      want,
-      ...body,
-    });
+    if (!target || !body || !runId || !itemId) return null;
+    const handoff = store.create({ replyTo: { tool: "focus", ref: askerRef(runId, itemId) }, to: { tool: target.id }, want, ...body });
     return handoff ? { id: handoff.id, route: store.routeFor(handoff) } : null;
   }
 
-  /** Ask for the focus to be thought through, with steps sent back. */
-  function sendDecompose(args) {
-    return askForSteps(thinker.value, WANTS.THINK, args);
-  }
+  /** Ask for the step to be thought through, with steps sent back. */
+  const sendDecompose = (args) => askForSteps(thinker.value, WANTS.THINK, args);
+  /** Ask for saved steps for the step. */
+  const sendPickSteps = (args) => askForSteps(chooser.value, WANTS.CHOOSE_STEPS, args);
 
-  /** Ask for saved steps for the focus. */
-  function sendPickSteps(args) {
-    return askForSteps(chooser.value, WANTS.CHOOSE_STEPS, args);
-  }
-
-  /** Hand a plan's steps over to be kept as a workflow. Returns the route to go to, or null. */
-  function sendSaveSteps({ title, steps, frameId } = {}) {
+  /** Hand a level's steps over to be kept as a workflow. Returns the route to go to, or null. */
+  function sendSaveSteps({ title, steps, runId } = {}) {
     const target = keeper.value;
-    if (!target || frameId == null) return null;
-    const handoff = store.create({
-      replyTo: { tool: "focus", ref: String(frameId) },
-      to: { tool: target.id },
-      want: WANTS.KEEP,
-      text: title,
-      steps,
-    });
+    if (!target || !runId) return null;
+    const handoff = store.create({ replyTo: { tool: "focus", ref: String(runId) }, to: { tool: target.id }, want: WANTS.KEEP, text: title, steps });
     return handoff ? store.routeFor(handoff) : null;
   }
 
   /**
-   * Where a request this context sent stands:
+   * Where a request a run sent stands:
    *   null                         nothing awaited
    *   { status: "waiting" }        no reply yet
    *   { status: "ready", steps }   the reply carries steps to work through
    *   { status: "dropped" }        it came back empty or abandoned
-   * plus `sourceName` (the receiving tool, for wording) and `tag` (opaque; kept
-   * with the plan so runs of the same workflow can be compared later).
-   * @param {string|null|undefined} handoffId
+   * plus `sourceName` (the receiving tool, for wording) and `item` (the step that asked, when the request says).
    */
-  function awaitingState(handoffId) {
-    if (!handoffId) return null;
-    const sourceName = getTool(store.get(handoffId, "focus")?.to.tool)?.name ?? "";
-    const reply = store.replyFor(handoffId, "focus");
-    if (!reply) return { status: "waiting", steps: [], sourceName, tag: null };
+  function awaitingState(id) {
+    if (!id) return null;
+    const h = store.get(id, "focus");
+    const sourceName = getTool(h?.to.tool)?.name ?? "";
+    const ref = h?.replyTo?.ref ?? "";
+    const item = ref.includes("/") ? ref.slice(ref.indexOf("/") + 1) : null;
+    const reply = store.replyFor(id, "focus");
+    if (!h) return { status: "dropped", steps: [], sourceName, item };
+    if (!reply) return { status: "waiting", steps: [], sourceName, item };
     const steps = reply.outcome === "abandoned" ? [] : stepsFromReply(reply);
-    return steps.length
-      ? { status: "ready", steps, sourceName, tag: reply.tag ?? null }
-      : { status: "dropped", steps: [], sourceName, tag: null };
+    return steps.length ? { status: "ready", steps, sourceName, item } : { status: "dropped", steps: [], sourceName, item };
   }
 
   /** Route back to the receiver of a request still being worked on. */
-  function routeForAwaiting(handoffId) {
-    const h = handoffId ? store.get(handoffId, "focus") : null;
+  function routeForAwaiting(id) {
+    const h = id ? store.get(id, "focus") : null;
     return h ? store.routeFor(h) : null;
   }
 
-  /** The frame (as a string id) that asked for this request, or null. */
-  function askerOf(handoffId) {
-    return handoffId ? store.get(handoffId, "focus")?.replyTo?.ref ?? null : null;
-  }
-
   /** Stop waiting: the receiver can no longer accept it, and it ends as abandoned. */
-  function cancelAwaiting(handoffId) {
-    if (handoffId) store.cancel(handoffId, "focus");
+  function cancelAwaiting(id) {
+    if (id) store.cancel(id, "focus");
   }
 
   return {
@@ -190,6 +180,5 @@ export function useFocusHandoff() {
     awaitingState,
     routeForAwaiting,
     cancelAwaiting,
-    askerOf,
   };
 }

@@ -1,57 +1,38 @@
 <script setup>
-// The decompose trail of the ACTIVE context, listed beside the prompt card:
-// root at the top, the frame you're on at the bottom, marked with a caret.
-// Same content the card's one-line `.srun-trail` carries, opened out.
-//
-// A plain text list on purpose — no card chrome, no shingle. The board's deck
-// draws stacks you're choosing between; this one just says where you are while
-// you work, so it stays quiet next to the card that holds your attention.
-//
-// Below the stack, the plan's steps (when there is one) as the always-available
-// fallback: the card shows only the current focus, so this is where you see the
-// whole plan and switch to another step.
-//
-// The stack is read-only by design. Getting back up is Back / Resolve, one level at a
-// time, because those are the moves that fold a takeaway into the parent —
-// clicking an ancestor would have to truncate the array with nowhere to put
-// the skipped results.
+// The trail beside the run card (Focus's side panel, kept for the run view in
+// slice 3): the levels the run is in, root at the top and the step it is on at
+// the bottom, marked with a caret; then every step of the run, as the
+// always-available fallback for the whole plan (the card shows only the
+// current step). Tapping a step is Jump to (with Undo). Below: Start over,
+// Edit the routine, Save the level's steps as a workflow.
 import { onMounted, ref, watch } from "vue";
 
 const props = defineProps({
-  /** Frames root → current, from the store's activeStackCards getter. */
+  /** The levels, root → the step it is on (runViews.levelCards). */
   cards: { type: Array, default: () => [] },
-  /** Tints the current row to match the card's border. Must come from the
-   *  same source the card uses (currentResolved) so they can't disagree.
-   *  `parked` is unreachable here: parking clears the active context. */
-  resolved: { type: Boolean, default: false },
-  /** The plan the active card is part of (the store's activePlan), or null. */
-  plan: { type: Object, default: null },
+  /** Every step of the run (runViews.runSteps): { rows: [{ key, path, depth, words, kind, here, within, done }] }. */
+  steps: { type: Object, default: null },
   /** Whether some tool can keep these steps as a workflow. */
   canSave: { type: Boolean, default: false },
+  /** The run's routine can be edited (a named routine). */
+  canEdit: { type: Boolean, default: false },
 });
 
-// Steps are the one clickable part: switching steps is how you pivot when what
-// you discover changes the plan. The stack above stays read-only (see header).
-const emit = defineEmits(["jump", "save-workflow", "discard-plan"]);
+const emit = defineEmits(["jump", "save-workflow", "restart", "edit"]);
 
-// The current frame is always the LAST row, so a stack taller than the panel
+// The current step is always the LAST row, so a stack taller than the panel
 // would open scrolled away from the one thing you're working on.
 const list = ref(null);
 function pinToCurrent() {
   const el = list.value;
   if (el) el.scrollTop = el.scrollHeight;
 }
-// onMounted rather than `immediate: true` — the ref isn't bound yet at setup.
 onMounted(pinToCurrent);
-// Keyed on the current frame's id, not on length: that also catches switching
-// to a DIFFERENT context that happens to sit at the same depth. `post` flush
-// runs after the DOM patch, so no nextTick. The panel is a sibling of the
-// card's <Transition>, so it never remounts — hence the watch.
-watch(() => props.cards.at(-1)?.id, pinToCurrent, { flush: "post" });
+watch(() => props.cards.at(-1)?.title, pinToCurrent, { flush: "post" });
 </script>
 
 <template>
-  <aside class="ctx-trail" :class="{ 'ctx-trail--resolved': props.resolved }" aria-label="Focus stack">
+  <aside class="ctx-trail" aria-label="Focus stack">
     <ol v-if="props.cards.length" ref="list" class="ctx-trail__list">
       <li
         v-for="card in props.cards"
@@ -62,70 +43,46 @@ watch(() => props.cards.at(-1)?.id, pinToCurrent, { flush: "post" });
         :title="card.title"
       >
         <span class="ctx-trail__title">{{ card.title }}</span>
-        <!-- An ancestor that already folded a takeaway up into itself. Purely
-             decorative: v-icon renders aria-hidden unless it's clickable, and
-             the mark repeats what the card shows anyway. -->
-        <v-icon v-if="!card.isActive && card.result" size="13" icon="mdi-check" class="ctx-trail__mark" />
       </li>
     </ol>
 
-    <section v-if="props.plan" class="ctx-steps" aria-label="Plan steps">
+    <section v-if="props.steps?.rows.length" class="ctx-steps" aria-label="Plan steps">
       <p class="ctx-steps__label">
-        STEPS · {{ props.plan.done.filter(Boolean).length }} / {{ props.plan.steps.length }}
+        STEPS · {{ props.steps.rows.filter((r) => r.done).length }} / {{ props.steps.rows.length }}
       </p>
       <ol class="ctx-steps__list">
         <li
-          v-for="(step, i) in props.plan.steps"
-          :key="i"
+          v-for="row in props.steps.rows"
+          :key="row.key"
           class="ctx-steps__row"
-          :class="{
-            'ctx-steps__row--done': props.plan.done[i],
-            'ctx-steps__row--current': props.plan.running && i === props.plan.index,
-          }"
+          :class="{ 'ctx-steps__row--done': row.done, 'ctx-steps__row--current': row.here }"
+          :style="{ paddingInlineStart: `${row.depth * 12}px` }"
         >
           <button
             type="button"
             class="ctx-steps__step"
-            :title="props.plan.running && i === props.plan.index ? step.prompt : `Switch to: ${step.prompt}`"
-            :disabled="props.plan.running && i === props.plan.index"
-            :aria-current="props.plan.running && i === props.plan.index ? 'step' : undefined"
-            @click="emit('jump', i)"
+            :title="row.here ? row.words : `Jump to: ${row.words}`"
+            :disabled="row.here"
+            :aria-current="row.here ? 'step' : undefined"
+            @click="emit('jump', row.path)"
           >
             <v-icon
               size="13"
               class="ctx-steps__icon"
-              :icon="props.plan.done[i] ? 'mdi-check' : props.plan.running && i === props.plan.index ? 'mdi-circle-medium' : 'mdi-circle-outline'"
+              :icon="row.done ? 'mdi-check' : row.here ? 'mdi-circle-medium' : row.kind === 'routine' ? 'mdi-chevron-down' : row.kind === 'wait' ? 'mdi-timer-sand' : 'mdi-circle-outline'"
             />
-            <span class="ctx-steps__title">{{ step.prompt }}</span>
-            <v-icon v-if="step.expects === 'decide' || step.expects === 'call'" size="13" icon="mdi-call-split" class="ctx-steps__decision" title="Decision" />
+            <span class="ctx-steps__title">{{ row.words }}</span>
           </button>
-          <p v-if="props.plan.choices?.[i]" class="ctx-steps__choice" :title="props.plan.choices[i]">
-            → {{ props.plan.choices[i] }}
-          </p>
-          <p v-if="props.plan.results[i]" class="ctx-steps__note" :title="props.plan.results[i]">
-            {{ props.plan.results[i] }}
-          </p>
         </li>
       </ol>
-      <v-btn
-        v-if="props.canSave"
-        size="small"
-        variant="text"
-        prepend-icon="mdi-content-save-outline"
-        class="ctx-steps__save"
-        @click="emit('save-workflow')"
-      >
-        Save as workflow
+      <v-btn size="small" variant="text" prepend-icon="mdi-restart" class="ctx-steps__save" @click="emit('restart')">
+        Start over
       </v-btn>
-      <v-btn
-        size="small"
-        variant="text"
-        prepend-icon="mdi-close"
-        class="ctx-steps__save"
-        title="Drop these steps and go back to the focus they were for. Notes on finished steps are dropped too."
-        @click="emit('discard-plan')"
-      >
-        Discard plan
+      <v-btn v-if="props.canEdit" size="small" variant="text" prepend-icon="mdi-pencil-outline" class="ctx-steps__save" @click="emit('edit')">
+        Edit routine
+      </v-btn>
+      <v-btn v-if="props.canSave" size="small" variant="text" prepend-icon="mdi-content-save-outline" class="ctx-steps__save" @click="emit('save-workflow')">
+        Save as workflow
       </v-btn>
     </section>
   </aside>

@@ -40,7 +40,7 @@ const emit = defineEmits(["switch", "new", "update-waiting-on"]);
            in a horizontal scroller, so authoring sits at the end of the row. -->
       <button key="__new" type="button" class="ctx-board__new" @click="emit('new')">
         <v-icon icon="mdi-plus" size="20" />
-        <span>New context</span>
+        <span>New focus</span>
       </button>
     </TransitionGroup>
   </section>

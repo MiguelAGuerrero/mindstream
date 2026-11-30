@@ -1,7 +1,8 @@
 <script setup>
 // The workspace's front door. Above the tools, "Pick up" lists what each tool
-// reports as unfinished (roadmap Phase 4): open threads in ThinkPad, live and
-// parked contexts in the runner, and requests still waiting on a reply. Each
+// reports as unfinished (roadmap Phase 4): open threads in ThinkPad, open runs
+// and routine drafts in Focus (the runbook's, since slice 3), and requests still
+// waiting on a reply. Each
 // shows its one next step and opens exactly where it left off. Home only
 // lists what the tools report; it reads no tool's data itself.
 import { computed, onMounted, ref } from "vue";
@@ -9,14 +10,15 @@ import { useRouter } from "vue-router";
 import { emitAudioEvent } from "../sfx";
 import { TOOLS, getTool, routeForTool } from "../handoff/toolRegistry";
 import { usePadStore } from "../thinkpad/store/padStore";
-import { useSessionRunStore } from "../focus/store/sessionRunStore";
+import { useRunbook } from "../runbook/useRunbook";
 import { useHandoffStore } from "../handoff/handoffStore";
 import { useShelfStore } from "../shelf/shelfStore";
 import SendSheet from "../shelf/SendSheet.vue";
 
 const router = useRouter();
 const pads = usePadStore();
-const runs = useSessionRunStore();
+// Read once, with Focus's old contexts brought in as runs the first time (slice 3).
+const runs = useRunbook();
 const handoffs = useHandoffStore();
 const shelf = useShelfStore();
 const sending = ref(null); // the shelf item being sent on
@@ -25,7 +27,6 @@ const undo = ref(null); // { text, run } for the last thing set aside here
 onMounted(async () => {
   handoffs.hydrate();
   if (!pads.isLoaded) await pads.loadPads();
-  if (!runs.isLoaded) await runs.loadContexts();
 });
 
 function waited(iso) {
@@ -40,7 +41,7 @@ function waited(iso) {
 // adds nothing of its own, so a row cannot be listed without a way to end it
 // (src/lifecycle.contract.test.js checks that).
 const sources = [
-  { store: runs, to: (l) => ({ name: "focus", query: { context: String(l.place.context) } }), meta: (l) => (l.since ? `waiting ${waited(l.since)}` : "") },
+  { store: runs, to: (l) => ({ name: "focus", query: l.place.run ? { run: l.place.run } : { routine: l.place.routine } }), meta: (l) => (l.since && /^Paused/.test(l.next) ? `waiting ${waited(l.since)}` : "") },
   { store: pads, to: (l) => ({ name: "thinkpad", query: { pad: l.place.pad, thread: l.place.thread } }), meta: (l) => l.where },
   { store: handoffs, to: (l) => handoffs.routeFor({ id: l.place.handoff, to: { tool: l.tool } }), meta: (l) => l.where },
 ];

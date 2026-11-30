@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 44 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 45 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -29,7 +29,7 @@ A thinking workspace: a suite of independent tools that help one person process 
 - **The Focus runner** is a stepper. One focus in view; decompose it into a smaller one; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
 - **Workflows** is the library of reusable methods, a tool with its own page (`/workflows`). Using a workflow copies its steps into the tool that asked.
 - More tools may join.
-- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Handoffs and the shelf stay in localStorage until slice 5.
+- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Slice 3 (Revision 45): Focus is the run view on the runbook store; `sessionRunStore` is retired and Focus's old contexts were brought in once as runs. Handoffs and the shelf stay in localStorage until slice 5.
 
 Phases 0 and 1 are done (Revisions 9 and 13); Phase 2's exit test passed (Revision 27), with tag shortcuts and pins waiting on decisions. Phase 4's exit test passed (Revision 28). Phase 3 is built except the multi-tool layout (dropped); its exit test (a) was not run (Revision 30). What is built (roadmap Revision 8): the runner persists and holds plans of steps with decision steps; the message in §4 is real in `src/handoff/` (a store plus a registry of `want` verbs, not yet the shell's layout, "Send to…" or shelf); bridges exist between ThinkPad, the runner and the library.
 
@@ -112,7 +112,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Tags do not start workflows.** Question, Expand and Flag open a plain sub-pad and offer shortcuts to workflows. No workflow is bound to a tag or a type of move.
 - **A level ends in a call or a sharper question.** A sharper question is a legitimate result.
 - **Open-item gate.** A level cannot resolve while moves started there are undecided. Each is addressed, accepted as a stated caveat, lifted to an ancestor, or parked. Built in ThinkPad.
-- **Steps declare what they produce:** text or an action. ThinkPad accepts a set of steps only if all produce text; the runner accepts any. A step may also carry `expects: "call"` with `options`: a decision step, finished by choosing an output (Revision 8).
+- **Steps declare what they produce:** text or an action. ThinkPad accepts a set of steps only if all produce text; the runner accepts any. A step may also carry `expects: "decide"` (written `"call"` before Revision 45; both are read) with `options`: a decision step, finished by choosing an output (Revision 8).
 - **A workflow is only its steps.** No workflow-level notes; notes belong to the run. The runner's card shows the current step only; a side panel is the fallback for the whole plan (Revision 8, settled by Miguel).
 - **Mobile-first is a design constraint** (Revision 14). Every feature must work by touch on a phone; nothing hover-only or drag-only. "If it works on mobile, it works on desktop." The phone's small surface is what limits the feature set. Desktop stays supported.
 - **Freezing is a state of Reflect, not a move** (Revisions 14 and 15). The document is living; Reflect freezes it while you reflect. Entering Reflect records a draft version; leaving it applies waiting results first (then a short "Draft N is ready" notice; the study beat is retired, Revision 34) and returns to writing. Write more is removed. Supersedes the one-way stamp (lifecycle doc §6).
@@ -168,8 +168,6 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 ## 9. Known open questions
 
 Check the documents for the current list. At last sync:
-
-- **`call` means two things** (Revision 43). Mindstream's step marker `expects: "call"` is a decision step; the engine's call is a step that runs another routine. Rename the marker before slice 4 (workflows become routines). Not renamed yet.
 
 - The core model for synthesis (roadmap §6 question 15, revised after an adversarial review, Revision 19): synthesis in a thread with quoted passages; landing decided by anchor count; references follow a resolved passage; moves stay built in; a thesis is a kind of resolution, not a mechanic. Amended by a manual run (Revision 20; `reports/Mindstream synthesis model manual run.md`). Not decided.
 - How much of the shell already exists in the undeployed multi-tool layout work.

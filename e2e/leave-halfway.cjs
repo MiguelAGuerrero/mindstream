@@ -17,7 +17,7 @@ const { chromium } = require("playwright");
 const PORT = 5187;
 const BASE = process.env.E2E_URL || `http://localhost:${PORT}`;
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };
-const END_CONTROLS = '[aria-label="End context"], [aria-label="Set aside"], [aria-label="Stop waiting"]';
+const END_CONTROLS = '[aria-label="End run"], [aria-label="Set aside"], [aria-label="Stop waiting"]';
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -136,10 +136,9 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Start focus" }));
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Waiting on Focus" }));
-    await page.locator('[aria-label="End context"]').waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.locator('[aria-label="End context"]'));
+    await endRun(page);
     await goHome(page);
-    check(!(await pickUp(page)).some((r) => /Waiting on|Continue/.test(r)), `rows remain: ${JSON.stringify(await pickUp(page))}`);
+    check(!(await pickUp(page)).some((r) => /Waiting on|Continue|Running/.test(r)), `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
   "a context started in Focus can be stepped off and ended": async (page) => {
@@ -148,9 +147,9 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Ship the release");
     await field.press("Enter");
-    await page.locator('[aria-label="End context"]').waitFor({ state: "visible", timeout: 8000 });
+    await page.locator('[aria-label="End run"]').waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.locator(".session-runner__bar-back"));
-    check((await page.locator('[aria-label="End context"]').count()) === 0, "could not step off the context");
+    check((await page.locator('[aria-label="End run"]').count()) === 0, "could not step off the run");
     await assertEveryRowCanBeEnded(page);
   },
 
@@ -166,10 +165,87 @@ const FLOWS = {
     await page.waitForTimeout(1200);
     await goHome(page);
     check((await pickUp(page)).some((r) => /Waiting on ThinkPad/.test(r)), `expected a Waiting on ThinkPad row, saw ${JSON.stringify(await pickUp(page))}`);
-    await tap(page, page.locator(".home-loops__row", { hasText: "Continue" }));
-    await tap(page, page.locator('[aria-label="End context"]'));
+    await tap(page, page.locator(".home-loops__row", { hasText: /Running|Continue/ }));
+    await endRun(page);
     await goHome(page);
     check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), `still waiting: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Runbook merge, slice 3: Focus is the run view on the runbook's engine.
+  "a routine run started in Focus and walked away from is picked up from Home and ended there": async (page) => {
+    await newRoutine(page, "Pack for the trip", ["Passport", "Charger"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.locator(".srun-focus", { hasText: "Passport" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await page.locator(".srun-focus", { hasText: "Charger" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running: Charger/.test(r)), `expected the run on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Pack for the trip" }));
+    await page.locator(".srun-focus", { hasText: "Charger" }).waitFor({ state: "visible", timeout: 8000 });
+    // Paused with a note, it is on the queue with it.
+    await tap(page, page.getByRole("button", { name: "Pause" }));
+    await page.locator(".v-dialog textarea").first().fill("the shop opens");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Pause" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Paused: the shop opens/.test(r)), `expected the paused run, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Pack for the trip" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "a routine edit walked away from is listed on Home and cancelled from there, with Undo": async (page) => {
+    await newRoutine(page, "Morning", ["Water"]);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Editing: 1 unsaved change/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Cancel edit" }));
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft is still listed after Cancel edit");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check((await pickUp(page)).some((r) => /Editing/.test(r)), "Undo did not bring the draft back");
+    await tap(page, page.getByRole("button", { name: "Cancel edit" }));
+    await page.reload();
+    await page.waitForTimeout(800);
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft came back after a reload");
+  },
+
+  "Focus contexts from before the runbook are brought in as runs once, and the old database is left as it was": async (page) => {
+    // Focus's old database, as Focus left it, before the app first opens.
+    await page.goto(`${BASE}/mindstream-icon.svg`);
+    const contexts = require("../src/runbook/fixtures/focus/contexts.json").contexts;
+    await page.evaluate((records) => new Promise((resolve, reject) => {
+      const open = indexedDB.open("mindstream_focus", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("focusContextsV1", { keyPath: "id" });
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("focusContextsV1", "readwrite");
+        for (const r of records) if (r.id !== undefined) tx.objectStore("focusContextsV1").put(r);
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    }), contexts);
+    const oldDb = () => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_focus");
+      open.onsuccess = () => {
+        const all = open.result.transaction("focusContextsV1").objectStore("focusContextsV1").getAll();
+        all.onsuccess = () => { const v = open.result.version; open.result.close(); resolve(JSON.stringify({ v, records: all.result })); };
+      };
+    }));
+    const before = await oldDb();
+    await goHome(page);
+    await page.waitForTimeout(800);
+    const rows = await pickUp(page);
+    // Four contexts were open (one was resolved, two had no focus): each is a run on Home.
+    check(rows.length === 4, `expected 4 runs brought in, saw ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Paused: the photo booth to reopen/.test(r)), `the parked context lost its note: ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(1000);
+    check((await pickUp(page)).length === 4, `brought in again after a reload: ${JSON.stringify(await pickUp(page))}`);
+    check((await oldDb()) === before, "Focus's old database changed");
+    // The one that was deep in a plan opens at its step.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Fix the flaky upload" }));
+    await page.locator(".srun-focus", { hasText: "Find where uploads are mocked" }).waitFor({ state: "visible", timeout: 8000 });
   },
 
   // Runbook merge, slice 2: the importer on the hidden /runbook page.
@@ -224,6 +300,28 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 };
+
+/** In a run's card: End, then confirm (End is final). */
+async function endRun(page) {
+  await page.locator('[aria-label="End run"]').waitFor({ state: "visible", timeout: 8000 });
+  await tap(page, page.locator('[aria-label="End run"]'));
+  await tap(page, page.getByRole("button", { name: "End it" }));
+  await page.waitForTimeout(300);
+}
+
+/** In Focus: New routine, named, with these steps added in its draft (left open, editing). */
+async function newRoutine(page, name, steps) {
+  await page.goto(`${BASE}/focus`);
+  await tap(page, page.getByRole("button", { name: "New routine" }));
+  await page.locator(".v-dialog textarea").first().fill(name);
+  await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+  for (const s of steps) {
+    const add = page.getByLabel("Add a step");
+    await add.fill(s);
+    await add.press("Enter");
+    await page.waitForTimeout(250);
+  }
+}
 
 /** On /runbook, Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
 async function chooseRunbookBackup(page, name) {

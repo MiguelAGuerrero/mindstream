@@ -28,7 +28,7 @@ const cards = computed(() =>
 <template>
   <aside class="ctx-rail">
     <header class="ctx-rail__head">
-      <span class="ctx-rail__title">Contexts</span>
+      <span class="ctx-rail__title">Runs</span>
     </header>
 
     <div class="ctx-rail__list">
@@ -68,7 +68,7 @@ const cards = computed(() =>
     <footer class="ctx-rail__foot">
       <button type="button" class="ctx-rail__new" @click="emit('new')">
         <v-icon icon="mdi-plus" size="18" />
-        <span>New context</span>
+        <span>New focus</span>
       </button>
     </footer>
   </aside>

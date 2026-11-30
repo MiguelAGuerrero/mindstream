@@ -1,86 +1,55 @@
 <script setup>
-// The authored focus — a centered sticky note. Its content is whatever you
-// typed, not a prescribed workflow step. The one move is DECOMPOSE (drill into
-// an authored sub-focus); COMPLETE records an optional takeaway on the active
-// focus (root or drilled). When drilled you can also go BACK (abandon).
-import { computed, ref } from "vue";
+// The run card (slice 3): Focus's card, now showing the step the run is on and
+// only that step. The filled button is Next (Done when that press ends the
+// run; "It's happened" on a wait). Beside it, the moves: Back, Step in, Step
+// out, Decompose (break this step into smaller ones), and Pause (Park) with an
+// optional note. A step that gives a value has its field; a decision its
+// choices. End (×) ends the whole run where it stands.
+import { computed } from "vue";
 
 const props = defineProps({
-  focus: { type: String, default: "" },
-  result: { type: String, default: null },
-  timerFormatted: { type: String, default: "0:00" },
-  depth: { type: Number, default: 1 },
-  breadcrumb: { type: Array, default: () => [] },
-  resolved: { type: Boolean, default: false },
+  /** The card (runViews.runCard): the engine's runnerView plus Focus's own lines. */
+  card: { type: Object, required: true },
   expanded: { type: Boolean, default: false },
-  /** Re-entry cue — the reason this context was parked, kept through resume. */
-  waitingOn: { type: String, default: "" },
-  /** One read-only line of task context (e.g. from a handoff). */
-  notes: { type: String, default: "" },
-  /** The tool this focus was sent to for steps and has not come back from ("" when none). */
+  /** The tool this run was sent to for steps and has not come back from ("" when none). */
   awaitingTool: { type: String, default: "" },
-  /**
-   * The ordered plan this card belongs to: `{ steps, index, running }`. `running`
-   * means this card IS step `index`; otherwise this card holds the plan and you
-   * can start a step.
-   */
-  plan: { type: Object, default: null },
 });
 
 const emit = defineEmits([
-  "drill",
-  "resolve",
-  "abandon",
-  "stop",
+  "next",
+  "back",
+  "step-in",
+  "step-out",
+  "decompose",
+  "pause",
+  "end",
   "send",
-  "close",
   "toggle-expand",
-  "dismiss-waiting-on",
+  "dismiss-reason",
   "open-awaiting",
   "cancel-awaiting",
-  "start-step",
-  "reflect",
-  "decide",
+  "type",
+  "choose",
 ]);
 
-/** The decision the current step asks for (only while it is the running step). */
-const decision = computed(() => (props.plan?.running && !props.resolved ? props.plan.decision : null));
-const answer = ref("");
-function submitAnswer() {
-  const value = answer.value.trim();
-  if (!value) return;
-  emit("decide", value);
-  answer.value = "";
-}
-
-/** This card is the frame that holds a plan, between steps (not one of the steps). */
-const holdingPlan = computed(() => !!props.plan && !props.plan.running && !props.resolved);
-
-const isDrilled = computed(() => props.depth > 1);
-// The decompose trail excludes the current focus (shown big below it).
-const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
+const c = computed(() => props.card);
+const nextLabel = computed(() =>
+  c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? (c.value.choose?.take?.resume ? "Resume part" : "Start part") : "Next",
+);
+const nextIcon = computed(() => (c.value.next === "done" ? "mdi-check" : "mdi-arrow-right"));
+/** The fields under the step: a decision's own field is its choices (or a free answer). */
+const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
+const values = computed(() => c.value.values.filter((v) => !c.value.fields.some((f) => f.name === v.name)));
 </script>
 
 <template>
   <div class="srun-wrap">
-    <v-card
-      class="srun-note"
-      :class="{ 'srun-note--resolved': resolved }"
-      rounded="lg"
-      elevation="4"
-    >
+    <v-card class="srun-note" rounded="lg" elevation="4">
       <!-- trail + level controls -->
       <div class="srun-top">
-        <div class="srun-trail" :title="trail">{{ trail }}</div>
+        <div class="srun-trail" :title="c.trail">{{ c.trail }}</div>
         <v-spacer />
-        <v-btn
-          icon="mdi-send-outline"
-          size="small"
-          variant="text"
-          aria-label="Send to…"
-          title="Send this focus elsewhere (one-way)"
-          @click="emit('send')"
-        />
+        <v-btn icon="mdi-send-outline" size="small" variant="text" aria-label="Send to…" title="Send this step elsewhere (one-way)" @click="emit('send')" />
         <v-btn
           :icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'"
           size="small"
@@ -88,49 +57,18 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
           :aria-label="expanded ? 'Collapse' : 'Expand'"
           @click="emit('toggle-expand')"
         />
-        <template v-if="!resolved">
-          <v-btn
-            v-if="isDrilled"
-            size="small"
-            variant="text"
-            prepend-icon="mdi-arrow-left"
-            @click="emit('abandon')"
-          >
-            Back
-          </v-btn>
-          <v-btn
-            size="small"
-            variant="text"
-            prepend-icon="mdi-stop-circle-outline"
-            @click="emit('stop')"
-          >
-            Stop
-          </v-btn>
-        </template>
-        <v-btn
-          icon="mdi-close"
-          size="small"
-          variant="text"
-          aria-label="End context"
-          @click="emit('close')"
-        />
+        <v-btn size="small" variant="text" prepend-icon="mdi-pause-circle-outline" aria-label="Pause" @click="emit('pause')">Pause</v-btn>
+        <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
       </div>
 
-      <!-- the authored focus -->
+      <!-- the step -->
       <div class="srun-body">
-        <div v-if="!resolved && waitingOn" class="srun-waiting">
-          <v-chip
-            size="small"
-            variant="tonal"
-            color="warning"
-            prepend-icon="mdi-pause-circle-outline"
-            closable
-            @click:close="emit('dismiss-waiting-on')"
-          >
-            Was waiting on: {{ waitingOn }}
+        <div v-if="c.reason" class="srun-waiting">
+          <v-chip size="small" variant="tonal" color="warning" prepend-icon="mdi-pause-circle-outline" closable @click:close="emit('dismiss-reason')">
+            Was waiting on: {{ c.reason }}
           </v-chip>
         </div>
-        <div v-if="!resolved && awaitingTool" class="srun-waiting">
+        <div v-if="awaitingTool" class="srun-waiting">
           <v-chip
             size="small"
             variant="tonal"
@@ -144,93 +82,57 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
             Waiting on {{ awaitingTool }} for steps · open
           </v-chip>
         </div>
-        <p class="srun-eyebrow">{{ resolved ? "RESOLVED" : "FOCUSING ON" }}</p>
-        <h2 class="srun-focus">{{ focus }}</h2>
-        <p v-if="notes && !resolved" class="srun-notes text-medium-emphasis text-truncate" :title="notes">{{ notes }}</p>
-        <p v-if="result" class="srun-result">
-          <v-icon size="16" icon="mdi-subdirectory-arrow-right" class="mr-1" />{{ result }}
-        </p>
-        <p v-if="!resolved" class="srun-timer" aria-live="polite">{{ timerFormatted }}</p>
-        <!-- Only the focus you are on. A plan's steps live in the side panel. -->
-        <div v-if="holdingPlan" class="srun-plan">
-          <p v-if="plan.allDone" class="srun-plan__label">ALL STEPS DONE</p>
-          <v-btn
-            v-else
-            variant="tonal"
-            prepend-icon="mdi-play"
-            @click="emit('start-step', plan.index)"
-          >
-            Continue plan
-          </v-btn>
+        <p class="srun-eyebrow">{{ c.waiting ? "WAITING FOR" : "FOCUSING ON" }}</p>
+        <h2 class="srun-focus">{{ c.step.words }}</h2>
+        <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
+        <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>
+        <ul v-if="values.length" class="srun-values" aria-label="Values">
+          <li v-for="v in values" :key="`${v.level}:${v.name}`" class="srun-result">
+            <v-icon size="16" icon="mdi-subdirectory-arrow-right" class="mr-1" />{{ v.name }}: {{ v.text }}
+          </li>
+        </ul>
+
+        <!-- A step that gives a value (or asks for one): its field. -->
+        <div v-for="f in fields" :key="f.name" class="srun-field">
+          <v-text-field
+            :model-value="f.text"
+            :label="f.gives ? f.name : `${f.name} (asked)`"
+            variant="outlined"
+            density="compact"
+            hide-details
+            @update:model-value="emit('type', { name: f.name, text: $event })"
+          />
         </div>
-        <div v-if="resolved" class="srun-resolved-badge">
-          <v-icon size="16" icon="mdi-check-circle" class="mr-1" />Resolved
+
+        <!-- In any order: the parts to take up. -->
+        <div v-if="c.choose" class="srun-decide" role="group" aria-label="Parts">
+          <p class="srun-decide__label"><v-icon size="14" icon="mdi-call-split" class="mr-1" />IN ANY ORDER</p>
+          <p v-for="p in c.choose.parts" :key="p.item" class="srun-notes text-medium-emphasis">{{ p.words }} · {{ p.state }}</p>
         </div>
       </div>
 
-      <!-- action buttons — hidden when resolved -->
-      <template v-if="!resolved">
-        <v-btn
-          class="srun-decompose"
-          variant="tonal"
-          block
-          prepend-icon="mdi-arrow-down-circle-outline"
-          @click="emit('drill')"
-        >
-          Decompose
+      <!-- A decision: finished by choosing its output. -->
+      <div v-if="c.decision?.options.length" class="srun-decide" role="group" aria-label="Decide to continue">
+        <p class="srun-decide__label"><v-icon size="14" icon="mdi-call-split" class="mr-1" />DECIDE TO CONTINUE</p>
+        <div class="srun-decide__options">
+          <v-btn v-for="option in c.decision.options" :key="option" color="primary" variant="tonal" class="srun-decide__option" @click="emit('choose', option)">
+            {{ option }}
+          </v-btn>
+        </div>
+      </div>
+
+      <div class="srun-moves" role="group" aria-label="Moves">
+        <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
+        <v-btn v-if="c.moves.stepOut" size="small" variant="text" prepend-icon="mdi-arrow-up" :title="`Leave ${c.moves.stepOut.name}`" @click="emit('step-out')">Step out</v-btn>
+        <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
+        <v-btn v-if="c.canDecompose" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Decompose</v-btn>
+      </div>
+
+      <div class="srun-resolve-row">
+        <v-btn class="srun-resolve" color="primary" variant="flat" :prepend-icon="nextIcon" :disabled="c.next === 'edge'" @click="emit('next')">
+          {{ nextLabel }}
         </v-btn>
-
-        <!-- A decision step finishes by choosing its output, not by Resolve. -->
-        <div v-if="decision" class="srun-decide" role="group" aria-label="Decide to continue">
-          <p class="srun-decide__label">
-            <v-icon size="14" icon="mdi-call-split" class="mr-1" />DECIDE TO CONTINUE
-          </p>
-          <div v-if="decision.options.length" class="srun-decide__options">
-            <v-btn
-              v-for="option in decision.options"
-              :key="option"
-              color="primary"
-              variant="tonal"
-              class="srun-decide__option"
-              @click="emit('decide', option)"
-            >
-              {{ option }}
-            </v-btn>
-          </div>
-          <form v-else class="srun-decide__free" @submit.prevent="submitAnswer">
-            <v-text-field
-              v-model="answer"
-              label="Your decision"
-              variant="outlined"
-              density="compact"
-              hide-details
-            />
-            <v-btn type="submit" color="primary" variant="flat" :disabled="!answer.trim()">Decide</v-btn>
-          </form>
-        </div>
-
-        <div class="srun-resolve-row">
-          <v-btn
-            v-if="!decision"
-            class="srun-resolve"
-            color="primary"
-            variant="flat"
-            prepend-icon="mdi-arrow-up-bold"
-            @click="emit('resolve')"
-          >
-            Resolve
-          </v-btn>
-          <v-btn
-            class="srun-reflect"
-            variant="tonal"
-            :prepend-icon="result ? 'mdi-pencil-outline' : 'mdi-comment-text-outline'"
-            :aria-label="result ? 'Edit reflection' : 'Add a reflection'"
-            @click="emit('reflect')"
-          >
-            Reflect
-          </v-btn>
-        </div>
-      </template>
+      </div>
     </v-card>
   </div>
 </template>
@@ -255,10 +157,6 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
   border-top: 4px solid rgb(var(--v-theme-primary));
 }
 
-.srun-note--resolved {
-  border-top-color: rgb(var(--v-theme-success));
-  opacity: 0.85;
-}
 
 .srun-top {
   display: flex;
@@ -268,7 +166,7 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
 }
 
 .srun-trail {
-  /* Hidden when the ContextTrail panel is showing the same ancestors in full;
+  /* Hidden when the RunTrail panel is showing the same ancestors in full;
      FocusRunnerPage's @container block owns that decision and hands the answer
      down as a custom property. The fallback keeps the trail visible in rail
      view and anywhere the variable was never declared. */
@@ -321,29 +219,9 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
   color: rgb(var(--v-theme-primary));
 }
 
-.srun-timer {
-  font-size: 1rem;
-  margin: 0;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
 
-.srun-plan {
-  margin-top: 1rem;
-  min-height: 0;
-}
 
-.srun-plan__label {
-  margin: 0 0 0.35rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.16em;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.45);
-}
 
-.srun-decompose {
-  flex-shrink: 0;
-  margin-bottom: 0.6rem;
-}
 
 .srun-decide {
   display: flex;
@@ -380,6 +258,24 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
   align-items: center;
 }
 
+.srun-values {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.srun-field {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.srun-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-bottom: 0.6rem;
+}
+
 .srun-resolve-row {
   display: flex;
   gap: 8px;
@@ -390,17 +286,5 @@ const trail = computed(() => props.breadcrumb.slice(0, -1).join("  ›  "));
   flex: 1 1 auto;
 }
 
-.srun-reflect {
-  flex: 0 0 auto;
-  margin-left: auto;
-}
 
-.srun-resolved-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: rgb(var(--v-theme-success));
-  margin-top: 0.5rem;
-}
 </style>

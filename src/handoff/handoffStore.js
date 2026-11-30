@@ -240,7 +240,7 @@ export const useHandoffStore = defineStore("handoff", {
   },
 });
 
-// See sessionRunStore.js: keeps HMR from leaving a stale store instance.
+// Keeps HMR from leaving a stale store instance (a newly added getter would read undefined until a reload).
 if (import.meta.hot) {
   import.meta.hot.accept(acceptHMRUpdate(useHandoffStore, import.meta.hot));
 }
