@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 47 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 48 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -142,6 +142,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Time is recorded quietly, off by default** (Revision 47): a run's sittings, opened when it is taken up and closed when it is put down, kept by the runbook store (never `run.ts`). No countdown, alarm, streak or time shown while working; minutes go into replies. Time-boxing is words in a template, never enforced. One engine, two views: Focus is where work is done, Routines where methods are kept.
 - **"question" is sent where a tool genuinely asks back** (Revision 47): ThinkPad's reply column ("Ask back instead"). Every request a run's step sends is answered resolved, question or abandoned; nothing waits for an ended run.
 - **The runbook engine is the model for routines and runs** (Revision 43). Port it, do not rewrite it: `run.ts` is held correct by its tests and fuzz tests. Its rules for callers are in `src/engine/README.md`: pass `env = { now, id }`, never mutate (copy-on-write, identity caches), hold its data in a `shallowRef` replaced whole, and use `policy.ts` for Undo and one run at a time. A finished run has no Undo. The runbook app's retired records (threads, activities) are kept, never deleted or converted.
+- **Bring in adds; it never replaces** (Revision 48, revisiting "Replace for now"). A backup's records are added beside what is here; the same id is kept as the newer copy (version, then its own dates; a tie keeps the one here); a taken routine name gets "(2)"; requests and the shelf here are never changed; an unused starter gives way to the backup's of the same name; one Undo takes it all back. Export writes everything in `mindstream_runbook` (format the importer reads, plus `mindstream: { version: 1, handoffs, shelf, meta }`).
 - **No shared data model between tools.** Considered and rejected in favour of message passing. The strongest counter-argument (Ink and Switch, "one shared reality") is known; do not re-propose a shared tree without new evidence.
 
 ## 7. Vocabulary
