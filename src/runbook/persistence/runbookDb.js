@@ -158,6 +158,18 @@ export async function loadMeta(key) {
   return out;
 }
 
+/** Every meta record (slice 6: written into a backup with the data). */
+export async function loadAllMeta() {
+  let out = [];
+  await inTransaction("readonly", (tx) => {
+    const request = tx.objectStore(META).getAll();
+    request.onsuccess = () => {
+      out = request.result ?? [];
+    };
+  });
+  return out;
+}
+
 /** Test helper: removes the whole database. */
 export function deleteDatabase() {
   return new Promise((resolve, reject) => {

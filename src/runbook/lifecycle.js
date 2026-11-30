@@ -40,6 +40,8 @@ export default {
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
     { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
+    // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
+    // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).
     { what: "an import preview", start: ["previewImport"], ends: ["bringIn", "cancelImport"] },
     // Slice 5: a run's step asks another tool (think, choose-steps, keep), and the run waits on that request, several at
     // once. The request and the wait are written together (one Undo takes both back). It stops waiting when the reply is
@@ -58,5 +60,6 @@ export default {
   // importWorkflows: the same, for the library's workflows (the routines it makes are routines, above).
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire"],
+  // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup"],
 };

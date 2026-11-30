@@ -41,8 +41,8 @@ import { whatChanged } from "../../engine/said";
 import { emptyData } from "../../engine/types";
 import { fromBackup } from "../../engine/backup";
 import { planImport } from "../../engine/importPlan";
-import { importChanges, importHolds, importRemovesAll } from "../../engine/importText";
-import { loadData, loadMeta, loadWire, writeChanges } from "../persistence/runbookDb";
+import { loadAllMeta, loadData, loadMeta, loadWire, writeChanges } from "../persistence/runbookDb";
+import { BACKUP_VERSION, backupHolds, mergeLines, planMerge, wireOfBackup } from "../importMerge";
 import { applyWireUndo, diffWire, emptyWire, isEmptyWireDiff, legacyWire, mergeLegacy, readWire, rebaseWire, trimHandoffs, withRecords, wireUndo } from "../wire";
 import { closeLeftOpen, withSittings } from "../sittings";
 import { asksOf, givenOf, withAsk, withAskTaken, withGiven, withoutAsk, withoutGiven } from "../asks";
@@ -144,7 +144,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   const saveError = ref(null);
   /** The one Undo slot: { entry, said, verb, draft? } or null. */
   const undo = shallowRef(null);
-  /** A checked backup waiting for Bring in or Cancel: { incoming, basis, plan, holds, changes } or null. */
+  /** A checked backup waiting for Bring in or Cancel: { incoming, incomingWire, basis, basisWire, plan, holds, lines, dateRange } or null. */
   const importPreview = shallowRef(null);
   /** What the last action did: { text, undo (the Undo slot holds it), at } or null. */
   const notice = shallowRef(null);
@@ -904,51 +904,90 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, said: slot.said };
   }
 
-  // ── importing a runbook-app backup ──
+  // ── importing a backup, and exporting one ──
+  //
+  // Slice 6 (Revision 48): Bring in adds beside what is here and never removes (importMerge.js), since Focus's runs,
+  // the routine library, the requests and the shelf share this database. The engine's import plan (`planImport`, the
+  // runbook app's replace) is used only for the backup's date range; the merge is Mindstream's rule.
 
-  function previewOf(basis, incoming) {
-    const plan = planImport(basis, incoming);
+  function previewOf(basis, basisWire, incoming, incomingWire) {
+    const plan = planMerge(basis, incoming, { here: basisWire, incoming: incomingWire });
     return {
       incoming,
+      incomingWire,
       basis,
+      basisWire,
       plan,
-      holds: importHolds(plan),
-      changes: plan.identical ? "It is the same as what is here." : plan.empty ? importRemovesAll(plan) : importChanges(plan),
+      holds: backupHolds(incoming, incomingWire),
+      lines: mergeLines(plan),
+      dateRange: planImport(emptyData(), incoming).dateRange ?? null,
     };
   }
 
-  /** Checks a backup (`{ app: "wanderment", … }`) and shows what Bring in would do. Writes nothing. */
+  /**
+   * Checks a backup (`{ app: "wanderment", … }`, the runbook app's or Mindstream's own export) and shows what Bring in
+   * would add, rename, update and leave. Writes nothing.
+   */
   function previewImport({ text } = {}) {
     if (!ready.value) return LOADING;
+    const raw = typeof text === "string" ? text : "";
     let incoming;
+    let incomingWire;
     try {
-      incoming = fromBackup(typeof text === "string" ? text : "");
+      incoming = fromBackup(raw);
+      incomingWire = wireOfBackup(JSON.parse(raw));
     } catch (error) {
       return { ok: false, reason: "refused", message: error?.message ?? String(error) };
     }
-    importPreview.value = previewOf(data.value, incoming);
+    importPreview.value = previewOf(data.value, wire.value, incoming, incomingWire);
     return { ok: true, preview: importPreview.value };
   }
 
   /**
-   * Bring in: what is here becomes the backup's data, exactly (nothing converted or dropped), in one write, with one
-   * Undo. Refused `changed` (with the new preview) if the data changed since the preview, `identical` if nothing would.
+   * Bring in: the backup's records added beside what is here (importMerge.js), in one write, with one Undo that takes
+   * all of it back. Refused `changed` (with the new preview) if anything changed since the preview, `identical` when
+   * there is nothing to bring in.
    */
   function bringIn() {
     if (!ready.value) return LOADING;
     const p = importPreview.value;
     if (!p) return { ok: false, reason: "no-preview" };
-    if (p.basis !== data.value) {
-      importPreview.value = previewOf(data.value, p.incoming);
+    if (p.basis !== data.value || p.basisWire !== wire.value) {
+      importPreview.value = previewOf(data.value, wire.value, p.incoming, p.incomingWire);
       return { ok: false, reason: "changed", preview: importPreview.value };
     }
-    if (p.plan.identical) return { ok: false, reason: "identical" };
+    if (p.plan.nothing) return { ok: false, reason: "identical" };
     const before = data.value;
-    undo.value = { entry: undoEntry(before, p.incoming), said: "Brought in the backup", verb: "import" };
+    const beforeWire = wire.value;
+    const said = "Brought in the backup";
+    undo.value = { entry: undoEntry(before, p.plan.data), wire: wireUndo(beforeWire, p.plan.wire), said, verb: "import" };
     importPreview.value = null;
-    commit(p.incoming);
-    say("Brought in the backup", true);
-    return { ok: true, counts: Object.fromEntries(Object.entries(p.incoming).filter(([k]) => k !== "version").map(([k, v]) => [k, Object.keys(v).length])) };
+    commit(p.plan.data, p.plan.wire);
+    say(said, true);
+    return { ok: true, counts: p.plan.counts, renamed: p.plan.renamed, starters: p.plan.starters };
+  }
+
+  /**
+   * Export: everything in `mindstream_runbook` as one backup file, in the format Import reads (the runbook app's
+   * `{ app, exportedAt, data }`), with Mindstream's own records beside it under `mindstream` (versioned: the requests,
+   * the shelf, and the meta records). Writes nothing. Answers { ok, text, name }.
+   */
+  async function exportBackup({ now = new Date() } = {}) {
+    if (!ready.value) return LOADING;
+    await flush();
+    let meta = [];
+    try {
+      meta = await loadAllMeta();
+    } catch {
+      meta = [];
+    }
+    const file = {
+      app: "wanderment",
+      exportedAt: now.toISOString(),
+      data: copyOf(data.value),
+      mindstream: { version: BACKUP_VERSION, handoffs: copyOf(wire.value.handoffs), shelf: copyOf(wire.value.shelf), meta: copyOf(meta) },
+    };
+    return { ok: true, text: JSON.stringify(file, null, 2), name: `mindstream-backup-${now.toISOString().slice(0, 10)}.json` };
   }
 
   /** Cancel: the preview goes; nothing was written. */
@@ -1028,6 +1067,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     previewImport,
     bringIn,
     cancelImport,
+    exportBackup,
   };
 });
 

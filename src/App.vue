@@ -11,6 +11,7 @@ import { useDisplay } from "vuetify";
 import { emitAudioEvent } from "./sfx";
 import { provideFocusUi } from "./focus/composables/useFocusUi";
 import PwaShell from "./pwa/PwaShell.vue";
+import DataMenu from "./runbook/DataMenu.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -58,6 +59,10 @@ function goHome() {
           <div class="ms-appbar-right">
             <span class="text-subtitle-1 font-weight-medium">Mindstream</span>
           </div>
+          <!-- Home only: Import a runbook backup, Export a backup (slice 6; no app-wide settings page yet). -->
+          <div v-if="isHomeRoute" class="ms-appbar-end">
+            <DataMenu />
+          </div>
         </div>
       </v-app-bar>
       <v-progress-linear
@@ -94,6 +99,8 @@ function goHome() {
   flex-direction: column;
   gap: 0;
 }
+
+.ms-appbar-end { margin-left: auto; }
 
 .ms-route-loading {
   position: fixed !important;
