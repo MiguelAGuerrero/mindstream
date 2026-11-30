@@ -172,6 +172,48 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), `still waiting: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Runbook merge, slice 2: the importer on the hidden /runbook page.
+  "a runbook backup previewed and walked away from is cancelled, and nothing is written": async (page) => {
+    await chooseRunbookBackup(page, "p115-backup.json");
+    check(/This backup has/.test(await page.locator('[data-test="runbook-holds"]').innerText()), "no import preview");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/runbook`);
+    await page.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator('[aria-label="Import preview"]').count()), "the preview is still there after walking away");
+    check(/Stored: 0 routines, 0 runs\./.test(await page.locator('[data-test="runbook-stored"]').innerText()), "something was written");
+    // Cancel from the preview itself.
+    await chooseRunbookBackup(page, "p115-backup.json");
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    check(!(await page.locator('[aria-label="Import preview"]').count()), "Cancel left the preview");
+  },
+
+  "a runbook backup brought in is kept after a reload, Undo takes it back, and another tab sees it": async (page) => {
+    const other = await page.context().newPage();
+    await other.goto(`${BASE}/runbook`);
+    await other.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
+    await chooseRunbookBackup(page, "p115-backup.json");
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    const stored = page.locator('[data-test="runbook-stored"]');
+    const after = await stored.innerText();
+    check(/routines, 35 runs, 8 items from the previous app/.test(after), `not brought in: ${after}`);
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(/Stored: 0 routines, 0 runs\./.test(await stored.innerText()), `Undo did not take it back: ${await stored.innerText()}`);
+    await chooseRunbookBackup(page, "p115-backup.json");
+    await tap(page, page.getByRole("button", { name: "Bring in" }));
+    await page.waitForTimeout(500);
+    await page.reload();
+    await stored.waitFor({ state: "visible", timeout: 8000 });
+    check((await stored.innerText()) === after, `after a reload: ${await stored.innerText()}`);
+    // The other tab took it in without a reload.
+    await other.bringToFront();
+    await other.waitForTimeout(800);
+    const seen = await other.locator('[data-test="runbook-stored"]').innerText();
+    check(seen === after, `the other tab shows: ${seen}`);
+    await other.close();
+    await goHome(page);
+  },
+
   "running a workflow as a context leaves nothing waiting": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByText("Research and synthesize"));
@@ -182,6 +224,16 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 };
+
+/** On /runbook, Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
+async function chooseRunbookBackup(page, name) {
+  if (!/\/runbook$/.test(page.url())) await page.goto(`${BASE}/runbook`);
+  const button = page.getByRole("button", { name: "Import a runbook backup" });
+  await button.waitFor({ state: "visible", timeout: 8000 });
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 8000 }), tap(page, button)]);
+  await chooser.setFiles(require("node:path").join(__dirname, "..", "src", "runbook", "fixtures", "golden", name));
+  await page.locator('[aria-label="Import preview"]').waitFor({ state: "visible", timeout: 8000 });
+}
 
 async function waitForServer(url, ms = 30000) {
   const until = Date.now() + ms;
