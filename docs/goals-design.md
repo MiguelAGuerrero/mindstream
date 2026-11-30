@@ -175,6 +175,8 @@ The first draft's main engine change, "integrate again", is no longer needed: §
 
 **Decided by Miguel (Revision 47):** a tool on the shared routines; opinionated; relevance by interface; reflection applied to the routine; outputs by reference, not media; every call produces an output; the process is a routine with open places; its own structured view, not Focus; conventional words instead of "pursuit"; integration's outcomes are produced by the routine, not by the interface; a fixed vocabulary of creative types in families, like ThinkPad's moves.
 
+**Also decided (Revision 47, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
+
 **Proposed here:** "goal", "sub-goal", "output", and the name "Goals"; the type list in §3; a value's name is its type; "other" as a last resort; types do not travel between tools; the three patterns in §5; the fit rule; values offered across runs by type; Change this step without pausing; Make it a routine; the slices in §12.
 
 **Open:**
@@ -184,6 +186,7 @@ The first draft's main engine change, "integrate again", is no longer needed: §
 3. Types on the wire: do types stay inside Goals and routines (proposed), or does the message between tools carry them?
 4. Does this tool replace slice 8 (the creative-pursuit template)?
 5. A goal's first run: the fitness website (the stated pilot) or the YouTube research document (this example)?
+6. The screen: one step in view with the tree as a cue ("one level in view", identity rule 4), or the tree as the main view? "Focus one step at a time" suggests the first.
 
 ## 11. Lifecycle
 
