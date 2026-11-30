@@ -10,7 +10,7 @@ The workspace is a suite of independent tools. Each one stands alone, owns its o
 
 - **ThinkPad** (`/thinkpad`) is a document. You write freely (Stream), then freeze the draft (Reflect) and make moves on parts of it. A move drills a passage into its own blank sub-pad. You work the sub-pad down to one idea and resolve it, and that idea replaces the passage in the next draft. A sub-pad cannot resolve while it has undecided open items.
 - **The Focus runner** (`/focus`) is a stepper. One focus is in view. You can decompose it into a smaller focus or a plan of steps, resolve it with a takeaway, or park the whole context while it waits on something. A decision step finishes by choosing one of its outputs.
-- **Workflows** (`/workflows`) is the library of reusable methods. A workflow is an ordered list of steps; using one copies its steps into the tool that asked.
+- **Routines** (`/workflows`, the routine library; workflows became routines in Revision 46) is where routines live: found, edited and started there, and run in Focus. Asked for steps, it hands back a routine's steps: ThinkPad writes them into a thread, Focus runs the routine at the step that asked.
 
 The home page (`/`) is a launcher for all three.
 
