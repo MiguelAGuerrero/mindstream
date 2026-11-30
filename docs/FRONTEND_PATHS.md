@@ -12,6 +12,7 @@ Route-mirrored layout: `App.vue` is the shell; features are top-level routes wit
 | `/thinkpad` | `thinkpad` | `src/thinkpad/ThinkPadPage.vue` | `src/thinkpad/` |
 | `/focus` | `focus` | `src/focus/FocusRunnerPage.vue` (`/focus?handoff=<id>` opens the ready-to-start screen) | `src/focus/` |
 | `/workflows` | `workflows` | `src/workflows/WorkflowsPage.vue` (`?id=<id>` editor; `?handoff=<id>` pick or save steps) | `src/workflows/` |
+| `/runbook` | `runbook` | `src/runbook/RunbookDataPage.vue` (not linked from Home: what is stored, and the runbook-backup importer) | `src/runbook/` |
 | anything else | — | redirects → `/` | — |
 
 Router: `src/router/index.js`  
@@ -67,6 +68,16 @@ Shared channel between tools (the message in `PRODUCT_ASSESSMENT_AND_ROADMAP.md`
 | `store/` | workflowStore (workflows only, never runs; bumps `version` when steps change; seeds the starter library once) |
 | `model/` | workflow.js, defaultWorkflows.js |
 | `persistence/` | workflowsDb (own IndexedDB `mindstream_workflows`) |
+
+## `src/engine/` and `src/runbook/` — the runbook merge (roadmap Revision 43)
+
+| Path | Role |
+|------|------|
+| `src/engine/` | The runbook engine (TypeScript, pure): the model for routines and runs. Its rules for callers are in its `README.md` |
+| `src/runbook/store/` | runbookStore: the engine's `Data` in a `shallowRef`, verbs through `policy.ts`, one Undo slot, drafts, the importer |
+| `src/runbook/persistence/` | runbookDb (own IndexedDB `mindstream_runbook`: `routines`, `runs`, `threads`, `activities`, records kept whole) |
+| `src/runbook/openLoops.js`, `lifecycle.js` | Its unfinished rows and its lifecycle manifest |
+| `src/runbook/fixtures/golden/` | Runbook-app backups and what its store held, copied from `wanderment` for the importer's tests |
 
 ## Shared app infra
 

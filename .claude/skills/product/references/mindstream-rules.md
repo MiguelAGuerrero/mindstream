@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 43 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 44 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -29,7 +29,7 @@ A thinking workspace: a suite of independent tools that help one person process 
 - **The Focus runner** is a stepper. One focus in view; decompose it into a smaller one; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
 - **Workflows** is the library of reusable methods, a tool with its own page (`/workflows`). Using a workflow copies its steps into the tool that asked.
 - More tools may join.
-- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1, the engine with no visible change, is built.
+- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Handoffs and the shelf stay in localStorage until slice 5.
 
 Phases 0 and 1 are done (Revisions 9 and 13); Phase 2's exit test passed (Revision 27), with tag shortcuts and pins waiting on decisions. Phase 4's exit test passed (Revision 28). Phase 3 is built except the multi-tool layout (dropped); its exit test (a) was not run (Revision 30). What is built (roadmap Revision 8): the runner persists and holds plans of steps with decision steps; the message in §4 is real in `src/handoff/` (a store plus a registry of `want` verbs, not yet the shell's layout, "Send to…" or shelf); bridges exist between ThinkPad, the runner and the library.
 

@@ -2,7 +2,7 @@
 
 The model for routines and runs, ported from the runbook app (repo `wanderment`, `src/domain/`) in slice 1 of the
 merge (roadmap Revision 43). It is the one TypeScript folder in Mindstream: Vite and vitest compile it as they find
-it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Nothing in the app uses it yet.
+it, and `npm run typecheck:engine` checks it (`tsconfig.engine.json`). Since slice 2 the runbook store (`src/runbook/`) holds its data; no screen runs it yet.
 
 **It was moved, not rewritten.** `run.ts` (about 4,150 lines) is correct mainly because of its tests. Change it only
 with a failing test first, and keep the ported tests passing unchanged.
@@ -40,7 +40,9 @@ values, the queue, tasks…) and `editRoutine(data, routineId, edit, env)` for e
 
 Other modules: `diff.ts` (Undo: `undoEntry(before, after)` and `applyUndo`; per-record diffs for saving),
 `migrate.ts` and `backup.ts` (the backup format, `{ app: 'wanderment', exportedAt, data }`, and import checks),
-`said.ts` (what an action did, in words, for its notice and Undo label), `policy.ts` (below).
+`said.ts` (what an action did, in words, for its notice and Undo label), `policy.ts` (below), and `importPlan.ts` /
+`importText.ts` (the import preview: what a backup holds and what bringing it in would change; promoted from `testing/`
+in slice 2, unchanged).
 
 ## Rules for code that calls it
 
@@ -62,7 +64,7 @@ Other modules: `diff.ts` (Undo: `undoEntry(before, after)` and `applyUndo`; per-
    - `oneAtATime(data, action)` / `runGuarded(data, verb, env)`: Resume or Jump to while another run is running
      is refused (`reason: 'running'`) instead of silently putting it down.
 
-## For the Pinia store (slice 2)
+## For the Pinia store (slice 2, built: `src/runbook/store/runbookStore.js`)
 
 - Hold `Data` in a **`shallowRef`** (or `markRaw` it), never in `reactive`/`ref` deep state. Deep proxies would wrap
   every record, so the identity caches would miss (proxy ≠ raw) or go stale.
@@ -79,7 +81,6 @@ copied unchanged except for import paths, including the fuzz tests (`run.fuzz`, 
 which walk random verbs and edits and check every invariant and that each Undo restores the data exactly.
 
 `testing/` holds copies of runbook-app modules the tests use as oracles and that are **not** part of the engine:
-its screen selectors (`runView.ts`, `atPick.ts`, `hash.ts`, `goText.ts`, `routines.ts`), its import preview
-(`importPlan.ts`, `importText.ts`), the retired app's record builders (`records.ts`) and two golden fixtures. No
+its screen selectors (`runView.ts`, `atPick.ts`, `hash.ts`, `goText.ts`, `routines.ts`), the retired app's record builders (`records.ts`) and two golden fixtures. No
 engine module may import from it (`boundary.test.ts` checks). A later slice either promotes what the run view needs
 into the engine or deletes it.

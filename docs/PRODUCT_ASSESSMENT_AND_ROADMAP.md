@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-30, Revision 43)
+**Date:** 2026-11-23 (last revised 2026-11-30, Revision 44)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,15 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 44 (2026-11-30): slice 2 of the runbook merge (storage and Pinia) built.** No product decision was made; one point of the slice is moved (handoffs and the shelf, below). **Built:**
+- *A new IndexedDB database*, `mindstream_runbook` (version 1), with a store per collection of the engine's data: `routines`, `runs`, and the runbook app's retired `threads` and `activities`. Records are kept whole (unknown fields too). Each action's changes (`diffData`) are saved in one transaction. The three existing databases are not opened.
+- *The runbook store* (`src/runbook/store/runbookStore.js`): the data in a `shallowRef`, replaced whole; `env` built per action; run verbs through `runGuarded`, the Undo slot through `undoModeFor` / `undoAfter` / `takeUndo` (one slot; none after a finished run); actions for every run verb, Plan edits, and drafts (Edit, Save, Cancel). Nothing is written before what is saved has been read.
+- *Several tabs:* each tab writes only the records its own actions changed; when another tab writes (a broadcast) or this one comes back on screen, it reads the data again and puts its own unsaved changes on top (the engine's `rebase`). The same record changed in two tabs: the later write wins. The runbook app's journal, fallback blob and tab hand-over were not ported: IndexedDB transactions make them unnecessary.
+- *The importer of runbook-app backups* (slice 6, brought forward because the store needed it): a preview (what the backup holds, what bringing it in would replace), then Bring in or Cancel, with Undo. Bring in makes the runbook data exactly the backup's, as the runbook app's import did; nothing is converted or dropped. Checked against five of the runbook app's golden backups. The preview's code (`importPlan`, `importText`) moved from the engine's `testing/` into the engine.
+- *Lifecycle:* `src/runbook/lifecycle.js` classifies every action (a run, the run the app is on, a level, Plan, a pause note, a queued part, a routine, a draft, an import preview); the contract test includes it. Its rows: a draft ends by Cancel (with Undo when it held changes), a one-off task by Done (with Undo), and a run where it opens (`endsAt: "destination"`), as Focus contexts do, since End is final and the engine refuses it for a running run or one resting on a wait. Home does not list these rows yet: the run view they open is slice 3.
+- *Visible:* only a page not linked from Home, `/runbook` ("Runbook data"): what is stored, and Import a runbook backup. Two new flows in `npm run test:e2e`: a preview walked away from is cancelled and writes nothing; a backup brought in survives a reload, Undo takes it back, and a second tab sees it.
+**Moved to slice 5: handoffs and the shelf stay in localStorage.** The handoff store is read synchronously when a tool's route opens (five composables, the send sheet and Home); moving it to IndexedDB makes every receiver's entry asynchronous, which is a change to every tool's handoff flow. And what it buys, a handoff and the run step waiting on it saved together under one Undo, exists only once a run step can wait on a request, which is slice 5, when the handoff record also gains its artifact field. Doing it there writes the record's new shape once.
 
 **Revision 43 (2026-11-30): Mindstream absorbs the runbook app; slice 1 (the engine) built.** Miguel decided that Mindstream absorbs the runbook app (repo `wanderment`, a personal runbook: routines kept in your own words, run one small step at a time), and chose the order: read Mindstream's rules, record the merge in them, then build from the plan. The plan is the engine-merge assessment of 2026-11-30 (revised against `master` at `4ebf43f`). **Decided:**
 - *The runbook engine becomes Mindstream's model for routines and runs.* It is pure TypeScript with its own tests, including fuzz tests that check every invariant after every action. It has what the runner and the library lack: routines that call routines (and themselves), values handed in and back, loops, For each, In any order, waits, a queue, and exact Undo. Focus's contexts and frames become runs and levels; Workflows becomes the routine library; ThinkPad stays as it is; handoff carries work between tools and gains an artifact field (words or a link). Mindstream's shell, its handoff broker, and the lifecycle rule (Revisions 40 to 42) stay and guard the merged engine.
@@ -470,9 +479,9 @@ With the broker in place, the workspace home can answer "what is my next small s
 - A tree overview of a pad (read-only map of what was resolved into what), shown on demand.
 - Code-split the routes and trim the icon fonts. *(Routes split in Revision 28: first download about 832 kB → 292 kB. Icon fonts not yet trimmed.)*
 
-### Phase 6 — The runbook merge (Revision 43) — slice 1 built
+### Phase 6 — The runbook merge (Revision 43) — slices 1 and 2 built
 
-The runbook app's engine becomes the model for routines and runs, in the eight slices listed in Revision 43: the engine (built), storage and Pinia, Focus as the run view, workflows as routines, handoff artifacts, an importer for runbook backups, the outline-only look, and a creative-pursuit template. Each slice keeps the app working; its exit test has the two halves from `CLAUDE.md`. Known item before slice 4: rename the decision marker `expects: "call"`, which clashes with the engine's calls.
+The runbook app's engine becomes the model for routines and runs, in the eight slices listed in Revision 43: the engine (built), storage and Pinia (built, Revision 44, with the importer; handoffs and the shelf moved to slice 5), Focus as the run view, workflows as routines, handoff artifacts, an importer for runbook backups, the outline-only look, and a creative-pursuit template. Each slice keeps the app working; its exit test has the two halves from `CLAUDE.md`. Known item before slice 4: rename the decision marker `expects: "call"`, which clashes with the engine's calls.
 
 ### Phase status after Revision 8
 
