@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fromBackup } from './backup';
-import { planImport } from './testing/importPlan';
+import { planImport } from './importPlan';
 import { migrateData, parseLegacyState } from './migrate';
 import { Activity, Data, emptyData, Thread } from './types';
 

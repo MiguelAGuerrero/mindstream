@@ -1,7 +1,8 @@
-import { hasOwn } from '../migrate';
-import { declaredWhys } from '../model';
-import { placesOf } from '../places';
-import { Collection, COLLECTIONS, Data, Id } from '../types';
+/** Promoted from `testing/` in Mindstream slice 2: the runbook store's import preview needs it. Unchanged otherwise. */
+import { hasOwn } from './migrate';
+import { declaredWhys } from './model';
+import { placesOf } from './places';
+import { Collection, COLLECTIONS, Data, Id } from './types';
 
 /** The collections added after wanders and activities (P-85): counted under their own names. */
 export type LaterCollection = Exclude<Collection, 'threads' | 'activities'>;

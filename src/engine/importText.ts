@@ -1,5 +1,6 @@
+/** Promoted from `testing/` in Mindstream slice 2: the runbook store's import preview needs it. Unchanged otherwise. */
 import { heldHere, heldIncoming, ImportDiff, ImportPlan, LATER_COLLECTIONS } from './importPlan';
-import { Collection, COLLECTION_INFO } from '../types';
+import { Collection, COLLECTION_INFO } from './types';
 
 /** The sentences of the import preview (P-04): what a checked backup holds and what replacing would do here. */
 

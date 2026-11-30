@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 
 import { fromBackup, toBackup } from './backup';
 import { applyUndo, diffData, isEmptyDiff, missingFrom, pendingChanges, rebase, undoEntry } from './diff';
-import { heldHere, heldIncoming, planImport } from './testing/importPlan';
-import { importChanges, importHolds, importRemovesAll } from './testing/importText';
+import { heldHere, heldIncoming, planImport } from './importPlan';
+import { importChanges, importHolds, importRemovesAll } from './importText';
 import { defaultSettings, migrateData, parseLegacyState, toLegacyState } from './migrate';
 import { Activity, COLLECTIONS, Data, emptyData, Routine, Run, Thread } from './types';
 

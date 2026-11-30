@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { planImport } from './testing/importPlan';
-import { importHolds } from './testing/importText';
+import { planImport } from './importPlan';
+import { importHolds } from './importText';
 import { addressesIn, hostOf, openable, placesOf, placesShown, placeSpoken, placesWritable } from './places';
 import { editRoutine, Env, Item, runVerb, Verb } from './run';
 import { panelView, whatChanged } from './testing/runView';
