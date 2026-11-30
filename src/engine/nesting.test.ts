@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { editRoutine, Env, Item, readRoutine, readRun, Result, RoutineEdit, runVerb } from './run';
-import { planView, whatChanged } from './testing/runView';
+import { planView, whatChanged } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 let n = 0;

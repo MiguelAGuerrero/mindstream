@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { applyUndo, undoEntry } from './diff';
 import { editRoutine, Env, Item, place, readRun, Result, RoutineEdit, runVerb, Verb, visibleValue } from './run';
-import { homeTiles, planView, runnerView, valueDetail } from './testing/runView';
+import { homeTiles, planView, runnerView, valueDetail } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 import { nameKey } from './values';
 

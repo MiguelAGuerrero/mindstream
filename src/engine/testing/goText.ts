@@ -3,7 +3,7 @@
  * type size for its words, and how a tile's run reads. No React, no measuring: both are decided from
  * the words, so the same words always look the same and a spec can assert them.
  */
-import { partsText, sinceWords, StepPart, Tile } from './runView';
+import { partsText, sinceWords, StepPart, Tile } from '../runView';
 
 /** The note's type sizes, largest first (B-11 §3.1; the mockups' tokens). */
 export const NOTE_SIZES = [32, 26, 22, 18] as const;

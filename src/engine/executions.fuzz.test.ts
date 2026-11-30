@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBackup, toBackup } from './backup';
 import { namedWith, tileLine } from './testing/goText';
 import { migrateData } from './migrate';
-import { homeQueue, homeTiles } from './testing/runView';
+import { homeQueue, homeTiles } from './runView';
 import { editRoutine, Env, isRunning, openRuns, readRun, Result, runVerb, Verb } from './run';
 import { Data, emptyData, Id, Routine } from './types';
 

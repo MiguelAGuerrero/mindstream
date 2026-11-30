@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { applyUndo, undoEntry } from './diff';
 import { callersOf, callIO, editRoutine, Env, Item, MAX_DEPTH, place, readRoutine, readRun, Result, RoutineEdit, runVerb, Verb, visibleValue } from './run';
-import { planView, runnerView, valueDetail, valueTrace, whatChanged } from './testing/runView';
+import { planView, runnerView, valueDetail, valueTrace, whatChanged } from './runView';
 import { myRoutines } from './testing/routines';
 import { Data, emptyData, Id, Routine } from './types';
 import { joinItems, nameKey } from './values';

@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { applyUndo, undoEntry } from './diff';
 import { callIO, editRoutine, Env, Item, place, readRoutine, readRun, Result, RoutineEdit, runVerb, Verb, visibleValue } from './run';
-import { namesOffered, panelView, planView, runnerView, valueDetail, whatChanged } from './testing/runView';
+import { namesOffered, panelView, planView, runnerView, valueDetail, whatChanged } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 import { itemNameFor, joinItems, nameKey } from './values';
 

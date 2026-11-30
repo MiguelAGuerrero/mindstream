@@ -10,7 +10,7 @@ import { planImport } from './importPlan';
 import { importHolds } from './importText';
 import { addressesIn, hostOf, openable, placesOf, placesShown, placeSpoken, placesWritable } from './places';
 import { editRoutine, Env, Item, runVerb, Verb } from './run';
-import { panelView, whatChanged } from './testing/runView';
+import { panelView, whatChanged } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 let n = 0;

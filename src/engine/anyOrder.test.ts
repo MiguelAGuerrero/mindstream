@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { applyUndo, undoEntry } from './diff';
 import { editRoutine, Env, Item, place, readRoutine, readRun, Result, RoutineEdit, runVerb, Verb, visibleValue } from './run';
-import { homeShown, panelView, partsTree, planView, runnerView } from './testing/runView';
+import { homeShown, panelView, partsTree, planView, runnerView } from './runView';
 import { tileLine } from './testing/goText';
 import { Data, emptyData, Id, Routine } from './types';
 import { nameKey } from './values';

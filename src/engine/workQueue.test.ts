@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { tileLine } from './testing/goText';
 import { currentRun, Env, Item, queueRows, readRoutine, readRun, runVerb, Verb } from './run';
-import { homeQueue, partsTree, whatChanged } from './testing/runView';
+import { homeQueue, partsTree, whatChanged } from './runView';
 import { myRoutines } from './testing/routines';
 import { Data, emptyData, Id, Routine } from './types';
 

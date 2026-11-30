@@ -12,7 +12,7 @@
  */
 import { tileLine } from './goText';
 import { callIO, isRunning, openRuns, readRoutine, readRun, RunState, Seq, view } from '../run';
-import { homeShown, homeTiles, routineHue, Tile } from './runView';
+import { homeShown, homeTiles, routineHue, Tile } from '../runView';
 import { fold, tagKey, tagsOf, tagsWritable } from '../tags';
 import { Data, emptyData, Id, Routine } from '../types';
 

@@ -6,10 +6,10 @@
  */
 import { routineInWords } from './atPick';
 import { hash } from './hash';
-import { addressesIn, PlaceShown, placesOf, placesShown, tidyPlaceText } from '../places';
-import { activePart, advance, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from '../run';
-import { Data, Id } from '../types';
-import { joinItems, nameKey, namesIn, parseWords, tidyName, ValueEntry, valueText } from '../values';
+import { addressesIn, PlaceShown, placesOf, placesShown, tidyPlaceText } from './places';
+import { activePart, advance, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
+import { Data, Id } from './types';
+import { joinItems, nameKey, namesIn, parseWords, tidyName, ValueEntry, valueText } from './values';
 
 const tidy = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ');
 /** P-101 (ruling 3): a pause note as read — each line tidied, blank lines dropped (one or more lines). */
@@ -1604,4 +1604,4 @@ export function noticeFor(verb: Acted, said: Said | undefined, onWait = false, f
 
 // (The runbook app's `quoted`, `alreadyQueued`, `partWords` and `whatChanged` stood here; they moved, verbatim, to the
 // engine's `said.ts` so that `draft.ts` need not import this file. Re-exported so the ported tests read them as before.)
-export { alreadyQueued, whatChanged } from '../said';
+export { alreadyQueued, whatChanged } from './said';

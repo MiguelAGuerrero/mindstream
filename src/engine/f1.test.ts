@@ -12,7 +12,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { editRoutine, Env, Item, place, readRun, Result, RoutineEdit, runVerb, Verb } from './run';
-import { homeQueue, panelView, runnerView } from './testing/runView';
+import { homeQueue, panelView, runnerView } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 const T0 = Date.UTC(2026, 10, 28, 1, 0, 0);

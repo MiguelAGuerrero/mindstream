@@ -8,10 +8,10 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { atPick, routineInWords } from './testing/atPick';
+import { atPick, routineInWords } from './atPick';
 import { applyUndo, undoEntry } from './diff';
 import { editRoutine, Env, Item, place, readRun, Result, RoutineEdit, runVerb, Verb } from './run';
-import { planView, runnerView } from './testing/runView';
+import { planView, runnerView } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 const T0 = Date.UTC(2026, 10, 28, 1, 0, 0);

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { tileLine } from './testing/goText';
 import { Env, Item, queueKey, queueRuns, readRun, runVerb, Verb } from './run';
-import { homeQueue, whatChanged } from './testing/runView';
+import { homeQueue, whatChanged } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 const T0 = Date.UTC(2026, 10, 27, 9, 0, 0);

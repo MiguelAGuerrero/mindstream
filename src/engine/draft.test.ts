@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { applyUndo, undoEntry } from './diff';
 import { beginDraft, cancelDraft, changedElsewhere, draftData, draftEdit, draftOf, readDraft, saveDraft, undoDraftStep } from './draft';
 import { editRoutine, Env, Item, readRoutine, readRun, RoutineEdit, runVerb } from './run';
-import { planView, runnerView } from './testing/runView';
+import { planView, runnerView } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 
 const T0 = Date.UTC(2026, 10, 28, 10, 0, 0);

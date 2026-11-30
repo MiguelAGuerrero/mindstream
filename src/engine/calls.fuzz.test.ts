@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyUndo, undoEntry } from './diff';
 import { editRoutine, Env, isRef, MAX_DEPTH, place, readRoutine, readRun, Result, RoutineEdit, runVerb, Verb } from './run';
-import { runnerView } from './testing/runView';
+import { runnerView } from './runView';
 import { Data, emptyData, Id, Routine } from './types';
 import { isEntry } from './values';
 
