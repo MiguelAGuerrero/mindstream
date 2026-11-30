@@ -7,6 +7,7 @@
 // (decision 22).
 // ---------------------------------------------------------------------------
 import { ANNOTATION_TAG_LIST } from "../moves";
+import { DECIDE, isDecision } from "../../handoff/steps.js";
 
 function cleanSteps(steps) {
   if (!Array.isArray(steps)) return [];
@@ -14,7 +15,7 @@ function cleanSteps(steps) {
     .map((s) => ({
       prompt: String(s?.prompt ?? "").trim(),
       produces: s?.produces === "action" ? "action" : "text",
-      ...(s?.expects === "call" ? { expects: "call", options: Array.isArray(s.options) ? s.options.map(String) : [] } : {}),
+      ...(isDecision(s) ? { expects: DECIDE, options: Array.isArray(s.options) ? s.options.map(String) : [] } : {}),
     }))
     .filter((s) => s.prompt);
 }

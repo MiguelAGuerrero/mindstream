@@ -3,6 +3,7 @@
 // and a one-line subtitle (what it is for); "See more" expands the details
 // (step count, uses, every step) in place. Workflows only, never runs.
 import { reactive } from "vue";
+import { isDecision } from "../../handoff/steps.js";
 import { workflowLabel } from "../model/workflow.js";
 
 defineProps({
@@ -52,7 +53,7 @@ const stepCount = (wf) => `${wf.steps.length} ${wf.steps.length === 1 ? "step" :
           <ol class="wf-lib__steps">
             <li v-for="(step, i) in wf.steps" :key="i">
               {{ step.prompt }}
-              <v-icon v-if="step.expects === 'call'" size="12" icon="mdi-call-split" title="A decision step" />
+              <v-icon v-if="isDecision(step)" size="12" icon="mdi-call-split" title="A decision step" />
             </li>
           </ol>
         </div>

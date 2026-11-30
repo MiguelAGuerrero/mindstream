@@ -97,7 +97,7 @@ watch(() => props.cards.at(-1)?.id, pinToCurrent, { flush: "post" });
               :icon="props.plan.done[i] ? 'mdi-check' : props.plan.running && i === props.plan.index ? 'mdi-circle-medium' : 'mdi-circle-outline'"
             />
             <span class="ctx-steps__title">{{ step.prompt }}</span>
-            <v-icon v-if="step.expects === 'call'" size="13" icon="mdi-call-split" class="ctx-steps__decision" title="Decision" />
+            <v-icon v-if="step.expects === 'decide' || step.expects === 'call'" size="13" icon="mdi-call-split" class="ctx-steps__decision" title="Decision" />
           </button>
           <p v-if="props.plan.choices?.[i]" class="ctx-steps__choice" :title="props.plan.choices[i]">
             → {{ props.plan.choices[i] }}

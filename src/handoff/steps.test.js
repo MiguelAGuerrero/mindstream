@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allProduceText, cleanOptions, cleanStep, cleanSteps, isDecision, stepOptions } from "./steps.js";
+import { allProduceText, cleanOptions, cleanStep, cleanSteps, DECIDE, isDecision, stepOptions } from "./steps.js";
 
 describe("cleanStep", () => {
   it("reads strings as text-producing prompts and trims to one line", () => {
@@ -12,7 +12,7 @@ describe("cleanStep", () => {
     expect(cleanStep({ prompt: "Pick a fix", expects: "call", options: [" Pulse ", "", "pulse", "Soft colour", 4] })).toEqual({
       prompt: "Pick a fix",
       produces: "text",
-      expects: "call",
+      expects: "decide",
       options: ["Pulse", "Soft colour"],
     });
   });
@@ -21,7 +21,7 @@ describe("cleanStep", () => {
     expect(cleanStep({ prompt: "Name the risk", expects: "call" })).toEqual({
       prompt: "Name the risk",
       produces: "text",
-      expects: "call",
+      expects: "decide",
     });
   });
 
@@ -29,10 +29,10 @@ describe("cleanStep", () => {
     expect(cleanStep({ title: "Pick", decision: { options: ["A", "B"] } })).toEqual({
       prompt: "Pick",
       produces: "text",
-      expects: "call",
+      expects: "decide",
       options: ["A", "B"],
     });
-    expect(cleanStep({ title: "Free", decision: {} })).toEqual({ prompt: "Free", produces: "text", expects: "call" });
+    expect(cleanStep({ title: "Free", decision: {} })).toEqual({ prompt: "Free", produces: "text", expects: "decide" });
     expect(cleanStep({ title: "Plain" })).toEqual({ prompt: "Plain", produces: "text" });
   });
 
@@ -58,6 +58,26 @@ describe("cleanSteps / helpers", () => {
     expect(isDecision(null)).toBe(false);
     expect(stepOptions({ prompt: "x", expects: "call", options: ["a"] })).toEqual(["a"]);
     expect(stepOptions({ prompt: "x", options: ["a"] })).toEqual([]);
+  });
+
+  // Slice 3 of the runbook merge: the decision marker is renamed from "call" (the engine's word for a step that runs
+  // another routine) to "decide". Readers take both; writers write only the new one.
+  describe('the decision marker, renamed from "call" to "decide"', () => {
+    it("reads the new name and the old one alike", () => {
+      expect(isDecision({ prompt: "x", expects: "decide" })).toBe(true);
+      expect(isDecision({ prompt: "x", expects: "call" })).toBe(true);
+      expect(isDecision({ prompt: "x", expects: "something else" })).toBe(false);
+      expect(stepOptions({ prompt: "x", expects: "decide", options: ["a", "b"] })).toEqual(["a", "b"]);
+      expect(stepOptions({ prompt: "x", expects: "call", options: ["a", "b"] })).toEqual(["a", "b"]);
+    });
+
+    it("writes only the new name, whichever it read", () => {
+      for (const expects of ["decide", "call"]) {
+        expect(cleanStep({ prompt: "Pick", expects, options: ["a"] })).toEqual({ prompt: "Pick", produces: "text", expects: DECIDE, options: ["a"] });
+      }
+      expect(DECIDE).toBe("decide");
+      expect(JSON.stringify(cleanSteps([{ prompt: "a", expects: "call" }, { title: "b", decision: {} }]))).not.toContain('"call"');
+    });
   });
 
   it("tells whether every step produces text", () => {

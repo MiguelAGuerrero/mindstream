@@ -35,4 +35,9 @@ describe("tag shortcuts", () => {
       .toEqual({ question: { label: "Doubt it", steps: [{ prompt: "What would make this false?", produces: "text" }] } });
     expect(normalizeTagShortcuts(null)).toEqual({});
   });
+
+  it('reads a stored decision step under the old marker ("call") and keeps it under the new one ("decide")', () => {
+    const stored = { question: { label: "Pick", steps: [{ prompt: "Which?", expects: "call", options: ["a"] }] } };
+    expect(normalizeTagShortcuts(stored).question.steps).toEqual([{ prompt: "Which?", produces: "text", expects: "decide", options: ["a"] }]);
+  });
 });

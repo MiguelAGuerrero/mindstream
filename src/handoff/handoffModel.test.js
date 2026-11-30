@@ -31,7 +31,7 @@ describe("createRequest", () => {
     const h = make({ ...valid(), steps: ["a", { prompt: "b", expects: "call", options: ["x"] }, ""], tag: " wf:1@v2 " });
     expect(h.steps).toEqual([
       { prompt: "a", produces: "text" },
-      { prompt: "b", produces: "text", expects: "call", options: ["x"] },
+      { prompt: "b", produces: "text", expects: "decide", options: ["x"] },
     ]);
     expect(h.tag).toBe("wf:1@v2");
     expect(make().steps).toBeUndefined();
@@ -105,7 +105,7 @@ describe("normalizeHandoffRecord", () => {
       context: ["why"],
       want: "step-through",
       replyTo: { tool: "thinkpad", ref: "thread:1" },
-      steps: [{ prompt: "Pick", expects: "call", options: ["a"] }],
+      steps: [{ prompt: "Pick", expects: "decide", options: ["a"] }],
       reply: { outcome: "resolved", text: "shipped", minutes: 20 },
     });
   });

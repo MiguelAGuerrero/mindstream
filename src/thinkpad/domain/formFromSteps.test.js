@@ -17,6 +17,10 @@ describe("formTextFromSteps", () => {
     ])).toBe("# Which split?\n\nChoose: Full body / Upper/lower");
   });
 
+  it("reads a decision under the new marker as well as the old one", () => {
+    expect(formTextFromSteps([{ prompt: "Which split?", expects: "decide", options: ["A", "B"] }])).toBe("# Which split?\n\nChoose: A / B");
+  });
+
   it("keeps prompts on one line and drops stray heading marks and empty steps", () => {
     expect(formTextFromSteps([{ prompt: "## Two\nlines " }, { prompt: "  " }, null])).toBe("# Two lines");
   });

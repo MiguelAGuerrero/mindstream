@@ -6,7 +6,11 @@
 //   produces: "text" | "action"   what doing the step yields (default "text").
 //                                 ThinkPad takes a list only if every step
 //                                 produces text; the runner takes any.
-//   expects:  "call"              the step resolves to a decision (§7 "Call").
+//   expects:  "decide"            the step resolves to a decision (§7 "Call").
+//                                 Renamed from "call" (slice 3 of the runbook
+//                                 merge), since the engine's "call" is a step
+//                                 that runs another routine. Readers accept
+//                                 both names; writers write only "decide".
 //   options:  string[]            for a call, the outputs to choose from.
 //                                 Empty or absent → a short free answer.
 //
@@ -14,10 +18,15 @@
 // plain prompt, so the list always renders as numbered text.
 //
 // Read leniently: a bare string is { prompt }, and the earlier shape
-// { title, decision: { options } } is read as { prompt, expects: "call", options }.
+// { title, decision: { options } } and { expects: "call" } are read as
+// { prompt, expects: "decide", options }.
 // Pure data: no Vue, no store. Tools import this; never each other.
 // ---------------------------------------------------------------------------
 export const MAX_STEPS = 12;
+/** The decision marker written now. */
+export const DECIDE = "decide";
+/** The names a decision marker is read under: the current one, and the one written before slice 3. */
+const DECISION_MARKERS = Object.freeze([DECIDE, "call"]);
 export const MAX_OPTIONS = 6;
 export const PRODUCES = Object.freeze(["text", "action"]);
 const MAX_PROMPT = 200;
@@ -44,8 +53,8 @@ export function cleanStep(step) {
   if (!prompt) return null;
   const out = { prompt, produces: raw.produces === "action" ? "action" : "text" };
   const legacyDecision = raw.decision && typeof raw.decision === "object" ? raw.decision : null;
-  if (raw.expects === "call" || legacyDecision) {
-    out.expects = "call";
+  if (DECISION_MARKERS.includes(raw.expects) || legacyDecision) {
+    out.expects = DECIDE;
     const options = cleanOptions(raw.options ?? legacyDecision?.options);
     if (options.length) out.options = options;
   }
@@ -60,7 +69,7 @@ export function cleanSteps(steps) {
 
 /** True when finishing this step means making a call (choosing an output). */
 export function isDecision(step) {
-  return step?.expects === "call";
+  return DECISION_MARKERS.includes(step?.expects);
 }
 
 /** The outputs a decision step offers ([] = a free answer). */

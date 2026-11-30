@@ -3,7 +3,7 @@
 // decision): running it then finishes by choosing an output (one of its
 // options, or a short answer when it has none) instead of a plain Resolve.
 import { ref, watch } from "vue";
-import { MAX_OPTIONS, MAX_STEPS } from "../../handoff/steps.js";
+import { DECIDE, isDecision, MAX_OPTIONS, MAX_STEPS } from "../../handoff/steps.js";
 import { workflowLabel } from "../model/workflow.js";
 
 const props = defineProps({
@@ -22,7 +22,7 @@ function toRow(step) {
     // What finishing the step yields: a piece of text, or an action you take
     // (decision 15). ThinkPad only takes workflows whose steps all yield text.
     produces: step.produces === "action" ? "action" : "text",
-    isDecision: step.expects === "call",
+    isDecision: isDecision(step),
     options: [...(step.options ?? [])],
   };
 }
@@ -39,7 +39,7 @@ function toSteps() {
   return rows.value.map((r) => ({
     prompt: r.prompt,
     produces: r.produces,
-    ...(r.isDecision ? { expects: "call", options: r.options } : {}),
+    ...(r.isDecision ? { expects: DECIDE, options: r.options } : {}),
   }));
 }
 

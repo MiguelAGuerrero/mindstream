@@ -2,6 +2,7 @@
 // Answering another tool's request for steps: choose a workflow and its steps
 // go back (copied). Cancel sends nothing.
 import { computed, ref } from "vue";
+import { isDecision } from "../../handoff/steps.js";
 import { workflowLabel } from "../model/workflow.js";
 
 const props = defineProps({
@@ -41,7 +42,7 @@ const selected = computed(() => usable.value.find((w) => w.id === picked.value) 
         <ol v-if="wf.id === picked" class="wf-pick__steps">
           <li v-for="(step, i) in wf.steps" :key="i">
             {{ step.prompt }}
-            <span v-if="step.expects === 'call'" class="wf-pick__decision">
+            <span v-if="isDecision(step)" class="wf-pick__decision">
               <v-icon size="12" icon="mdi-call-split" />
               {{ step.options?.length ? step.options.join(" / ") : "decide" }}
             </span>

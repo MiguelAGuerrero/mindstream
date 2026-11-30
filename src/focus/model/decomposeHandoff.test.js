@@ -28,7 +28,7 @@ describe("stepsFromReply", () => {
   it("returns the reply's steps, keeping calls", () => {
     const steps = [{ prompt: "Pick a fix", expects: "call", options: ["Pulse", "Colour"] }, "Write it"];
     expect(stepsFromReply({ steps })).toEqual([
-      { prompt: "Pick a fix", produces: "text", expects: "call", options: ["Pulse", "Colour"] },
+      { prompt: "Pick a fix", produces: "text", expects: "decide", options: ["Pulse", "Colour"] },
       { prompt: "Write it", produces: "text" },
     ]);
   });

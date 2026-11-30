@@ -3,7 +3,9 @@
 // once into an empty library; after that they are ordinary workflows the user
 // can edit or delete. Steps that produce a required output are calls (decisions).
 // ---------------------------------------------------------------------------
-const decide = (prompt, options = []) => ({ prompt, expects: "call", options });
+import { DECIDE } from "../../handoff/steps.js";
+
+const decide = (prompt, options = []) => ({ prompt, expects: DECIDE, options });
 
 export const DEFAULT_WORKFLOWS = Object.freeze([
   {

@@ -18,7 +18,7 @@ describe("createWorkflow", () => {
       gap: "A bug I can't approach yet",
       steps: [
         { prompt: "Reproduce it", produces: "text" },
-        { prompt: "Pick a fix", produces: "text", expects: "call", options: ["A", "B"] },
+        { prompt: "Pick a fix", produces: "text", expects: "decide", options: ["A", "B"] },
       ],
       uses: 0,
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -28,7 +28,7 @@ describe("createWorkflow", () => {
 
   it("reads records saved with the earlier name / title / decision fields", () => {
     const wf = normalizeWorkflowRecord({ id: "wf:2", name: "Old", steps: [{ title: "Pick", decision: { options: ["x"] } }] });
-    expect(wf).toMatchObject({ label: "Old", version: 1, steps: [{ prompt: "Pick", expects: "call", options: ["x"] }] });
+    expect(wf).toMatchObject({ label: "Old", version: 1, steps: [{ prompt: "Pick", expects: "decide", options: ["x"] }] });
   });
 
   it("is null without an id, and defaults junk", () => {
@@ -72,7 +72,15 @@ describe("starter library", () => {
       expect(wf.label).toBeTruthy();
       expect(wf.steps.length).toBe(w.steps.length);
     }
-    const calls = DEFAULT_WORKFLOWS.flatMap((w) => createWorkflow({ ...w, id: "x" }).steps).filter((s) => s.expects === "call");
+    const calls = DEFAULT_WORKFLOWS.flatMap((w) => createWorkflow({ ...w, id: "x" }).steps).filter((s) => s.expects === "decide");
     expect(calls.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the decision marker (renamed "call" → "decide", runbook merge slice 3)', () => {
+  it("a workflow saved with the old name is read as a decision and written back with the new one", () => {
+    const wf = normalizeWorkflowRecord({ id: "wf:3", label: "Old", steps: [{ prompt: "Pick", expects: "call", options: ["x", "y"] }] });
+    expect(wf.steps[0]).toEqual({ prompt: "Pick", produces: "text", expects: "decide", options: ["x", "y"] });
+    expect(JSON.stringify(wf)).not.toContain('"call"');
   });
 });

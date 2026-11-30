@@ -1,4 +1,5 @@
 <script setup>
+import { isDecision } from "../../handoff/steps.js";
 // Steps handed back by another tool (ThinkPad's decomposition, a workflow).
 // Starting them queues the whole list on the focus and begins at step 1, so no
 // step is lost while you work through the others. Nothing happens until you
@@ -23,7 +24,7 @@ const emit = defineEmits(["start", "dismiss"]);
         <ol class="return-steps">
           <li v-for="(step, i) in subFocuses" :key="i">
             {{ step.prompt }}
-            <span v-if="step.expects === 'call'" class="return-steps__decision">
+            <span v-if="isDecision(step)" class="return-steps__decision">
               <v-icon size="13" icon="mdi-call-split" />
               {{ step.options?.length ? step.options.join(" / ") : "decide" }}
             </span>

@@ -75,7 +75,7 @@ describe("decision steps", () => {
       stepChoices: ["a"],
     });
     const revived = normalizeContextRecord(JSON.parse(JSON.stringify(createContext({ id: 2, rootFrame: root }))));
-    expect(revived.stack[0].steps).toEqual([{ prompt: "Pick", produces: "text", expects: "call", options: ["a", "b"] }]);
+    expect(revived.stack[0].steps).toEqual([{ prompt: "Pick", produces: "text", expects: "decide", options: ["a", "b"] }]);
     expect(revived.stack[0].stepChoices).toEqual(["a"]);
   });
 });
