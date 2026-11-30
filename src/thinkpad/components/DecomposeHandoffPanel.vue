@@ -76,7 +76,7 @@ function jumpToReply() {
     <div class="decompose-strip" role="note">
       <v-icon icon="mdi-reply" size="16" />
       <span class="decompose-strip__text">Asked by {{ askerName }}: <strong>{{ handoff.text }}</strong></span>
-      <v-btn size="small" variant="tonal" color="primary" @click="jumpToReply">Reply</v-btn>
+      <v-btn size="small" variant="outlined" color="primary" @click="jumpToReply">Reply</v-btn>
     </div>
   </v-col>
   <v-col v-if="handoff" cols="12" md="auto" class="decompose-col">
@@ -116,7 +116,7 @@ function jumpToReply() {
         <v-btn color="primary" variant="flat" block :disabled="!canSend" @click="send">
           Send back to {{ askerName }}<template v-if="count"> · {{ count }} {{ count === 1 ? "step" : "steps" }}</template>
         </v-btn>
-        <v-btn variant="tonal" block size="small" :disabled="!words.trim()" title="Send your words back as a sharper question" @click="askBack">
+        <v-btn variant="outlined" block size="small" :disabled="!words.trim()" title="Send your words back as a sharper question" @click="askBack">
           Ask back instead
         </v-btn>
         <v-btn variant="text" block size="small" @click="decompose.drop()">Drop and go back</v-btn>
@@ -181,8 +181,8 @@ function jumpToReply() {
 .decompose-panel__eyebrow {
   font-size: 0.65rem;
   letter-spacing: 0.16em;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .decompose-panel__task {
@@ -193,14 +193,14 @@ function jumpToReply() {
 
 .decompose-panel__notes {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   overflow-wrap: anywhere;
 }
 
 .decompose-panel__label {
   margin-top: 6px;
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .decompose-panel__input {

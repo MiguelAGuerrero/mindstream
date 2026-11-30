@@ -80,8 +80,8 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
   margin: 0 0 4px;
   font-size: 0.7rem;
   letter-spacing: 0.16em;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-pick__title {
@@ -94,7 +94,7 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
 .rt-pick__notes {
   margin: 4px 0 0;
   font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-pick__item {
@@ -109,13 +109,13 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
 
 .rt-pick__count {
   font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-pick__gap {
   margin: 0 0 4px 40px;
   font-size: 0.85rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-pick__steps {
@@ -126,7 +126,7 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
 
 .rt-pick__decision {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .rt-pick__actions {

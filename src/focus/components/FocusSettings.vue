@@ -38,5 +38,5 @@ const emit = defineEmits(["time", "close"]);
 
 <style scoped>
 .focus-settings { background: rgb(var(--v-theme-surface)); }
-.focus-settings__hint { margin: 8px 2px 0; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), 0.65); }
+.focus-settings__hint { margin: 8px 2px 0; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 </style>

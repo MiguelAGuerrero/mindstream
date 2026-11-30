@@ -56,6 +56,6 @@ const emit = defineEmits(["ask", "close"]);
 .ask-sheet__option:hover { border-color: rgb(var(--v-theme-primary)); }
 .ask-sheet__text { display: flex; flex-direction: column; min-width: 0; }
 .ask-sheet__label { font-size: 0.95rem; }
-.ask-sheet__hint { font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), 0.6); }
-.ask-sheet__note { margin: 8px 2px 0; font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), 0.6); }
+.ask-sheet__hint { font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.ask-sheet__note { margin: 8px 2px 0; font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 </style>

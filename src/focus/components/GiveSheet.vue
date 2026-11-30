@@ -48,5 +48,5 @@ function give() {
 <style scoped>
 .give-sheet { background: rgb(var(--v-theme-surface)); }
 .give-sheet__step { margin: 0 0 12px; font-weight: 600; overflow-wrap: anywhere; }
-.give-sheet__hint { margin: 8px 2px 0; font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), 0.6); }
+.give-sheet__hint { margin: 8px 2px 0; font-size: 0.8rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 </style>

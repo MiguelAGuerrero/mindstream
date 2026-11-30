@@ -61,8 +61,8 @@ function dispose(item, kind, target = null) {
           <div v-for="item in items" :key="item.id" class="gate-item">
             <div class="d-flex align-center ga-2 flex-wrap">
               <strong class="gate-item__text">{{ item.text || "Untitled move" }}</strong>
-              <v-chip v-if="item.kind === 'lifted'" size="x-small" variant="tonal" color="info">lifted from below</v-chip>
-              <v-chip v-if="item.kind === 'source'" size="x-small" variant="tonal" color="warning">needs a source</v-chip>
+              <v-chip v-if="item.kind === 'lifted'" size="x-small" variant="outlined" color="info">lifted from below</v-chip>
+              <v-chip v-if="item.kind === 'source'" size="x-small" variant="outlined" color="warning">needs a source</v-chip>
             </div>
             <p v-if="item.source && item.source !== item.text" class="gate-item__source">“{{ item.source }}”</p>
             <p class="gate-item__check">
@@ -79,18 +79,18 @@ function dispose(item, kind, target = null) {
               <v-btn
                 v-if="item.kind === 'move' && item.threadId"
                 size="small"
-                variant="tonal"
+                variant="outlined"
                 prepend-icon="mdi-arrow-down-right"
                 @click="emit('go-to', item.threadId)"
               >
                 Work on it now
               </v-btn>
-              <v-btn size="small" variant="tonal" color="warning" @click="dispose(item, 'accepted')">
+              <v-btn size="small" variant="outlined" color="warning" @click="dispose(item, 'accepted')">
                 Keep as a caveat
               </v-btn>
               <v-menu v-if="liftTargets.length">
                 <template #activator="{ props: menuProps }">
-                  <v-btn v-bind="menuProps" size="small" variant="tonal" append-icon="mdi-menu-down">Move up to…</v-btn>
+                  <v-btn v-bind="menuProps" size="small" variant="outlined" append-icon="mdi-menu-down">Move up to…</v-btn>
                 </template>
                 <v-list density="compact">
                   <v-list-item
@@ -101,7 +101,7 @@ function dispose(item, kind, target = null) {
                   />
                 </v-list>
               </v-menu>
-              <v-btn size="small" variant="tonal" @click="dispose(item, 'parked')">Make it its own pad</v-btn>
+              <v-btn size="small" variant="outlined" @click="dispose(item, 'parked')">Make it its own pad</v-btn>
             </div>
           </div>
         </section>

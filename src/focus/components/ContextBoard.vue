@@ -86,7 +86,7 @@ const emit = defineEmits(["switch", "new", "update-waiting-on"]);
   border: 1px dashed rgba(var(--v-theme-on-surface), 0.22);
   border-radius: 8px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   font-size: 0.82rem;
   font-weight: 600;

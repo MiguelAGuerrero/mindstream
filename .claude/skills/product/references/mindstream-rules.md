@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 48 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 49 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -168,6 +168,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Additive persistence.** New fields are default-filled in `padPersistenceMapper.js`. Old records must load unchanged.
 - **Tests sit beside the code** as `*.test.js` (`*.test.ts` in `src/engine/`), run in Node without a DOM. Keep domain logic free of Vue so it stays testable that way.
 - **One TypeScript folder:** `src/engine/`, compiled by Vite and vitest, checked by `npm run typecheck:engine`. The rest of the app is JavaScript. Engine reducers have the same shape as ThinkPad's: `(data, args, env) -> { ok, data, … }`, the same object back on a refusal.
+- **The look is outline-only** (Revision 49). Plain, bare, nothing raised. The Vuetify `defaults` in `src/main.js` make cards outlined, buttons text, chips and fields outlined, and bars, sheets, dialogs and snackbars flat; set `variant="flat"` (filled) only on the one primary action of a screen or dialog, and use `outlined` (never `tonal`) for a secondary emphasis. Lines are 1px from one token, `var(--ms-border)` (`style.css`, from Vuetify's `border-color` / `border-opacity`); no `box-shadow` or `elevation` for depth. State (selected, current, waiting) is a primary border or primary text, never a shadow. One accent (teal); two themes, `light` and `dark`, following the system setting; muted text uses `var(--v-medium-emphasis-opacity)`, not a hand-set opacity below it (AA in both themes). Typography classes are Vuetify 4's (`text-body-large`, `text-title-medium`, …): the MD2 names (`text-body-2`, `text-caption`, `text-subtitle-1`, `text-overline`) no longer exist and do nothing.
 - **Paths:** `src/thinkpad/` and `src/focus/` are separate modules. `docs/FRONTEND_PATHS.md` maps them; if it disagrees with the tree, trust the tree and fix the doc.
 
 ## 9. Known open questions

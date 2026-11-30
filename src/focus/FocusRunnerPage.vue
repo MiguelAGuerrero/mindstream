@@ -484,10 +484,10 @@ function handleUndo() {
           <p v-if="composerCopy.hint" class="composer-hint">{{ composerCopy.hint }}</p>
           <div v-if="showStepSources" class="composer-sources">
             <span class="composer-sources__label">Or get steps from</span>
-            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="tonal" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
+            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="outlined" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
               A routine
             </v-btn>
-            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="tonal" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
+            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="outlined" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
               Think it through in ThinkPad
             </v-btn>
           </div>
@@ -558,7 +558,7 @@ function handleUndo() {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
@@ -648,7 +648,7 @@ function handleUndo() {
     border-inline-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   }
 
-  /* Gutter between the card's elevation-4 shadow and the panel's rule. Inside
+  /* Gutter between the card's outline and the panel's rule. Inside
      the query so the narrow, un-paneled case keeps the full width. */
   .session-runner__stage--paneled .session-runner__main {
     padding-inline: 16px;
@@ -741,7 +741,7 @@ function handleUndo() {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .focus-routines__open {
@@ -773,7 +773,7 @@ function handleUndo() {
 
 .focus-routines__meta {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .composer-sources {
@@ -786,13 +786,13 @@ function handleUndo() {
 
 .composer-sources__label {
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .composer-hint {
   margin: 8px 2px 0;
   font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 

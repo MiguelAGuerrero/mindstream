@@ -37,7 +37,7 @@ export const TOOLS = Object.freeze([
     name: "ThinkPad",
     job: "Think a problem through, one move at a time.",
     route: Object.freeze({ name: "thinkpad" }),
-    icon: "mdi-notebook",
+    icon: "mdi-notebook-outline",
     // Takes steps that all produce text and writes them out as a document (decisions 15, 19).
     receives: Object.freeze({ wants: Object.freeze([WANTS.THINK]), steps: "text" }),
   }),

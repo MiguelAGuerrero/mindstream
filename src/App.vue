@@ -49,38 +49,36 @@ function goHome() {
 </script>
 
 <template>
-  <v-responsive class="border rounded" aspect-ratio="1/1">
-    <v-app>
-      <v-app-bar flat color="surface" :elevation="0" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
-        <div class="ms-appbar-content">
-          <div class="app-icon">
-            <v-btn icon="mdi-brain" variant="text" title="Home" aria-label="Home" @click="goHome" />
-          </div>
-          <div class="ms-appbar-right">
-            <span class="text-subtitle-1 font-weight-medium">Mindstream</span>
-          </div>
-          <!-- Home only: Import a runbook backup, Export a backup (slice 6; no app-wide settings page yet). -->
-          <div v-if="isHomeRoute" class="ms-appbar-end">
-            <DataMenu />
-          </div>
+  <v-app>
+    <v-app-bar color="background" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
+      <div class="ms-appbar-content">
+        <div class="app-icon">
+          <v-btn icon="mdi-brain" variant="text" title="Home" aria-label="Home" @click="goHome" />
         </div>
-      </v-app-bar>
-      <v-progress-linear
-        v-if="routeLoading"
-        indeterminate
-        color="primary"
-        height="3"
-        class="ms-route-loading"
-        aria-label="Loading"
-      />
-      <router-view v-slot="{ Component }">
-        <v-fade-transition>
-          <component :is="Component" />
-        </v-fade-transition>
-      </router-view>
-      <PwaShell />
-    </v-app>
-  </v-responsive>
+        <div class="ms-appbar-right">
+          <span class="text-subtitle-1 font-weight-medium">Mindstream</span>
+        </div>
+        <!-- Home only: Import a runbook backup, Export a backup (slice 6; no app-wide settings page yet). -->
+        <div v-if="isHomeRoute" class="ms-appbar-end">
+          <DataMenu />
+        </div>
+      </div>
+    </v-app-bar>
+    <v-progress-linear
+      v-if="routeLoading"
+      indeterminate
+      color="primary"
+      height="3"
+      class="ms-route-loading"
+      aria-label="Loading"
+    />
+    <router-view v-slot="{ Component }">
+      <v-fade-transition>
+        <component :is="Component" />
+      </v-fade-transition>
+    </router-view>
+    <PwaShell />
+  </v-app>
 </template>
 
 <style scoped>

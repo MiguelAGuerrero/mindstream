@@ -74,7 +74,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
 <template>
   <div class="srun-wrap">
-    <v-card class="srun-note" rounded="lg" elevation="4">
+    <v-card class="srun-note" rounded="lg">
       <!-- trail + level controls -->
       <div class="srun-top">
         <div class="srun-trail" :title="c.trail">{{ c.trail }}</div>
@@ -94,7 +94,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
       <!-- the step -->
       <div class="srun-body">
         <div v-if="c.reason" class="srun-waiting">
-          <v-chip size="small" variant="tonal" color="warning" prepend-icon="mdi-pause-circle-outline" closable @click:close="emit('dismiss-reason')">
+          <v-chip size="small" variant="outlined" color="warning" prepend-icon="mdi-pause-circle-outline" closable @click:close="emit('dismiss-reason')">
             Was waiting on: {{ c.reason }}
           </v-chip>
         </div>
@@ -103,7 +103,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
             v-for="a in asks"
             :key="a.id"
             size="small"
-            variant="tonal"
+            variant="outlined"
             color="primary"
             prepend-icon="mdi-timer-sand"
             closable
@@ -190,7 +190,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
       <div v-if="c.decision?.options.length" class="srun-decide" role="group" aria-label="Decide to continue">
         <p class="srun-decide__label"><v-icon size="14" icon="mdi-call-split" class="mr-1" />DECIDE TO CONTINUE</p>
         <div class="srun-decide__options">
-          <v-btn v-for="option in c.decision.options" :key="option" color="primary" variant="tonal" class="srun-decide__option" @click="emit('choose', option)">
+          <v-btn v-for="option in c.decision.options" :key="option" color="primary" variant="outlined" class="srun-decide__option" @click="emit('choose', option)">
             {{ option }}
           </v-btn>
         </div>
@@ -231,8 +231,8 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
   max-width: 460px;
   max-height: 90vh;
   padding: 1.5rem;
-  background-color: rgb(var(--v-theme-surface));
-  border-top: 4px solid rgb(var(--v-theme-primary));
+  /* Plain and outlined (Revision 49): the card's border comes from the
+     outlined default; nothing raised, no coloured cap. */
 }
 
 
@@ -251,7 +251,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
   display: var(--focus-trail-inline, block);
   font-size: 0.8125rem;
   font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -272,15 +272,15 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 .srun-eyebrow {
   font-size: 0.7rem;
   letter-spacing: 0.16em;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0 0 0.4rem;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-focus {
-  font-size: clamp(1.4rem, 4.5vw, 2.4rem);
-  line-height: 1.3;
-  font-weight: 600;
+  font-size: clamp(1.25rem, 4vw, 1.5rem);
+  line-height: 1.35;
+  font-weight: 500;
   margin: 0 0 0.75rem;
   color: rgb(var(--v-theme-on-surface));
 }
@@ -315,8 +315,8 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
   margin: 0;
   font-size: 0.65rem;
   letter-spacing: 0.16em;
-  font-weight: 700;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-decide__options {
@@ -347,7 +347,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 }
 
 .srun-value__name {
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-value__name::after {
@@ -385,9 +385,9 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 .srun-given__from {
   font-size: 0.7rem;
   letter-spacing: 0.12em;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-given__line {
@@ -416,7 +416,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
 .srun-given__where {
   font-size: 0.78rem;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-each {
@@ -454,13 +454,13 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
 .srun-part--ended {
   cursor: default;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-part__state {
   flex-shrink: 0;
   font-size: 0.78rem;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .srun-field {

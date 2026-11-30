@@ -159,8 +159,9 @@ function answer() {
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* The selected card: a primary border, not a shadow (Revision 49). */
 .move-card--active {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.14);
+  border-color: rgb(var(--v-theme-primary));
 }
 
 .move-card--resolved {
@@ -200,7 +201,7 @@ function answer() {
 
 .move-card__meta {
   font-size: 0.74rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .move-card__check-wrap {
@@ -237,7 +238,7 @@ function answer() {
   margin: 0;
   padding-inline-start: 8px;
   border-inline-start: 2px solid rgba(var(--v-theme-warning), 0.7);
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   overflow-wrap: anywhere;
 }
 
@@ -249,7 +250,7 @@ function answer() {
 }
 
 .move-card__latest {
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .move-card__field {
@@ -295,7 +296,7 @@ function answer() {
 
 .move-card__btn--quiet {
   margin-inline-start: auto;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 /* Touch: comfortable tap heights. */

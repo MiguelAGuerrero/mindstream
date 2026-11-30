@@ -156,7 +156,7 @@ const STATUS = {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   background: rgba(var(--v-theme-on-surface), 0.05);
-  box-shadow: inset 0 -6px 8px -8px rgba(0, 0, 0, 0.55);
+  border-bottom: var(--ms-border);
 }
 
 /* ACTIVE — the bottom sheet is the real card. At depth 1 this is the ONLY
@@ -194,7 +194,7 @@ const STATUS = {
 
 .ctx-stack__status {
   flex-shrink: 0;
-  color: rgba(var(--v-theme-on-surface), 0.55);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 /* Status text for screen readers only — the icon beside it is aria-hidden. */
@@ -229,7 +229,7 @@ const STATUS = {
 
 .ctx-stack__card--peek .ctx-stack__card-title {
   font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .ctx-stack__card--active .ctx-stack__card-title {

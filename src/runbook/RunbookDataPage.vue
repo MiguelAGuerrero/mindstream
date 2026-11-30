@@ -144,10 +144,10 @@ function undo() {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .runbook-data__line { margin-bottom: 8px; }
-.runbook-data__quiet { color: rgba(var(--v-theme-on-surface), 0.65); font-size: 0.9rem; }
+.runbook-data__quiet { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); font-size: 0.9rem; }
 .runbook-data__strong { font-weight: 600; }
 .runbook-data__preview {
   padding: 12px 0;

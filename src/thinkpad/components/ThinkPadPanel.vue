@@ -1368,7 +1368,6 @@ defineExpose({ flushText, dismissSelection });
   background: rgb(var(--v-theme-surface));
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 3px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16), 0 12px 28px rgba(0, 0, 0, 0.14);
   overflow: hidden;
 }
 
@@ -1383,9 +1382,8 @@ defineExpose({ flushText, dismissSelection });
   min-height: var(--thinkpad-chrome-height);
   padding: 4px 8px;
   box-sizing: border-box;
-  background: rgba(168, 176, 190, 0.2);
-  border-bottom: 1px solid rgba(168, 176, 190, 0.32);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  background: rgb(var(--v-theme-surface));
+  border-bottom: var(--ms-border);
 }
 
 .thinkpad-panel--card .thinkpad-panel__body {
@@ -1460,8 +1458,6 @@ defineExpose({ flushText, dismissSelection });
   gap: var(--thinkpad-margin-inset);
   padding-bottom: var(--thinkpad-margin-inset);
   background: rgb(var(--v-theme-surface));
-  /* Bottom edge only — no lateral or top bleed. */
-  box-shadow: 0 6px 8px -6px rgba(0, 0, 0, 0.28);
 }
 
 .thinkpad-panel--card .thinkpad-panel__header .thinkpad-title,
@@ -1516,7 +1512,7 @@ defineExpose({ flushText, dismissSelection });
   border: 0;
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.06);
-  color: rgba(var(--v-theme-on-surface), 0.6);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   font-size: 0.72rem;
   cursor: pointer;
@@ -1603,7 +1599,7 @@ defineExpose({ flushText, dismissSelection });
 }
 
 .thinkpad-title::placeholder {
-  color: rgba(var(--v-theme-on-surface), 0.32);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-weight: 600;
   font-style: normal;
 }
@@ -1651,7 +1647,7 @@ defineExpose({ flushText, dismissSelection });
   float: left;
   height: 0;
   pointer-events: none;
-  color: rgba(var(--v-theme-on-surface), 0.38);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 /* Annotation highlights — painted by the ThinkPadHighlights decoration plugin
@@ -1696,7 +1692,7 @@ defineExpose({ flushText, dismissSelection });
 }
 
 .thinkpad-editor :deep(.thinkpad-theme) {
-  font-weight: 700;
+  font-weight: 600;
   color: rgb(var(--v-theme-primary));
 }
 
@@ -1757,7 +1753,6 @@ defineExpose({ flushText, dismissSelection });
   background: rgb(var(--v-theme-surface));
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   padding: 6px;
   min-width: 210px;
   max-width: min(640px, calc(100vw - 32px));
@@ -1818,7 +1813,7 @@ defineExpose({ flushText, dismissSelection });
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.45);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
   margin-left: auto;
 }
@@ -1843,7 +1838,7 @@ defineExpose({ flushText, dismissSelection });
   border: none;
   border-radius: 5px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.66);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   font-size: 0.72rem;
   cursor: pointer;
@@ -1851,7 +1846,7 @@ defineExpose({ flushText, dismissSelection });
 
 .thinkpad-mini-picker__hide-link:hover {
   background: rgba(var(--v-theme-on-surface), 0.07);
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 /* ── Tag buttons (shared by mini picker + hover picker) ─────────────── */
@@ -1880,7 +1875,7 @@ defineExpose({ flushText, dismissSelection });
 
 .thinkpad-tag-glyph {
   font-size: 1em;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -1921,7 +1916,7 @@ defineExpose({ flushText, dismissSelection });
 /* Thread (no-tag drill) — neutral */
 .thinkpad-tag-btn--thread {
   border-color: rgba(var(--v-border-color), var(--v-border-opacity));
-  color: rgba(var(--v-theme-on-surface), 0.65);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .thinkpad-tag-btn--thread:hover {
   background: rgba(var(--v-theme-on-surface), 0.07);
@@ -1960,7 +1955,6 @@ defineExpose({ flushText, dismissSelection });
   background: rgb(var(--v-theme-surface));
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 8px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
 }
 
 /* Re-open action inside the popover */
@@ -2004,7 +1998,7 @@ defineExpose({ flushText, dismissSelection });
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 4px;
   background: rgb(var(--v-theme-surface));
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   font-family: var(--font-sans);
   line-height: 1;
   cursor: pointer;
@@ -2013,7 +2007,7 @@ defineExpose({ flushText, dismissSelection });
 
 .thinkpad-editor :deep(.thinkpad-block-action__glyph) {
   font-size: 0.74rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .thinkpad-editor :deep(.thinkpad-block-action__label) {
@@ -2126,7 +2120,6 @@ defineExpose({ flushText, dismissSelection });
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 999px;
   background: rgba(var(--v-theme-surface), 0.94);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
 }
 
 .thinkpad-page-nav__btn {

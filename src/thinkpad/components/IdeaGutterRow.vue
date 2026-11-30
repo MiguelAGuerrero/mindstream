@@ -181,7 +181,6 @@ onBeforeUnmount(() => {
 .thinkpad-idea-gutter-row__bulb--open {
   background: rgba(var(--v-theme-primary), 0.14);
   border-color: rgba(var(--v-theme-primary), 0.55);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
 }
 
 .thinkpad-idea-gutter-row__count {
@@ -195,7 +194,7 @@ onBeforeUnmount(() => {
   background: rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-primary));
   font-size: 0.55rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 12px;
   text-align: center;
 }
@@ -228,7 +227,6 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 10px;
   background: rgb(var(--v-theme-surface));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
   transform: translate(-100%, -50%);
   pointer-events: auto;
 }
@@ -251,7 +249,7 @@ onBeforeUnmount(() => {
 .thinkpad-idea-gutter-preview__symbol {
   flex-shrink: 0;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--font-mono, monospace);
   color: rgb(var(--v-theme-primary));
 }

@@ -167,7 +167,7 @@ function handleNavigateDraft(dir) {
               <p class="overlap-item__source">“{{ item.source }}”</p>
               <p class="overlap-item__arrow">becomes</p>
               <p class="overlap-item__text">{{ item.text }}</p>
-              <v-btn size="small" variant="tonal" color="primary" @click="keep(group, item)">Keep this one</v-btn>
+              <v-btn size="small" variant="outlined" color="primary" @click="keep(group, item)">Keep this one</v-btn>
             </div>
           </div>
         </v-card-text>
@@ -189,7 +189,6 @@ function handleNavigateDraft(dir) {
   border-radius: 999px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface), 0.88);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
 }
 
 .phase-pill__sep {
@@ -211,7 +210,7 @@ function handleNavigateDraft(dir) {
 }
 
 .phase-pill__mode-label--stream {
-  color: rgba(var(--v-theme-on-surface), 0.48);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .phase-pill__mode-label--reflect {
@@ -305,7 +304,7 @@ function handleNavigateDraft(dir) {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
@@ -324,7 +323,7 @@ function handleNavigateDraft(dir) {
   font-family: var(--font-sans);
   font-size: 0.7rem;
   font-weight: 500;
-  color: rgba(var(--v-theme-on-surface), 0.62);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   white-space: nowrap;
   padding-inline: 2px;
   user-select: none;
