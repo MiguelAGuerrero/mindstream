@@ -6,6 +6,8 @@
 - `reports/goals-starters-research-making.md`
 - `reports/goals-starters-research-refining.md`
 
+**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Its recommendations are not yet applied; see the roadmap's Revision 47.
+
 **How sure the grounding is.** The research agents could not open source pages: the session's network blocked them (Wikipedia, PubMed, DTIC, the Design Council, lizlerman.com and others). Every method below is grounded in search summaries of its sources, not in the sources read in full. The reports list the URLs to check. The prompts are ours: they put the methods into plain words and are meant to be tried, not treated as settled.
 
 ## Contents
