@@ -21,11 +21,17 @@ import { useSessionRunStore } from "./focus/store/sessionRunStore";
 import { useWorkflowStore } from "./workflows/store/workflowStore";
 import { useShelfStore } from "./shelf/shelfStore";
 import { useHandoffStore } from "./handoff/handoffStore";
+import { useRunbookStore } from "./runbook/store/runbookStore";
 import thinkpad from "./thinkpad/lifecycle";
 import focus from "./focus/lifecycle";
 import workflows from "./workflows/lifecycle";
 import shelf from "./shelf/lifecycle";
 import handoff from "./handoff/lifecycle";
+import runbook from "./runbook/lifecycle";
+import { openLoopsForRunbook } from "./runbook/openLoops";
+import { editRoutine, runVerb } from "./engine/run";
+import { beginDraft, draftEdit } from "./engine/draft";
+import { emptyData } from "./engine/types";
 import { createPad, setPadText, enterReflect, drillIntoSpan, openLoopsFor } from "./thinkpad/domain/padDomain";
 import { openLoopsForContexts } from "./focus/model/openLoops";
 import { makeTestEnv } from "./thinkpad/domain/__testkit__";
@@ -36,6 +42,7 @@ const TOOLS = [
   { name: "workflows", manifest: workflows, useStore: useWorkflowStore },
   { name: "shelf", manifest: shelf, useStore: useShelfStore },
   { name: "handoff", manifest: handoff, useStore: useHandoffStore },
+  { name: "runbook", manifest: runbook, useStore: useRunbookStore },
 ];
 
 function stubLocalStorage() {
@@ -103,8 +110,22 @@ describe("rows reported as unfinished", () => {
     const accepted = handoffs.create({ replyTo: { tool: "thinkpad", ref: "t:2" }, to: { tool: "focus" }, want: "step-through", text: "Accepted" });
     handoffs.accept(accepted.id, "focus", "ctx:1");
 
+    // The runbook: a routine with a run left open, a one-off task, and a draft with a change in it.
+    let n = 0;
+    const rbEnv = { now: env.now, id: () => `rb${n++}` };
+    let data = emptyData();
+    const made = runVerb(data, { kind: "new", words: "Ship it" }, rbEnv);
+    data = made.data;
+    data = editRoutine(data, made.routineId, { kind: "addStep", text: "Draft it" }, rbEnv).data;
+    data = runVerb(data, { kind: "start", routineId: made.routineId }, rbEnv).data;
+    data = runVerb(data, { kind: "task", words: "Call the bank" }, rbEnv).data;
+    data = beginDraft(data, made.routineId, rbEnv).data;
+    data = draftEdit(data, made.routineId, { seq: made.routineId, edit: { kind: "addStep", text: "Write it" } }, rbEnv).data;
+
+    expect(openLoopsForRunbook(data).map((l) => l.id)).toHaveLength(3);
     return [
       ...openLoopsFor(pad).map((loop) => ({ loop, store: usePadStore() })),
+      ...openLoopsForRunbook(data).map((loop) => ({ loop, store: useRunbookStore() })),
       ...openLoopsForContexts(contexts).map((loop) => ({ loop, store: useSessionRunStore() })),
       ...handoffs.openLoops.map((loop) => ({ loop, store: handoffs })),
       { pending },
@@ -113,7 +134,7 @@ describe("rows reported as unfinished", () => {
 
   it("each say how they end: an action Home can run, or the place they open", () => {
     const rows = sampleLoops();
-    expect(rows.length).toBeGreaterThanOrEqual(5);
+    expect(rows.length).toBeGreaterThanOrEqual(8);
     for (const { loop, store } of rows) {
       const label = `${loop.tool} row "${loop.title}" (${loop.next})`;
       if (loop.endsAt !== undefined) {
