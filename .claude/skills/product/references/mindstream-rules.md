@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 46 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 47 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -29,7 +29,7 @@ A thinking workspace: a suite of independent tools that help one person process 
 - **The Focus runner** is a stepper. One focus in view; decompose it into a smaller one; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
 - **Workflows** is the routine library ("Routines" on screen since Revision 46), a tool with its own page (`/workflows`): routines kept in the runbook store, found, edited (Edit, then Save or Cancel) and started there. Asked for steps, it answers with a routine's steps: ThinkPad writes them as headings; Focus runs the routine itself at the step that asked.
 - More tools may join.
-- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Slice 3 (Revision 45): Focus is the run view on the runbook store; `sessionRunStore` is retired and Focus's old contexts were brought in once as runs. Slice 4 (Revision 46): Workflows is the routine library on the same store; the workflow store is retired and the old workflows were brought in once as routines (or the starter routines, into a library never seeded); a workflow's gap line, version and `produces` are routine fields. Handoffs and the shelf stay in localStorage until slice 5.
+- **The runbook merge** (Revision 43). Mindstream absorbs the runbook app (repo `wanderment`). Its engine (`src/engine/`, TypeScript, pure, with its own tests) becomes the model for routines and runs: Focus becomes the run view on it, Workflows becomes the routine library, ThinkPad stays, handoff gains an artifact field. Built in eight slices (roadmap Phase 6); slice 1 (the engine) and slice 2 (its IndexedDB database `mindstream_runbook`, the Pinia store `src/runbook/store/runbookStore.js`, and the importer of runbook backups on the unlinked `/runbook` page) are built (Revision 44). Slice 3 (Revision 45): Focus is the run view on the runbook store; `sessionRunStore` is retired and Focus's old contexts were brought in once as runs. Slice 4 (Revision 46): Workflows is the routine library on the same store; the workflow store is retired and the old workflows were brought in once as routines (or the starter routines, into a library never seeded); a workflow's gap line, version and `produces` are routine fields. Slice 5 (Revision 47): handoffs and the shelf live in `mindstream_runbook` beside the runs (moved once from localStorage); a run's step asks other tools and can wait on several requests; replies land as content (an artifact of words or a link) on the step and in ThinkPad's thread; one tap from a waiting step to the item that answers it and back (`asked=`); time is recorded quietly as a run's sittings when the setting is on (off by default).
 
 Phases 0 and 1 are done (Revisions 9 and 13); Phase 2's exit test passed (Revision 27), with tag shortcuts and pins waiting on decisions. Phase 4's exit test passed (Revision 28). Phase 3 is built except the multi-tool layout (dropped); its exit test (a) was not run (Revision 30). What is built (roadmap Revision 8): the runner persists and holds plans of steps with decision steps; the message in §4 is real in `src/handoff/` (a store plus a registry of `want` verbs, not yet the shell's layout, "Send to…" or shelf); bridges exist between ThinkPad, the runner and the library.
 
@@ -82,6 +82,8 @@ Message = {
   inReplyTo: id,
   outcome: "resolved" | "question" | "abandoned",
   notes: [],       // plain lines that qualify the result
+  artifact: null,  // optional { words?, link?: { name, where } } (Revision 47); only an http(s) link opens
+  at: null,        // when the reply was written (Revision 47)
 }
 ```
 
@@ -137,6 +139,8 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Defaults settled in Revision 29:** the runner's opt-in Reflect button stays; the typed thesis on resolve stays; a decision step does not branch; receivers never read the library (they ask with choose-steps; only the library page writes).
 - **Reflection is not an app feature.** Nothing prompts it. It is a step or a workflow the person chooses.
 - **Human executes.** No AI agent in this horizon. If revisited, an agent would be one more tool behind the shell.
+- **Time is recorded quietly, off by default** (Revision 47): a run's sittings, opened when it is taken up and closed when it is put down, kept by the runbook store (never `run.ts`). No countdown, alarm, streak or time shown while working; minutes go into replies. Time-boxing is words in a template, never enforced. One engine, two views: Focus is where work is done, Routines where methods are kept.
+- **"question" is sent where a tool genuinely asks back** (Revision 47): ThinkPad's reply column ("Ask back instead"). Every request a run's step sends is answered resolved, question or abandoned; nothing waits for an ended run.
 - **The runbook engine is the model for routines and runs** (Revision 43). Port it, do not rewrite it: `run.ts` is held correct by its tests and fuzz tests. Its rules for callers are in `src/engine/README.md`: pass `env = { now, id }`, never mutate (copy-on-write, identity caches), hold its data in a `shallowRef` replaced whole, and use `policy.ts` for Undo and one run at a time. A finished run has no Undo. The runbook app's retired records (threads, activities) are kept, never deleted or converted.
 - **No shared data model between tools.** Considered and rejected in favour of message passing. The strongest counter-argument (Ink and Switch, "one shared reality") is known; do not re-propose a shared tree without new evidence.
 

@@ -18,17 +18,29 @@ import { isRunning, openRuns, readRoutine } from "../engine/run";
 import { runnerView } from "../engine/runView";
 import { draftOf } from "../engine/draft";
 import { draftChanged, draftChanges } from "./routineMeta";
+import { asksOf } from "./asks";
+import { getTool } from "../handoff/toolRegistry.js";
 
 const own = (records, id) => (Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
-function runNext(data, run) {
-  if (run.reason) return `Paused: ${run.reason}`;
-  const step = runnerView(data, run.id)?.step.words ?? "";
-  if (isRunning(data, run)) return step ? `Running: ${step}` : "Running";
-  return step ? `Continue: ${step}` : "Paused";
+/**
+ * " · waiting on ThinkPad" for a run whose steps wait on other tools (slice 5); "" when none. With the shell's records
+ * (`wire`), a request already answered no longer counts (Focus takes its reply in when the run is next opened).
+ */
+function waitingOn(data, run, wire) {
+  const open = asksOf(own(data.runs, run.id)).filter((a) => !wire || !own(wire.handoffs, a.id)?.reply);
+  const names = [...new Set(open.map((a) => getTool(a.to ?? own(wire?.handoffs, a.id)?.to?.tool)?.name ?? "another tool"))];
+  return names.length ? ` · waiting on ${names.join(", ")}` : "";
 }
 
-export function openLoopsForRunbook(data) {
+function runNext(data, run, wire) {
+  if (run.reason) return `Paused: ${run.reason}${waitingOn(data, run, wire)}`;
+  const step = runnerView(data, run.id)?.step.words ?? "";
+  if (isRunning(data, run)) return `${step ? `Running: ${step}` : "Running"}${waitingOn(data, run, wire)}`;
+  return `${step ? `Continue: ${step}` : "Paused"}${waitingOn(data, run, wire)}`;
+}
+
+export function openLoopsForRunbook(data, wire = null) {
   if (!data?.runs || !data?.routines) return [];
   const runs = openRuns(data).map((run) => {
     const routine = readRoutine(data, run.routineId);
@@ -38,7 +50,7 @@ export function openLoopsForRunbook(data) {
       tool: "focus",
       id: `run:${run.id}`,
       title: run.label ? `${words} · ${run.label}` : words,
-      next: runNext(data, run),
+      next: runNext(data, run, wire),
       where: "Focus",
       place: { run: run.id },
     };

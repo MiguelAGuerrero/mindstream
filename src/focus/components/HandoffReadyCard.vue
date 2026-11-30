@@ -1,6 +1,6 @@
 <script setup>
 // "Ready to start" screen for a task handed to Focus. The task is prefilled;
-// the user chooses to begin (the timer never auto-starts).
+// the user chooses to begin (nothing starts on its own).
 defineProps({
   title: { type: String, default: "" },
   notes: { type: String, default: "" },

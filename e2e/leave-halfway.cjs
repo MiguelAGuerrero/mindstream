@@ -417,7 +417,185 @@ const FLOWS = {
     await goHome(page);
     check(!(await pickUp(page)).length, `Home lists something: ${JSON.stringify(await pickUp(page))}`);
   },
+
+  // Runbook merge, slice 5: a run's step asks another tool; replies land as content; the shell's records moved; time.
+  "a step that asked ThinkPad and was walked away from waits on Home, and stops waiting from there": async (page) => {
+    await newFocus(page, "Plan the talk");
+    await askFromStep(page, "Think it through in ThinkPad");
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await page.locator("#reply-words").waitFor({ state: "attached", timeout: 8000 });
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.some((r) => /Waiting on ThinkPad/.test(r)), `expected a Waiting on ThinkPad row, saw ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Running: Plan the talk · waiting on ThinkPad/.test(r)), `the run does not say what it waits on: ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).some((r) => /Waiting on ThinkPad/.test(r)), "the wait did not survive a reload");
+    await tap(page, page.getByRole("button", { name: "Stop waiting" }));
+    const after = await pickUp(page);
+    check(!after.some((r) => /aiting on/.test(r)), `still waiting after Stop waiting: ${JSON.stringify(after)}`);
+  },
+
+  "a step that asked ThinkPad is answered later: the words and the link land on the step, one tap there and back": async (page) => {
+    await newFocus(page, "Outline the talk");
+    await askFromStep(page, "Think it through in ThinkPad");
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await goHome(page);
+    // Later: from the run, the waiting step opens the pad that answers it.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Outline the talk" }));
+    const chip = page.locator(".srun-ask", { hasText: "Waiting on ThinkPad" });
+    await chip.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "1-waiting-step");
+    await tap(page, chip, { at: "start" });
+    await page.waitForURL(/thinkpad/, { timeout: 8000 });
+    await page.locator("#reply-words").waitFor({ state: "attached", timeout: 8000 });
+    await page.locator("#reply-words").fill("Three parts: the problem, the turn, the ask.\nOpen with the bus story.");
+    await page.locator("#reply-link").fill("https://example.com/talk-notes");
+    await page.locator('input[aria-label="Its name"]').fill("Talk notes");
+    await tap(page, page.getByRole("button", { name: /Send back to Focus/ }));
+    // Back on the run, at the step that asked, with what came back as content.
+    await page.waitForURL(/focus/, { timeout: 8000 });
+    const given = page.locator(".srun-given", { hasText: "From ThinkPad" });
+    await given.waitFor({ state: "visible", timeout: 8000 });
+    check(/Open with the bus story/.test(await given.innerText()), "the reply's words are not on the step");
+    check((await given.locator('a[href="https://example.com/talk-notes"]').count()) === 1, "the link does not open");
+    await shot(page, "2-reply-artifact-on-card");
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Outline the talk" }));
+    await page.locator(".srun-given", { hasText: "From ThinkPad" }).waitFor({ state: "visible", timeout: 8000 });
+  },
+
+  "a step's request turned down comes back to the run and leaves nothing waiting": async (page) => {
+    await newFocus(page, "Plan the move");
+    await askFromStep(page, "Choose a routine in Routines");
+    await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    await page.waitForURL(/focus/, { timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "Plan the move" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-ask").count()), "the step still shows a wait");
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(rows)}`);
+  },
+
+  "a focus request from ThinkPad finished with a link lands in the thread as content": async (page) => {
+    await padWithThread(page);
+    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await tap(page, page.getByRole("button", { name: "Start focus" }));
+    await page.locator(".srun-focus").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Keep words or a link" }));
+    await page.locator(".v-dialog textarea").first().fill("Weigh in on Mondays only.");
+    await page.getByLabel("Where: a link, or a place in words").fill("https://example.com/plan");
+    await page.getByLabel("Link name (optional)").fill("The plan");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await tap(page, page.getByRole("button", { name: /^Done/ }));
+    await page.waitForTimeout(600);
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Leave-halfway check" }).or(page.locator(".home-loops__row").first()));
+    await page.locator(".ProseMirror", { hasText: "From Focus" }).first().waitFor({ state: "visible", timeout: 8000 });
+    const text = await page.locator(".ProseMirror").first().innerText();
+    check(/Weigh in on Mondays only/.test(text) && /The plan/.test(text), `the reply did not land as content: ${text}`);
+    await shot(page, "3-reply-in-thinkpad");
+    // Landed once: opened again after a reload, it is not written again.
+    await page.reload();
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Leave-halfway check" }).or(page.locator(".home-loops__row").first()));
+    await page.locator(".ProseMirror", { hasText: "From Focus" }).first().waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(800);
+    const again = await page.locator(".ProseMirror").first().innerText();
+    check((again.match(/From Focus/g) ?? []).length <= 1, "the reply landed twice");
+  },
+
+  "requests and the shelf in localStorage move into the runbook once, and the old keys are left as they were": async (page) => {
+    await page.goto(`${BASE}/mindstream-icon.svg`);
+    const blob = JSON.stringify({ schemaVersion: 1, handoffs: [
+      { id: "ho:old:1", createdAt: "2026-11-20T10:00:00.000Z", kind: "request", text: "Old ask", context: [], want: "step-through", replyTo: { tool: "thinkpad", ref: "gone-thread" }, tag: null, to: { tool: "focus" }, consumedAt: null, reply: null },
+    ] });
+    const shelf = JSON.stringify([{ id: "shelf:old", text: "Call the framer", from: "focus", at: "2026-11-20T10:00:00.000Z" }]);
+    await page.evaluate(([b, s]) => { localStorage.setItem("mindstream.handoffs.v1", b); localStorage.setItem("mindstream.shelf", s); }, [blob, shelf]);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Waiting on Focus/.test(r)), `the old request was not brought in: ${JSON.stringify(await pickUp(page))}`);
+    check(/Call the framer/.test(await page.locator('section[aria-label="Shelf"]').innerText()), "the shelf was not brought in");
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).filter((r) => /Waiting on Focus/.test(r)).length === 1, "brought in twice");
+    // Ended here, it stays ended: the old key is not read again.
+    await tap(page, page.getByRole("button", { name: "Stop waiting" }));
+    await tap(page, page.getByRole("button", { name: "Remove from the shelf" }));
+    await page.reload();
+    await page.waitForTimeout(800);
+    check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), "the old request came back");
+    check(!(await page.locator('section[aria-label="Shelf"]').count()), "the shelf item came back");
+    const kept = await page.evaluate(() => [localStorage.getItem("mindstream.handoffs.v1"), localStorage.getItem("mindstream.shelf")]);
+    check(kept[0] === blob && kept[1] === shelf, "the old localStorage keys were changed");
+  },
+
+  "time turned on and a sitting left open is closed at the run's last touch, and Home still lists the run": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    await tap(page, page.locator('[aria-label="Focus settings"]'));
+    await tap(page, page.getByLabel("Record time on runs"));
+    await shot(page, "4-setting");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    await newFocus(page, "Sand the shelf", { from: "here" });
+    check(!(await page.locator(".srun-note").innerText()).match(/\bmin\b/), "time is shown while working");
+    await page.waitForTimeout(600);
+    const runs = () => page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_runbook");
+      open.onsuccess = () => {
+        const all = open.result.transaction("runs").objectStore("runs").getAll();
+        all.onsuccess = () => { open.result.close(); resolve(all.result); };
+      };
+    }));
+    const [run] = (await runs()).filter((r) => !r.endedAt);
+    check(run?.sittings?.length === 1 && !run.sittings[0].to, `no open sitting: ${JSON.stringify(run?.sittings)}`);
+    // Walked away for two hours (the run last touched then), and the app opened again.
+    const touched = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+    await page.evaluate(([id, t]) => new Promise((resolve) => {
+      const open = indexedDB.open("mindstream_runbook");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("runs", "readwrite");
+        const store = tx.objectStore("runs");
+        const get = store.get(id);
+        get.onsuccess = () => {
+          const r = get.result;
+          store.put({ ...r, touchedAt: t, sittings: [{ ...r.sittings[0], from: new Date(Date.parse(t) - 600000).toISOString() }] });
+        };
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    }), [run.id, touched]);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Sand the shelf/.test(r)), "the run is not on Home");
+    const [after] = (await runs()).filter((r) => r.id === run.id);
+    check(after.sittings[0].to === touched && after.sittings[0].cut === true, `not closed at the last touch: ${JSON.stringify(after.sittings)}`);
+  },
 };
+
+/** In Focus: a new one-off focus with these words, running. */
+async function newFocus(page, words, { from = "focus" } = {}) {
+  if (from === "focus") await page.goto(`${BASE}/focus`);
+  const field = page.locator(".session-runner textarea, .session-runner input").first();
+  await field.waitFor({ state: "visible", timeout: 8000 });
+  await field.fill(words);
+  await field.press("Enter");
+  await page.locator(".srun-focus", { hasText: words }).waitFor({ state: "visible", timeout: 8000 });
+}
+
+/** On a run's card: Ask…, then one of the tools' verbs. */
+async function askFromStep(page, label) {
+  await tap(page, page.getByRole("button", { name: "Ask…" }));
+  await tap(page, page.locator(".ask-sheet__option", { hasText: label }));
+}
+
+/** A screenshot for the slice's report (E2E_SHOTS=<dir>), at phone size. */
+async function shot(page, name) {
+  if (!process.env.E2E_SHOTS) return;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: require("node:path").join(process.env.E2E_SHOTS, `${name}.png`) });
+}
 
 /** In a run's card: End, then confirm (End is final). */
 async function endRun(page) {

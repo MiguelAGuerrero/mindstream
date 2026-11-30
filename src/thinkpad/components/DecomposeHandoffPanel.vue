@@ -1,50 +1,69 @@
 <script setup>
-// A column beside the pad, shown while another tool is waiting on a reply
-// (a "think" request). Think on the pad as usual; list the steps here (list lines on
-// the pad are suggested for you) and send them back. It is its own column so it
-// never takes height from the pad, and renders nothing when no one is waiting.
+// A column beside the pad, shown while another tool is waiting on a reply (a
+// "think" request). Think on the pad as usual, then send back what came of it
+// (slice 5): the words (the pad's prose is suggested for you), a link if the
+// thinking made or found one, and steps when it came to some (list lines on the
+// pad are suggested). Or ask back a sharper question, or drop it. Every way
+// out, and "Back to …" (which leaves it waiting), returns to the item that
+// asked. It is its own column so it never takes height from the pad, and
+// renders nothing when no one is waiting.
 import { computed, ref, watch } from "vue";
 import { usePadStore } from "../store/padStore";
 import { useDecomposeHandoff } from "../composables/useDecomposeHandoff";
-import { itemsFromDraft, itemsFromPadText } from "../domain/decomposeReturn.js";
+import { itemsFromDraft, itemsFromPadText, proseFromPadText } from "../domain/decomposeReturn.js";
 import { getTool } from "../../handoff/toolRegistry.js";
 
 const padStore = usePadStore();
 const decompose = useDecomposeHandoff();
 
+const words = ref("");
 const draft = ref("");
-// Until you type in the field, it follows the list lines on the pad.
-const touched = ref(false);
+const linkName = ref("");
+const linkWhere = ref("");
+// Until you type in a field, it follows the pad.
+const touched = ref({ words: false, steps: false });
 const padText = computed(() => padStore.currentPad?.doc?.text ?? "");
 
 watch(
   () => decompose.open.value?.id,
   () => {
-    touched.value = false;
+    touched.value = { words: false, steps: false };
+    words.value = proseFromPadText(padText.value);
     draft.value = itemsFromPadText(padText.value).join("\n");
+    linkName.value = linkWhere.value = "";
   },
   { immediate: true },
 );
 watch(padText, (text) => {
-  if (!touched.value) draft.value = itemsFromPadText(text).join("\n");
+  if (!touched.value.words) words.value = proseFromPadText(text);
+  if (!touched.value.steps) draft.value = itemsFromPadText(text).join("\n");
 });
 
 const count = computed(() => itemsFromDraft(draft.value).length);
+const canSend = computed(() => !!words.value.trim() || !!linkWhere.value.trim() || count.value > 0);
 const handoff = computed(() => decompose.open.value);
 // What asked, named through the shell's registry (never hard-coded here).
 const askerName = computed(() => getTool(handoff.value?.replyTo?.tool)?.name ?? "the tool that asked");
 const contextLine = computed(() => (handoff.value?.context ?? []).join(" › "));
 
-function onInput(event) {
-  touched.value = true;
+function onWords(event) {
+  touched.value = { ...touched.value, words: true };
+  words.value = event.target.value;
+}
+function onSteps(event) {
+  touched.value = { ...touched.value, steps: true };
   draft.value = event.target.value;
 }
+const link = () => (linkWhere.value.trim() ? { name: linkName.value, where: linkWhere.value } : null);
 function send() {
-  decompose.returnSteps(draft.value);
+  decompose.replyWith({ words: words.value, link: link(), steps: draft.value });
+}
+function askBack() {
+  decompose.replyWith({ words: words.value, question: true });
 }
 
 function jumpToReply() {
-  const field = document.getElementById("decompose-steps");
+  const field = document.getElementById("reply-words");
   field?.scrollIntoView({ behavior: "smooth", block: "center" });
   field?.focus({ preventScroll: true });
 }
@@ -61,25 +80,44 @@ function jumpToReply() {
     </div>
   </v-col>
   <v-col v-if="handoff" cols="12" md="auto" class="decompose-col">
-    <aside class="decompose-panel" :aria-label="`Steps to send back to ${askerName}`">
+    <aside class="decompose-panel" :aria-label="`Reply to ${askerName}`">
       <header class="decompose-panel__head">
         <span class="decompose-panel__eyebrow">ASKED BY {{ askerName.toUpperCase() }}</span>
         <span class="decompose-panel__task" :title="handoff.text">{{ handoff.text }}</span>
         <span v-if="contextLine" class="decompose-panel__notes" :title="contextLine">{{ contextLine }}</span>
+        <v-btn class="decompose-panel__back" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="decompose.backToAsker()">
+          Back to {{ askerName }}
+        </v-btn>
       </header>
 
-      <label class="decompose-panel__label" for="decompose-steps">One step per line, in order</label>
+      <label class="decompose-panel__label" for="reply-words">What came of it, in your words</label>
+      <textarea
+        id="reply-words"
+        class="decompose-panel__input decompose-panel__input--words"
+        :value="words"
+        placeholder="What you think now, what you decided, or what you found"
+        @input="onWords"
+      />
+
+      <label class="decompose-panel__label" for="reply-link">A link or a place (optional)</label>
+      <input id="reply-link" v-model="linkWhere" class="decompose-panel__line" placeholder="https://… or where it is" />
+      <input v-if="linkWhere.trim()" v-model="linkName" class="decompose-panel__line" aria-label="Its name" placeholder="Its name (optional)" />
+
+      <label class="decompose-panel__label" for="decompose-steps">Steps, one per line (optional)</label>
       <textarea
         id="decompose-steps"
         class="decompose-panel__input"
         :value="draft"
         placeholder="1. First small step&#10;2. Next step"
-        @input="onInput"
+        @input="onSteps"
       />
 
       <footer class="decompose-panel__actions">
-        <v-btn color="primary" variant="flat" block :disabled="!count" @click="send">
-          Send {{ count || "" }} {{ count === 1 ? "step" : "steps" }} back to {{ askerName }}
+        <v-btn color="primary" variant="flat" block :disabled="!canSend" @click="send">
+          Send back to {{ askerName }}<template v-if="count"> · {{ count }} {{ count === 1 ? "step" : "steps" }}</template>
+        </v-btn>
+        <v-btn variant="tonal" block size="small" :disabled="!words.trim()" title="Send your words back as a sharper question" @click="askBack">
+          Ask back instead
         </v-btn>
         <v-btn variant="text" block size="small" @click="decompose.drop()">Drop and go back</v-btn>
       </footer>
@@ -179,6 +217,26 @@ function jumpToReply() {
   border-radius: 6px;
 }
 
+.decompose-panel__input--words {
+  min-height: 6rem;
+}
+
+.decompose-panel__line {
+  padding: 8px 12px;
+  font: inherit;
+  font-family: var(--font-sans);
+  color: rgb(var(--v-theme-on-surface));
+  background: transparent;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 6px;
+}
+
+.decompose-panel__back {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.decompose-panel__line:focus-visible,
 .decompose-panel__input:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 1px;
@@ -197,7 +255,7 @@ function jumpToReply() {
   }
 
   .decompose-panel__input {
-    min-height: 10rem;
+    min-height: 7rem;
   }
 }
 </style>

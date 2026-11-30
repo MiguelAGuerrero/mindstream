@@ -1,7 +1,12 @@
+// The handoff store over the runbook's database (slice 5: requests live in `mindstream_runbook`, store `handoffs`), with
+// a fresh fake IndexedDB per test. "A reload" is a new Pinia reading the same database.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
 import { createPinia, setActivePinia } from "pinia";
 import { useHandoffStore } from "./handoffStore.js";
 import { useShelfStore } from "../shelf/shelfStore.js";
+import { useRunbookStore } from "../runbook/store/runbookStore.js";
+import { loadMeta } from "../runbook/persistence/runbookDb.js";
 
 function stubLocalStorage() {
   const map = new Map();
@@ -28,10 +33,25 @@ const thinkRequest = () => ({
   text: "Ship the timer UI change",
 });
 
-function freshStore() {
+let pages = [];
+/** A fresh page: what earlier pages wrote is saved first, then a new Pinia reads the database. */
+async function freshStore() {
+  await Promise.all(pages.map((p) => p.whenSaved()));
   setActivePinia(createPinia());
-  return useHandoffStore();
+  pages.push(useRunbookStore());
+  const s = useHandoffStore();
+  expect(s.create(input())).toBe(null); // nothing before the database is read
+  expect(await s.hydrate()).toBe(true);
+  return s;
 }
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+});
+afterEach(async () => {
+  await Promise.all(pages.map((p) => p.whenSaved()));
+  pages = [];
+});
 
 describe("handoffStore", () => {
   beforeEach(() => stubLocalStorage());
@@ -39,8 +59,8 @@ describe("handoffStore", () => {
     delete globalThis.localStorage;
   });
 
-  it("creates a request and consumes it exactly once", () => {
-    const s = freshStore();
+  it("creates a request and consumes it exactly once", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(h.id).toMatch(/^ho:/);
     expect(s.accept(h.id, "focus", "work:1").text).toBe("Do the thing");
@@ -48,16 +68,16 @@ describe("handoffStore", () => {
     expect(s.peek(h.id, "focus")).toBe(null);
   });
 
-  it("peek does not consume", () => {
-    const s = freshStore();
+  it("peek does not consume", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(s.peek(h.id, "focus")).not.toBe(null);
     expect(s.peek(h.id, "focus")).not.toBe(null);
     expect(s.accept(h.id, "focus", "work:1")).not.toBe(null);
   });
 
-  it("returns null for invalid input, and for missing, undefined or garbage ids", () => {
-    const s = freshStore();
+  it("returns null for invalid input, and for missing, undefined or garbage ids", async () => {
+    const s = await freshStore();
     expect(s.create({ ...input(), text: "" })).toBe(null);
     expect(s.create()).toBe(null);
     for (const id of [undefined, null, "", "garbage", 42, {}, ["ho:1"]]) {
@@ -66,16 +86,16 @@ describe("handoffStore", () => {
     }
   });
 
-  it("does not deliver to a tool that is not the receiver", () => {
-    const s = freshStore();
+  it("does not deliver to a tool that is not the receiver", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(s.peek(h.id, "thinkpad")).toBe(null);
     expect(s.accept(h.id, "thinkpad", "work:1")).toBe(null);
     expect(s.peek(h.id, "focus")).not.toBe(null);
   });
 
-  it("replies once and ignores invalid ones", () => {
-    const s = freshStore();
+  it("replies once and ignores invalid ones", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(s.reply(h.id, { outcome: "nope" })).toBe(false);
     expect(s.reply("missing", { outcome: "resolved" })).toBe(false);
@@ -84,8 +104,8 @@ describe("handoffStore", () => {
     expect(s.summaryFor("thinkpad", "thread:1")).toMatchObject({ sessions: 1, minutes: 25, lastText: "done" });
   });
 
-  it("summaryFor shows 2 sessions, 50 min for two requests from one ref", () => {
-    const s = freshStore();
+  it("summaryFor shows 2 sessions, 50 min for two requests from one ref", async () => {
+    const s = await freshStore();
     const a = s.create(input());
     const b = s.create(input());
     s.create(input("thread:other"));
@@ -95,41 +115,49 @@ describe("handoffStore", () => {
     expect(s.summaryFor("thinkpad", "thread:other")).toBe(null);
   });
 
-  it("routeFor carries only the request id", () => {
-    const s = freshStore();
+  it("routeFor carries only the request id", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(s.routeFor(h)).toEqual({ name: "focus", query: { handoff: h.id } });
     expect(s.routeFor(null)).toBe(null);
   });
 
-  it("stays consumed after a reload (fresh pinia + hydrate)", () => {
-    const s = freshStore();
+  it("stays consumed after a reload (fresh pinia + hydrate)", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     s.accept(h.id, "focus", "work:1");
     s.reply(h.id, { outcome: "resolved", minutes: 5 });
-    const s2 = freshStore();
-    s2.hydrate();
+    const s2 = await freshStore();
     expect(s2.peek(h.id, "focus")).toBe(null);
     expect(s2.accept(h.id, "focus", "work:1")).toBe(null);
     expect(s2.summaryFor("thinkpad", "thread:1").minutes).toBe(5);
   });
 
-  it("a pending request survives reload until consumed", () => {
-    const s = freshStore();
+  it("a pending request survives reload until consumed", async () => {
+    const s = await freshStore();
     const h = s.create(input());
-    const s2 = freshStore();
+    const s2 = await freshStore();
     expect(s2.peek(h.id, "focus")).not.toBe(null);
   });
 
-  it("skips malformed stored records", () => {
-    const s = freshStore();
-    const h = s.create(input());
-    const raw = JSON.parse(localStorage.getItem("mindstream.handoffs.v1"));
-    raw.handoffs.push({ id: "bad" }, null, "x");
-    localStorage.setItem("mindstream.handoffs.v1", JSON.stringify(raw));
-    const s2 = freshStore();
-    s2.hydrate();
-    expect(s2.handoffs.map((x) => x.id)).toEqual([h.id]);
+  it("brings the localStorage requests and shelf in once, skipping malformed ones, and leaves the keys as they were", async () => {
+    const good = { id: "ho:old:1", createdAt: "2026-11-01T10:00:00.000Z", replyTo: { tool: "thinkpad", ref: "t:1" }, to: { tool: "focus" }, want: "step-through", text: "Old one" };
+    const blob = JSON.stringify({ schemaVersion: 1, handoffs: [good, { id: "bad" }, null, "x"] });
+    const shelf = JSON.stringify([{ id: "shelf:1", text: "Kept for later", from: "focus", at: "2026-11-02T10:00:00.000Z" }, { id: 3 }]);
+    localStorage.setItem("mindstream.handoffs.v1", blob);
+    localStorage.setItem("mindstream.shelf", shelf);
+    const s = await freshStore();
+    expect(s.handoffs.map((x) => x.id)).toEqual(["ho:old:1"]);
+    expect(s.waiting.map((x) => x.id)).toEqual(["ho:old:1"]);
+    expect(useShelfStore().items.map((i) => i.text)).toEqual(["Kept for later"]);
+    expect(await loadMeta("wireImport")).toMatchObject({ found: { handoffs: 4, shelf: 2 }, brought: { handoffs: 1, shelf: 1 } });
+    expect(localStorage.getItem("mindstream.handoffs.v1")).toBe(blob);
+    expect(localStorage.getItem("mindstream.shelf")).toBe(shelf);
+    // Answered here; the old key is never read again, so it cannot bring the request back as waiting.
+    s.cancel("ho:old:1", "thinkpad");
+    const s2 = await freshStore();
+    expect(s2.waiting).toEqual([]);
+    expect(s2.handoffs.map((x) => x.id)).toEqual(["ho:old:1"]);
   });
 });
 
@@ -139,8 +167,8 @@ describe("handoffStore: the sender reads its own reply", () => {
     delete globalThis.localStorage;
   });
 
-  it("replyFor returns the reply only to the sender, and only once written", () => {
-    const s = freshStore();
+  it("replyFor returns the reply only to the sender, and only once written", async () => {
+    const s = await freshStore();
     const h = s.create(thinkRequest());
     expect(s.replyFor(h.id, "focus")).toBe(null);
     s.accept(h.id, "thinkpad", "work:1");
@@ -150,16 +178,16 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.replyFor("nope", "focus")).toBe(null);
   });
 
-  it("get is readable by sender and receiver only", () => {
-    const s = freshStore();
+  it("get is readable by sender and receiver only", async () => {
+    const s = await freshStore();
     const h = s.create(thinkRequest());
     expect(s.get(h.id, "focus").id).toBe(h.id);
     expect(s.get(h.id, "thinkpad").id).toBe(h.id);
     expect(s.get(h.id, "workflows")).toBe(null);
   });
 
-  it("accept binds the request to the work made for it; openFor finds it until a reply lands", () => {
-    const s = freshStore();
+  it("accept binds the request to the work made for it; openFor finds it until a reply lands", async () => {
+    const s = await freshStore();
     const h = s.create(thinkRequest());
     expect(s.openFor("thinkpad", "pad:1")).toBe(null);
     expect(s.accept(h.id, "focus", "pad:1")).toBe(null); // not the tool it was sent to
@@ -170,8 +198,8 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.openFor("thinkpad", "pad:1")).toBe(null);
   });
 
-  it("cancel stops a request nobody has accepted and ends it as abandoned", () => {
-    const s = freshStore();
+  it("cancel stops a request nobody has accepted and ends it as abandoned", async () => {
+    const s = await freshStore();
     const h = s.create(thinkRequest());
     expect(s.cancel(h.id, "thinkpad")).toBe(false);
     expect(s.cancel(h.id, "focus")).toBe(true);
@@ -179,8 +207,8 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.replyFor(h.id, "focus")).toMatchObject({ outcome: "abandoned" });
   });
 
-  it("cancel keeps a reply the receiver already sent", () => {
-    const s = freshStore();
+  it("cancel keeps a reply the receiver already sent", async () => {
+    const s = await freshStore();
     const h = s.create(thinkRequest());
     s.accept(h.id, "thinkpad", "work:1");
     s.reply(h.id, { outcome: "resolved", steps: ["a"] });
@@ -188,8 +216,8 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.replyFor(h.id, "focus").outcome).toBe("resolved");
   });
 
-  it("decline turns a request down: it cannot be accepted and ends as abandoned", () => {
-    const s = freshStore();
+  it("decline turns a request down: it cannot be accepted and ends as abandoned", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     expect(s.decline(h.id, "thinkpad")).toBe(false); // only the tool it was sent to
     expect(s.waiting.map((w) => w.id)).toEqual([h.id]);
@@ -199,23 +227,23 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.waiting).toEqual([]);
   });
 
-  it("decline leaves a request that was already accepted alone", () => {
-    const s = freshStore();
+  it("decline leaves a request that was already accepted alone", async () => {
+    const s = await freshStore();
     const h = s.create(input());
     s.accept(h.id, "focus", "work:1");
     expect(s.decline(h.id, "focus")).toBe(false);
     expect(s.waiting.map((w) => w.id)).toEqual([h.id]);
   });
 
-  it("declining a one-way send puts its text on the shelf", () => {
-    const s = freshStore();
+  it("declining a one-way send puts its text on the shelf", async () => {
+    const s = await freshStore();
     const h = s.create({ oneWay: true, to: { tool: "focus" }, want: "step-through", text: "Call the bank" });
     expect(s.decline(h.id, "focus")).toBe(true);
     expect(useShelfStore().items.map((i) => i.text)).toEqual(["Call the bank"]);
   });
 
-  it("acceptedBy lists what a tool took and has not answered", () => {
-    const s = freshStore();
+  it("acceptedBy lists what a tool took and has not answered", async () => {
+    const s = await freshStore();
     const a = s.create(input("thread:1"));
     const b = s.create(input("thread:2"));
     s.create(input("thread:3")); // never accepted
@@ -226,16 +254,16 @@ describe("handoffStore: the sender reads its own reply", () => {
     expect(s.acceptedBy("thinkpad")).toEqual([]);
   });
 
-  it("declining a one-way set of steps does not put it on the shelf", () => {
-    const s = freshStore();
+  it("declining a one-way set of steps does not put it on the shelf", async () => {
+    const s = await freshStore();
     const h = s.create({ oneWay: true, to: { tool: "focus" }, want: "step-through", text: "Weekly review", steps: ["Look back", "Look ahead"] });
     expect(s.decline(h.id, "focus")).toBe(true);
     expect(useShelfStore().items).toEqual([]);
     expect(s.waiting).toEqual([]);
   });
 
-  it("waitingFrom lists what a tool sent that is unanswered; summaryFor can be narrowed to one verb", () => {
-    const s = freshStore();
+  it("waitingFrom lists what a tool sent that is unanswered; summaryFor can be narrowed to one verb", async () => {
+    const s = await freshStore();
     const a = s.create(input("thread:1"));
     const b = s.create({ ...input("thread:1"), to: { tool: "workflows" }, want: "choose-steps" });
     expect(s.waitingFrom("thinkpad").map((h) => h.id)).toEqual([a.id, b.id]);
@@ -248,14 +276,14 @@ describe("handoffStore: the sender reads its own reply", () => {
   // The rule (roadmap Revisions 40-41): every request ends with an answer.
   // A receiver cannot take one without saying what becomes of it.
   describe("a request cannot be taken and left", () => {
-    it("has no way to take a request without an outcome", () => {
-      const s = freshStore();
+    it("has no way to take a request without an outcome", async () => {
+      const s = await freshStore();
       expect(s.consume).toBeUndefined();
       expect(s.bindTarget).toBeUndefined();
     });
 
-    it("accept refuses a request that expects a reply unless the work is named", () => {
-      const s = freshStore();
+    it("accept refuses a request that expects a reply unless the work is named", async () => {
+      const s = await freshStore();
       const h = s.create(input());
       expect(s.accept(h.id, "focus")).toBe(null);
       expect(s.accept(h.id, "focus", "  ")).toBe(null);
@@ -263,15 +291,15 @@ describe("handoffStore: the sender reads its own reply", () => {
       expect(s.accept(h.id, "focus", "ctx:1")).toBeTruthy();
     });
 
-    it("a one-way send can be accepted without naming work, and never counts as waiting", () => {
-      const s = freshStore();
+    it("a one-way send can be accepted without naming work, and never counts as waiting", async () => {
+      const s = await freshStore();
       const h = s.create({ oneWay: true, to: { tool: "focus" }, want: "step-through", text: "Call the bank" });
       expect(s.accept(h.id, "focus")).toBeTruthy();
       expect(s.waiting).toEqual([]);
     });
 
-    it("answer takes and replies in one step", () => {
-      const s = freshStore();
+    it("answer takes and replies in one step", async () => {
+      const s = await freshStore();
       const h = s.create(thinkRequest());
       expect(s.answer(h.id, "thinkpad", { outcome: "nonsense" })).toBe(null);
       expect(s.peek(h.id, "thinkpad")).toBeTruthy();
@@ -280,7 +308,7 @@ describe("handoffStore: the sender reads its own reply", () => {
       expect(s.waiting).toEqual([]);
     });
 
-    it("every way a request can end leaves nothing waiting", () => {
+    it("every way a request can end leaves nothing waiting", async () => {
       const endings = {
         "declined by the receiver": (s, h) => s.decline(h.id, "focus"),
         "answered at once": (s, h) => s.answer(h.id, "focus", { outcome: "resolved", text: "done" }),
@@ -291,7 +319,7 @@ describe("handoffStore: the sender reads its own reply", () => {
         "the asker is deleted": (s) => s.cancelOrphans("thinkpad", () => false),
       };
       for (const [name, end] of Object.entries(endings)) {
-        const s = freshStore();
+        const s = await freshStore();
         const h = s.create(input());
         expect(s.waiting.map((w) => w.id), name).toEqual([h.id]);
         end(s, h);
@@ -300,8 +328,8 @@ describe("handoffStore: the sender reads its own reply", () => {
       }
     });
 
-    it("settling and cancelling leave live work and live askers alone", () => {
-      const s = freshStore();
+    it("settling and cancelling leave live work and live askers alone", async () => {
+      const s = await freshStore();
       const a = s.create(input("thread:1"));
       const b = s.create(input("thread:2"));
       s.accept(a.id, "focus", "ctx:1");

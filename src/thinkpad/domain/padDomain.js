@@ -75,6 +75,8 @@ export {
   applySlot,
   dropSlot,
   writeStepsInto,
+  landReplyInto,
+  hasLanded,
   withCaveats,
   caveatsFor,
   openLoopsFor,

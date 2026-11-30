@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { createRequest, normalizeHandoffRecord, normalizeReply, summarizeReplies } from "./handoffModel.js";
+import { createRequest, normalizeHandoffRecord, normalizeReply, summarizeReplies, cleanArtifact, newHandoffId } from "./handoffModel.js";
 
 const valid = () => ({
   replyTo: { tool: "thinkpad", ref: "thread:1" },
@@ -123,7 +123,7 @@ describe("summarizeReplies", () => {
   it("aggregates two sessions to 2 sessions and 50 min", () => {
     const a = { ...make(), reply: { outcome: "resolved", minutes: 20, text: "first" } };
     const b = { ...make(), createdAt: "2024-01-02T00:00:00.000Z", reply: { outcome: "abandoned", minutes: 30, text: "second" } };
-    expect(summarizeReplies([b, a])).toEqual({ sessions: 2, minutes: 50, resolved: 1, lastText: "second" });
+    expect(summarizeReplies([b, a])).toEqual({ sessions: 2, minutes: 50, resolved: 1, lastText: "second", timed: true });
   });
 
   it("is null when nothing has a reply", () => {
@@ -146,5 +146,26 @@ describe("one-way Send (roadmap §4.3: a request with no reply address)", () => 
 
   it("survives save and load", () => {
     expect(normalizeHandoffRecord(JSON.parse(JSON.stringify(send())))).toMatchObject({ oneWay: true, replyTo: null });
+  });
+});
+
+describe("artifacts on replies (slice 5)", () => {
+  const request = () => createRequest({ replyTo: { tool: "focus", ref: "r/1" }, to: { tool: "thinkpad" }, want: "think", text: "Outline" }, { id: "ho:1", now: "2026-11-30T10:00:00.000Z" });
+
+  it("keeps words with their lines and a link with a name, drops an empty one", () => {
+    expect(cleanArtifact({ words: "  One\r\n\n\n\nTwo  \n", link: { name: " ", where: " https://x.org/a " } })).toEqual({ words: "One\n\nTwo", link: { name: "https://x.org/a", where: "https://x.org/a" } });
+    expect(cleanArtifact({ words: " ", link: { name: "n" } })).toBe(null);
+    expect(cleanArtifact("words")).toBe(null);
+  });
+
+  it("travels on a reply with when it was written; no minutes when none were counted", () => {
+    const r = normalizeReply({ outcome: "resolved", text: "x", artifact: { link: { name: "Shelf", where: "left of the door" } }, minutes: 0, at: "2026-11-30T11:00:00.000Z" }, request());
+    expect(r).toMatchObject({ artifact: { link: { name: "Shelf", where: "left of the door" } }, at: "2026-11-30T11:00:00.000Z" });
+    expect(r.minutes).toBeUndefined();
+    expect(normalizeReply({ outcome: "question", text: "Which?" }, request())).toMatchObject({ outcome: "question", text: "Which?" });
+  });
+
+  it("mints time-ordered ids", () => {
+    expect(newHandoffId("2026-11-30T10:00:00.000Z", 3) < newHandoffId("2026-11-30T10:00:01.000Z", 0)).toBe(true);
   });
 });

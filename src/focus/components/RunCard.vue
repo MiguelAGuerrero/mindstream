@@ -10,6 +10,13 @@
 // lists what the run has been given; inside a For each, the item this round is
 // on; a step that gives a list a For each goes over has a list editor; on an In
 // any order block, its parts to choose from; on a wait, since when.
+//
+// Slice 5: a step can Ask another tool (the run waits on it: a chip per
+// request, which opens the item that answers it, × stops waiting), and keep
+// words or a link of its own (Give). What came back is shown on the step that
+// asked, as content: the words in full and the link (only an http(s) address
+// opens; anything else is words). What other steps were given is in the values
+// row. A run another tool asked for has one tap back to it.
 import { computed } from "vue";
 import ListField from "./ListField.vue";
 
@@ -17,8 +24,14 @@ const props = defineProps({
   /** The card (runViews.runCard): the engine's runnerView plus Focus's own lines. */
   card: { type: Object, required: true },
   expanded: { type: Boolean, default: false },
-  /** The tool this run was sent to for steps and has not come back from ("" when none). */
-  awaitingTool: { type: String, default: "" },
+  /** The requests the run waits on: { id, tool, words, here } (here: sent from this step). */
+  asks: { type: Array, default: () => [] },
+  /** What the run's steps were given (runViews.givenList). */
+  given: { type: Array, default: () => [] },
+  /** The tool that asked for this run ("" when none): one tap back to it. */
+  backTo: { type: String, default: "" },
+  /** Whether another tool can be asked from a step. */
+  canAsk: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
@@ -32,8 +45,12 @@ const emit = defineEmits([
   "send",
   "toggle-expand",
   "dismiss-reason",
-  "open-awaiting",
-  "cancel-awaiting",
+  "open-ask",
+  "stop-ask",
+  "ask",
+  "give",
+  "remove-given",
+  "back-to-asker",
   "type",
   "choose",
   "take-part",
@@ -47,6 +64,10 @@ const nextIcon = computed(() => (c.value.next === "done" ? "mdi-check" : "mdi-ar
 /** The fields under the step: a decision's own field is its choices (or a free answer). */
 const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
 const values = computed(() => c.value.values.filter((v) => !v.each && !c.value.fields.some((f) => f.name === v.name)));
+/** What this step was given (shown as content), and what other steps were (in the values row). */
+const givenHere = computed(() => props.given.filter((g) => g.here));
+const givenElsewhere = computed(() => props.given.filter((g) => !g.here && !g.question));
+const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.itemId && !c.value.choose);
 const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
 const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 </script>
@@ -77,18 +98,22 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
             Was waiting on: {{ c.reason }}
           </v-chip>
         </div>
-        <div v-if="awaitingTool" class="srun-waiting">
+        <div v-if="asks.length" class="srun-waiting srun-asks" role="group" aria-label="Waiting on">
           <v-chip
+            v-for="a in asks"
+            :key="a.id"
             size="small"
             variant="tonal"
             color="primary"
             prepend-icon="mdi-timer-sand"
             closable
             close-label="Stop waiting"
-            @click="emit('open-awaiting')"
-            @click:close="emit('cancel-awaiting')"
+            class="srun-ask"
+            :title="`Open it in ${a.tool}`"
+            @click="emit('open-ask', a.id)"
+            @click:close="emit('stop-ask', a.id)"
           >
-            Waiting on {{ awaitingTool }} for steps · open
+            <span class="srun-ask__text">Waiting on {{ a.tool }}<template v-if="!a.here"> for “{{ a.words }}”</template> · open</span>
           </v-chip>
         </div>
         <p class="srun-eyebrow">{{ c.waiting ? "WAITING FOR" : "FOCUSING ON" }}</p>
@@ -97,9 +122,29 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis">Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}. Press “It’s happened” when it has.</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
         <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>
-        <ul v-if="values.length" class="srun-values" aria-label="Values">
+        <!-- What this step was given: by another tool's reply, or kept by you. Content, not a chip. -->
+        <section v-for="g in givenHere" :key="g.id" class="srun-given" :aria-label="`From ${g.from}`">
+          <div class="srun-given__head">
+            <span class="srun-given__from">{{ g.question ? `${g.from} asks back` : `From ${g.from}` }}</span>
+            <v-btn icon="mdi-close" size="x-small" variant="text" :aria-label="`Remove what ${g.from} gave`" @click="emit('remove-given', g.id)" />
+          </div>
+          <p v-if="g.text && g.text !== g.words.split('\n')[0]" class="srun-given__line">{{ g.text }}</p>
+          <p v-if="g.words" class="srun-given__words">{{ g.words }}</p>
+          <p v-if="g.link" class="srun-given__link">
+            <v-icon icon="mdi-link-variant" size="14" />
+            <a v-if="g.link.href" :href="g.link.href" target="_blank" rel="noopener noreferrer">{{ g.link.name }}</a>
+            <span v-else>{{ g.link.name }}</span>
+            <span class="srun-given__where">{{ g.link.href ? g.link.host : g.link.where !== g.link.name ? g.link.where : "" }}</span>
+          </p>
+        </section>
+        <ul v-if="values.length || givenElsewhere.length" class="srun-values" aria-label="Values">
           <li v-for="v in values" :key="`${v.level}:${v.name}`" class="srun-value">
             <span class="srun-value__name">{{ v.name }}</span> {{ v.text }}
+          </li>
+          <li v-for="g in givenElsewhere" :key="g.id" class="srun-value">
+            <span class="srun-value__name">{{ g.step || g.from }}</span>
+            <a v-if="g.link?.href" :href="g.link.href" target="_blank" rel="noopener noreferrer">{{ g.link.name }}</a>
+            <template v-else>{{ g.link?.name ?? g.text ?? g.words.split("\n")[0] }}</template>
           </li>
         </ul>
 
@@ -156,6 +201,9 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
         <v-btn v-if="c.moves.stepOut" size="small" variant="text" prepend-icon="mdi-arrow-up" :title="`Leave ${c.moves.stepOut.name}`" @click="emit('step-out')">Step out</v-btn>
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
         <v-btn v-if="c.canDecompose" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Decompose</v-btn>
+        <v-btn v-if="canAsk && plainStep" size="small" variant="text" prepend-icon="mdi-call-made" @click="emit('ask')">Ask…</v-btn>
+        <v-btn v-if="plainStep" size="small" variant="text" prepend-icon="mdi-link-variant-plus" aria-label="Keep words or a link" @click="emit('give')">Keep</v-btn>
+        <v-btn v-if="backTo" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="emit('back-to-asker')">Back to {{ backTo }}</v-btn>
       </div>
 
       <div class="srun-resolve-row">
@@ -304,6 +352,71 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
 .srun-value__name::after {
   content: ":";
+}
+
+.srun-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.srun-ask {
+  max-width: 100%;
+}
+
+.srun-ask__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srun-given {
+  margin: 0 0 0.75rem;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-inline-start: 2px solid rgba(var(--v-theme-primary), 0.45);
+}
+
+.srun-given__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.srun-given__from {
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.srun-given__line {
+  margin: 0 0 0.25rem;
+  font-weight: 600;
+}
+
+.srun-given__words {
+  margin: 0 0 0.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12em;
+  overflow-y: auto;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.srun-given__link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.srun-given__where {
+  font-size: 0.78rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 .srun-each {

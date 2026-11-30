@@ -55,7 +55,8 @@ export function useWorkflowSlot() {
       }
     }
   }
-  watch(isLoaded, (loaded) => { if (loaded) settle(); }, { immediate: true });
+  // Once both the pads and the requests are read (the requests live in the runbook's database since slice 5).
+  watch([isLoaded, () => handoffs.ready, () => handoffs.handoffs], ([loaded, ready]) => { if (loaded && ready) settle(); }, { immediate: true });
 
   return { canUseWorkflow, useWorkflow, settle };
 }

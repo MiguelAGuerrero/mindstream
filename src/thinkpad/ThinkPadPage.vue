@@ -464,10 +464,10 @@ watch(
                     v-if="focusHandoff.focusSummary.value"
                     size="small"
                     variant="tonal"
-                    prepend-icon="mdi-timer-outline"
+                    prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-timer" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
+                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-format-list-checks" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
                   <v-btn class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-arrow-up-left" title="Back" aria-label="Back" @click="surface.handleAscend()">Back</v-btn>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
                   <span :title="surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">

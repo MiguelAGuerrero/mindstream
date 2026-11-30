@@ -320,6 +320,10 @@ export function normalizePad(value, { now } = {}) {
           .filter((x) => x && typeof x.handoffId === "string" && typeof x.threadId === "string")
           .map((x) => ({ handoffId: x.handoffId, threadId: x.threadId })) }
       : {}),
+    // Replies from other tools already written into a thread (slice 5): their request ids.
+    ...(Array.isArray(value.landed) && value.landed.length
+      ? { landed: value.landed.filter((x) => typeof x === "string" && x).slice(-200) }
+      : {}),
   };
 }
 

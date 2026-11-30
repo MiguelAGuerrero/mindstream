@@ -46,6 +46,7 @@ import {
   applySlot as applySlotOnPad,
   dropSlot as dropSlotOnPad,
   writeStepsInto as writeStepsIntoOnPad,
+  landReplyInto as landReplyIntoOnPad,
   withCaveats as withCaveatsOnPad,
   openLoopsFor as openLoopsForPad,
   exportPadMarkdown as exportPadMarkdownOnPad,
@@ -447,6 +448,21 @@ export const usePadStore = defineStore("pad", {
       if (next === pad) return;
       this.pads = this.pads.map((p) => (p.id === pad.id ? next : p));
       persistPadToDb(next);
+    },
+
+    /**
+     * Write a reply another tool sent back into the thread that asked (slice 5), on whichever pad holds that thread,
+     * once. Returns whether it was written.
+     */
+    landReply({ threadId, handoffId, text } = {}) {
+      if (typeof threadId !== "string" || !threadId) return false;
+      const pad = this.pads.find((p) => padForThreadOnPad(p, threadId));
+      if (!pad) return false;
+      const next = landReplyIntoOnPad(pad, { threadId, handoffId, text }, { now: nowIso(), makeId });
+      if (next === pad) return false;
+      this.pads = this.pads.map((p) => (p.id === pad.id ? next : p));
+      persistPadToDb(next);
+      return true;
     },
 
     /** Remove the shortcut declared for `tag`. */

@@ -52,7 +52,10 @@ function said(r) {
   if (r && !r.ok && r.reason !== "loading") refusal.value = REFUSED[r.reason] ?? REFUSED.cannot;
   return r;
 }
-const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice));
+// Only what was done here: a notice left by another screen (Focus's "Asked Routines…" on the way in) would sit at the top,
+// over the picker's Cancel on a phone.
+const openedAt = Date.now();
+const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice && rb.notice.at >= openedAt ? rb.notice : null));
 function closeNotice() {
   refusal.value = "";
   rb.dismissNotice();
@@ -105,6 +108,14 @@ function remove() {
   <v-main>
     <v-container class="py-8 workflows-page" style="max-width: 880px">
       <template v-if="loaded">
+        <v-btn
+          v-if="handoff.askedBy.value && !handoff.pickRequest.value"
+          class="mb-3"
+          size="small"
+          variant="text"
+          prepend-icon="mdi-arrow-u-left-top"
+          @click="router.push(handoff.askedBy.value.route)"
+        >Back to {{ handoff.askedBy.value.name }}</v-btn>
         <RoutinePicker
           v-if="handoff.pickRequest.value"
           :request="handoff.pickRequest.value"
