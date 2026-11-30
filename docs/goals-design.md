@@ -8,7 +8,7 @@
 - *A vocabulary of types.* Values are named from a fixed set of creative types (question, claim, counterpoint, doubt, source, finding, picture, experiment result…), grouped in families like ThinkPad's moves, so a person chooses rather than names.
 - *A smaller example:* a research document on the state of fitness advice on YouTube.
 
-**Third pass (same day):** the starter routines, the skeleton (*Reach a goal*) and the checkpoints are in `docs/goals-starter-library.md`, grounded in the research in `reports/goals-starters-research-*.md`. Where that file and this one differ (§3's types, §5's skeleton, §8's refinement), that file is newer; §9 there lists the changes.
+**Fourth pass (after the review, agreed by Miguel):** three skeletons, a short recursion, every output read, and the engine work first (§9, §12). **Third pass (same day):** the starter routines, the skeleton (*Reach a goal*) and the checkpoints are in `docs/goals-starter-library.md`, grounded in the research in `reports/goals-starters-research-*.md`. Where that file and this one differ (§3's types, §5's skeleton, §8's refinement), that file is newer; §9 there lists the changes.
 
 ## Contents
 
@@ -157,21 +157,16 @@ Each change keeps its reason and the run and goal it came from. **Make it a rout
 | Need | Engine |
 |---|---|
 | A routine that calls itself | calls; `MAX_DEPTH = 64` (`run.ts:32`); levels named by what they were called with (`runPath`) |
-| Signatures from words | `callIO`; bindings `with {x}`, `{y} as x`, asked when it runs |
 | Base case, and "if" | For each passes straight through an empty list (`foreach.test.ts:250`) |
 | Map and reduce | For each collects one result per item |
 | Open places | `▤ {name}`, and list items holding routines (P-108) |
 | The record | every value given, with its path, and a snapshot of the routines, on an ended run (`record.ts`) |
 
-**Needs:**
+**Does not work as this design needs (found by the review, `reports/goals-design-review.md`; checked against `ioOf`):** a routine's signature is inferred from its words. Every plain step's output is handed back to the caller; an open place adds its name to what the routine asks and nothing to what it gives, so what an open place produces never reaches the goal above. An open place is stepped into with nothing bound, so its routine reads the caller's value of the same name. A For each round cannot see what the round before it gave.
 
-1. **Types as a vocabulary**: the list (§3), and the editor offering it when a step gives a value. Outside the engine (`routineMeta`-like); names stay plain words to the engine.
-2. **Fit**: a pure function on `callIO`.
-3. **Values across runs**: a read over ended runs' records, by type.
-4. **Edit without pausing**: one store action that applies a Plan edit and leaves the run where it stood.
-5. **Outputs with links**: an output's link kept with its words (slice 5's artifact, or the engine's places).
+**Needs, in the engine** (slice 1, §12): declared signatures, bindings on an open place, a carried value, and a test that a mid-run edit reaches later calls. Details in `goals-starter-library.md` §5.4.
 
-The first draft's main engine change, "integrate again", is no longer needed: §5's patterns run on For each over values, which the engine has.
+**Needs, outside the engine:** the type vocabulary and the editor offering it; fit, a pure function on `callIO`; values across runs, a read over records by type; editing a step without pausing the run; outputs with links.
 
 ## 10. Decided, proposed, open
 
@@ -179,12 +174,14 @@ The first draft's main engine change, "integrate again", is no longer needed: §
 
 **Also decided (Revision 47, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
 
+**Also decided (after the review):** three skeletons (Make something, Find something out, Decide something), long at the top with a short recursion; every output read by a later step; open questions settled, chased or kept open on purpose; independent pieces by For each, dependent ones in order; declared signatures, opt-in, that calls honour; bindings on open places; *strength* and *aim* as types; sureness from a short list; grounding on search summaries accepted for a first version.
+
 **Proposed here:** "goal", "sub-goal", "output", and the name "Goals"; the type list in §3; a value's name is its type; "other" as a last resort; types do not travel between tools; the three patterns in §5; the fit rule; values offered across runs by type; Change this step without pausing; Make it a routine; the slices in §12.
 
 **Open:**
 
 1. The words: goal / sub-goal / output, and "Goals" as the tool's name?
-2. The type list: what is missing or wrong? (Is "impression" the right word for the feeling Miguel mentioned?)
+2. The type list: *impression* renamed *feeling* (proposed in the library). Anything else missing or wrong?
 3. Types on the wire: do types stay inside Goals and routines (proposed), or does the message between tools carry them?
 4. Does this tool replace slice 8 (the creative-pursuit template)?
 5. A goal's first run: the fitness website (the stated pilot) or the YouTube research document (this example)?
@@ -206,12 +203,33 @@ Each slice adds flows to `e2e/leave-halfway.cjs`: start a goal and walk away; wa
 
 ## 12. Slices
 
-1. **Pure domain, no screen.** The type list; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers in `src/goals/`, with `lifecycle.js`. Tests only. Includes the engine test that an edit mid-run reaches calls entered after it.
-2. **Typed steps in the routine editor.** Choosing a type when a step gives a value; signatures shown on routines.
-3. **The Goals page.** A goal's tree with each goal's takes and gives, outputs with links, Home's row. Exit test: run the YouTube example two levels deep, record an output, reload and find it; start one and back out at an open place; set it aside from Home.
-4. **Fit when choosing a routine** for an open place.
-5. **Change this step, in place**, with its reason and Undo.
-6. **Earlier outputs offered by type**, and **Make it a routine**.
+Revised after the review: the engine comes first, because no skeleton can run without it. Each slice leaves the app working and has an exit test with both halves.
+
+### Slice 1: the engine carries a goal's inputs and outputs (planned)
+
+**Why first.** Without it, a call hands its caller its working values instead of its output, and an open place gives its routine the wrong input (§9). Everything after builds on it.
+
+**What it does**, in `src/engine/` only, test first, with the ported tests unchanged (the engine's README rule):
+
+1. **Declared signatures, opt-in.** A routine may hold `sig: { takes: [names], gives: [names] }`, kept as part of its record (additive: routines without one, and backups without it, read as today; no `DATA_VERSION` change). When present, `callIO` returns it, so `handBackLevel` hands back only the declared outputs and `inputsFor` copies in only the declared inputs. A Plan edit `signature` sets or clears it (one Undo); `renameValue` renames inside it; `copy` keeps it.
+2. **Bindings on an open place.** A `▤` step may carry `with`, read by `bindingsOf` and set by the `bind` edit, and Step in on it passes them as a call does (today: "as a call with nothing bound", `run.ts:2882`).
+3. **A carried value in a For each.** A block may name values it carries (`carry: [names]`, a Plan edit). Each round starts with what the last round left for those names, and the loop hands back the last round's value for them instead of the collected list. Other names behave as today.
+4. **A test for the inference** that an edit to a routine mid-run reaches a call entered after it.
+
+**Tests written first** (each fails before the change): the review's three probes as tests (a slot's output reaches the caller only when declared; a For each item bound into a slot is the child's input; round 2 sees round 1's carried draft); a declared signature keeps working values out of the caller; an undeclared routine behaves exactly as now; each new edit's Undo restores the data exactly; a backup round-trips `sig`, slot `with` and `carry`; the fuzz tests (`run.fuzz`, `calls.fuzz`, `executions.fuzz`) still pass. `npm run typecheck:engine`.
+
+**Exit test.** Do: `npm test`, `npm run typecheck:engine`, `npm run test:e2e` and `npm run build` pass, and a short skeleton built by hand in a test (Make something with Fix a part) carries a draft through two fixes and hands back only `piece`. Back out: Undo of each new edit restores the routine exactly; a run stopped inside a carrying loop, saved and read back, carries on with the carried value.
+
+**Not in this slice:** any screen; the type list; the Goals tool; shipping the skeletons. No store action is added (the edits go through the existing `editRoutine`), so no `lifecycle.js` change.
+
+### Later slices
+
+2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`.
+3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read.
+4. **The starters ship**: the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use.
+5. **The Goals page**: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home.
+6. **Refining during the work**: Change this step without pausing; checkpoints A and C; reasons kept with changes.
+7. **Reuse**: earlier outputs offered by type; Make it a routine.
 
 ---
 

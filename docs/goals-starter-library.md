@@ -6,7 +6,7 @@
 - `reports/goals-starters-research-making.md`
 - `reports/goals-starters-research-refining.md`
 
-**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Its recommendations are not yet applied; see the roadmap's Revision 47.
+**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Miguel agreed to its recommendations (Revision 47); they are applied here: three skeletons with a short recursion (§5), every output read, and the engine changes in §5.4.
 
 **How sure the grounding is.** The research agents could not open source pages: the session's network blocked them (Wikipedia, PubMed, DTIC, the Design Council, lizlerman.com and others). Every method below is grounded in search summaries of its sources, not in the sources read in full. The reports list the URLs to check. The prompts are ours: they put the methods into plain words and are meant to be tried, not treated as settled.
 
@@ -16,7 +16,7 @@
 2. How the starters speak
 3. Changes to the vocabulary the research asks for
 4. The map: which starter turns what into what
-5. The skeleton: Reach a goal
+5. The skeletons
 6. The starters, by family
 7. Checkpoints
 8. ThinkPad's moves and these starters
@@ -27,7 +27,7 @@
 
 ## 1. What this library is
 
-A springboard, not a method to follow. Every starter is a routine you can run as it is, copy and change, or replace with your own for the same output. The skeleton (§5) is a starter too: once you start from it, it is yours, and changing how it recurses is respected; it is never reset to this version.
+A springboard, not a method to follow. Every starter is a routine you can run as it is, copy and change, or replace with your own for the same output. The skeletons (§5) are starters too: once you start from it, it is yours, and changing how it recurses is respected; it is never reset to this version.
 
 Each starter takes some typed values and gives others, so it can fill any open place that asks for what it gives. The types are the nouns; the starters are the verbs. Over time a person's library becomes their way of working, in their words.
 
@@ -45,16 +45,20 @@ Miguel: "natural, intuitive, casual language that guides the user's thinking tow
 
 ## 3. Changes to the vocabulary the research asks for
 
-`goals-design.md` §3 proposed about twenty types. The research suggests five changes (all proposed):
+`goals-design.md` §3 proposed about twenty types. The research and the review suggest these changes:
 
-1. **Add *strength*: what is working.** Every critique practice found names what works before what fails; without a type for it, critique routines only ever give counterpoints and doubts, and what was working gets lost (making report, design note 1). Family: Notice.
-2. **A claim says how sure you are, from a short list:** a hunch, leaning, pretty sure, near certain. Free-form sureness words are read very differently by different people (argument report, design change 1). It is part of the claim's words, chosen, not a new type.
+1. **Add *strength*: what is working** (decided). Every critique practice found names what works before what fails; without a type for it, critique routines only ever give counterpoints and doubts, and what was working gets lost (making report, design note 1). Family: Notice.
+2. **A claim says how sure you are, from a short list:** a hunch, leaning, pretty sure, near certain (decided). Free-form sureness words are read very differently by different people (argument report, design change 1). It is part of the claim's words, chosen, not a new type.
 3. **Keep *data* and *experiment result* apart.** A tally is data; an experiment result is what a test you set up showed. The YouTube example called "11 of 30 sponsored" an experiment result; it is data (inquiry report, point 5). Fixed in `goals-design.md` §13.
 4. **Reading can give a *source*.** Following a claim back to where it started gives another source; reading starters give `{source}` as well as finding, quote and doubt (inquiry report, point 2).
-5. **Common qualifiers.** The research kept reaching for the same few "type · word" pairs. They are offered as choices, not typed:
+5. **Add *aim*** (decided with the review): what a goal sets out to do. Every skeleton takes it, and it was used everywhere without being a type.
+6. **Rename *impression* to *feeling*** (proposed): the review found *impression* would not be read as "how I feel", which is what Miguel described ("a feeling").
+7. **Qualifiers come from the list, never typed.** A typed qualifier ("question · still open") silently breaks matching by name.
+8. **Common qualifiers.** The research kept reaching for the same few "type · word" pairs. They are offered as choices, not typed:
    - `question · sub`, `question · open`, `question · revised`, `question · crux` (what would change your mind)
    - `claim · revised`, `claim · reconciled`
-   - `criterion · done` (what "done enough" means), `criterion · limit` (time, size, materials)
+   - `criterion · done` (what "done enough" means), `criterion · limit` (time, size, materials), `criterion · expected` (what a piece should leave you with)
+   - `aim · revised`, `doubt · early`, `question · chase`, `option · one-way`, `strength · method`
    - `assumption · load-bearing`, `doubt · method`, `counterpoint · big`, `counterpoint · small`, `draft · revised`
 
 ## 4. The map
@@ -67,6 +71,7 @@ Which starter turns what into what. A person's own routine can stand in for any 
 | | Break it down | question | question · sub |
 | | Guess first | question | hypothesis, question · crux |
 | Find | Where to look | question | source |
+| | Find and read (a chain: Where to look, then Read it for each source) | question | finding, quote, source |
 | | Read it | source | finding, quote, doubt, source |
 | | Ask someone | source (a person), question | finding, quote |
 | | Count it | question, criterion | data, finding |
@@ -85,32 +90,112 @@ Which starter turns what into what. A person's own routine can stand in for any 
 | | Look at it fresh | draft, criterion · done | strength, counterpoint, doubt |
 | | Make it better | draft, counterpoint, strength | draft · revised, decision |
 | | Call it done | draft, criterion · done | piece, next step |
+| Recursion | Fix a part (Make something's) | aim, draft, criterion · done | draft, counterpoint · small |
+| | Look into it (Find something out's) | question | finding, counterpoint, question · open |
 | Notice | Still the right goal? | question or aim, finding, counterpoint | question · revised |
 | | What would you change? | (the run) | doubt · method, strength |
 
-Every type in `goals-design.md` §3 has at least one starter that gives it, except *picture* (a photo is taken, not made by questions; *Sketch to figure it out* gives drawings) and *impression*, which several starters give as a side output.
+Every type in `goals-design.md` §3 has at least one starter that gives it, except *picture* (a photo is taken, not made by questions; *Sketch to figure it out* gives drawings) and *feeling*, which several starters give as a side output.
 
-## 5. The skeleton: Reach a goal
+## 5. The skeletons
 
-The recursive routine every goal starts from unless you choose another. It holds the structure; each open place (▤) is filled with a starter or your own routine. It works for making and for finding out: a research document fills it with Ask and Find starters, a song with Make starters.
+Three starting routines, one per kind of goal: **Make something**, **Find something out**, **Decide something** (decided, Revision 47, after the review). Each is long at the top and recurses through a short routine, so the steps that only make sense once (imagining failure, asking whether it's still the right goal, changing your method) run once, and each piece below gets about five steps.
 
-**Reach a goal** · takes aim · gives piece, question · open
+Rules all three follow (from the review):
 
-1. **What are you making or finding out, and what's it for?** Say it in one sentence a friend would get. → `{outline}` *(its first line)*
-2. ▤ **shape it** → `{criterion · done}`, `{criterion · limit}`, `{question}` *(default: Shape it for making, Find the real question for finding out)*
-3. **Imagine it's done and it didn't work out. What went wrong?** → `{doubt}`
-4. **What are the few smaller pieces? If one person could do it in one go, don't split it.** → `{question · sub}` or `{outline}` items *(none: this goal is small enough; step 5 passes straight through)*
-5. **For each piece:** ▤ its way, if it has one; otherwise **Reach a goal** on it, one level down → collects what each gives
-6. ▤ **put it together** → `{finding}` or `{draft}`, `{counterpoint}`, `{question · open}` *(default: Make them fit)*
-7. **Still the right goal?** → `{question · revised}` *(none, or one)*
-8. **For each `{question · revised}`: Reach a goal** on it *(none: passes straight through)*
-9. **For each `{question · open}` you can still take on in your limits:** ▤ its way → more results
-10. ▤ **finish** → `{piece}`, `{next step}` *(default: Call it done; what is still open goes into the piece)*
-11. **What would you change?** → `{doubt · method}`, `{strength}`; **for each `{doubt · method}`: change the step it's about**
+- **Each skeleton declares what it takes and gives** (its signature). A call hands back exactly what the routine declares it gives, and passes in exactly what it declares it takes. An open place declares what it owes ("▤ finish · gives piece") and passes the piece its own value ("with `{part}` as aim"). This needs the engine change in §5.4; until it exists, these skeletons cannot run as written.
+- **Every output is read by a later step.** The tables under each skeleton say which step reads what. The editor flags a value that is given and never read (proposed, slice 3).
+- **Open questions are never just passed up.** At each level, each open question is settled here, chased as a new piece, or kept open on purpose (it then goes into the output as "still open", or up as a sharper question). That is identity rule 2: nothing ascends unresolved without being decided.
+- **Independent pieces run with For each; pieces that build on each other run in order.** For each is "all of these, any one doesn't need the others"; a sequence where each takes the last one's output is "this, then that". The first teaches mapping, the second passing a result along; the person picks by asking "does this piece need what the last one made?". Passing a result from one round of a loop to the next needs the engine change in §5.4 (a carried value).
+- **No defaults that are branches.** A choice between two ways is a step that gives a list of none or one, never a hidden "otherwise".
 
-*Grounded in:* the shared shape of the process models (open up, then narrow down; making is how you find out what you're making; check against the aim at the end; loops, not a line: Wallas, the Double Diamond, Dorst and Cross, Schön); the premortem (step 3); a stopping rule for splitting (step 4, issue trees); four ways to handle disagreement (step 6, Pluye); asking whether the question is still right (step 7, Argyris); the after-action review (step 11).
+### 5.1 Make something
 
-Steps 7 and 11 are checkpoints B and E (§7) written into the routine itself, so they are the person's to change or delete, as Miguel asked of integration.
+For a song, a site, an essay, a garden plan, a drawing. Making practice says: get a rough whole version first, then improve it where it's weakest. So this skeleton recurses on problems, not on parts.
+
+**Make something** · takes aim · gives piece, next step, question · open
+
+1. **What are you making, and who's it for?** One plain sentence. → `{outline}` *(its first line)*
+2. ▤ **shape it** · gives outline, criterion · done, criterion · limit *(starter: Shape it)*
+3. **Imagine it's finished and it didn't work out. What went wrong?** → `{doubt}`
+4. **Which of those worries would you rather find out about early?** → `{doubt · early}` *(read by 6)*
+5. ▤ **rough it out** · takes outline, criterion · limit · gives draft *(starter: Get a rough one out)*
+6. **Look at it fresh** · takes draft, criterion · done, doubt · early · gives strength, counterpoint · big, counterpoint · small
+7. **For each `{counterpoint · big}`, in order:** **Fix a part** with it as aim, carrying `{draft}` *(the short recursion, 5.4; each fix gets the draft the last one made)*
+8. **Still what you want to make?** → `{aim · revised}` *(none or one)*; **for each: Make something** with it *(a new goal, one level down; its piece replaces this one's)*
+9. ▤ **finish** · takes draft, criterion · done, counterpoint · small · gives piece, next step, question · open *(starter: Call it done; the small problems become next steps)*
+10. **What would you change about how you made it?** → `{doubt · method}`, `{strength · method}`; **for each `{doubt · method}`: change the step it's about**
+
+**Fix a part** · takes aim, draft, criterion · done · gives draft, counterpoint · small *(the short recursion)*
+
+1. **What should this fix leave you with?** → `{criterion · expected}` *(read back at checkpoint A)*
+2. **Is it one sitting's work? If not, what are the smaller fixes?** → `{counterpoint · big}` *(none: it's one sitting)*
+3. **For each, in order: Fix a part** *(itself)*
+4. ▤ **make the change** · takes aim, draft · gives draft *(starter: Make it better)*
+5. **Did it do what you wanted, and break nothing you were keeping? Anything left over?** → `{counterpoint · small}` *(handed up; the finish step puts it on the next-version list)*
+
+| Given | Read by |
+|---|---|
+| outline, criterion · limit | 5 |
+| criterion · done | 6, 9, Fix a part |
+| doubt, doubt · early | 4, 6 |
+| strength | 7 (what a fix must keep), 9 |
+| counterpoint · big / small | 7 / 9 |
+| aim · revised | 8 |
+| doubt · method | 10 |
+
+### 5.2 Find something out
+
+For a research document, a question you need answered, an investigation. Practice says: write questions, guess first, split until one look answers, keep rival answers, put findings side by side.
+
+**Find something out** · takes aim · gives claim, counterpoint, question · open, piece
+
+1. ▤ **find the real question** · gives question *(starter: Find the real question)*
+2. **Guess first** · takes question · gives hypothesis, question · crux
+3. **Imagine your answer turns out wrong later. Why?** → `{doubt}` *(read by 7)*
+4. **Break it down** · takes question · gives question · sub
+5. **For each `{question · sub}`: Look into it** with it as question *(independent pieces; the short recursion)*
+6. **Make them fit** · takes finding, counterpoint, hypothesis · gives claim · reconciled, counterpoint, question · open
+7. **Say it plainly** · takes finding, claim · reconciled, hypothesis, doubt · gives claim, question · crux
+8. **Still the right question?** → `{question · revised}` *(none or one)*; **for each: Find something out** with it
+9. **For each `{question · open}`: chase it, keep it open, or drop it?** → `{question · chase}`, `{question · open}` *(kept)*; **for each `{question · chase}`: Look into it**
+10. ▤ **write it up** · takes claim, counterpoint, question · open · gives piece *(optional: a finding can be the output)*
+11. **What would you change about how you found out?** → `{doubt · method}`; **for each: change the step it's about**
+
+**Look into it** · takes question · gives finding, counterpoint, question · open *(the short recursion)*
+
+1. **Could one look, or one person, answer this? If not, what smaller questions?** → `{question · sub}` *(none: answer it directly)*
+2. **For each `{question · sub}`: Look into it** *(itself)*
+3. ▤ **find and read** · takes question · gives finding, quote, source *(starter: Find and read, a chain of Where to look then Read it for each source)*
+4. **Put findings together** · gives finding, counterpoint, question · open
+5. **For each `{question · open}`: settle it here, or pass it up?** → `{question · open}` *(only the ones passed up leave this level)*
+
+### 5.3 Decide something
+
+For a choice: a career, a direction, a tool, a plan. Practice says: criteria before options, widen the options, check what's hard to undo, decide, and say what would make you come back.
+
+**Decide something** · takes aim · gives decision, next step, question · crux
+
+1. **What are you really deciding, and why does it matter?** → `{question}`, `{criterion}`
+2. **Open up the options** · gives option, criterion
+3. **Which few things matter most? Rank them before you look at the options again.** → `{criterion}`
+4. **For each `{option}`: what would it actually be like?** **Look into it** or **Try it small** with it *(a list of what you'd need to know or try; none: you know enough)* → `{finding}`, `{experiment result}`
+5. **How does each option do on each thing that matters?** → `{counterpoint}`
+6. **Which of these would be hard to undo?** → `{option · one-way}` *(none or more)*; **for each: Find the weak spots**
+7. **Choose** · takes option, criterion, finding, counterpoint, doubt · gives decision, next step
+8. **What would make you come back and change it?** → `{question · crux}`
+9. **What would you change about how you decided?** → `{doubt · method}`; **for each: change the step it's about**
+
+Step 6 is how this skeleton slows down only for what is hard to undo: a list of none or more, never a hidden branch.
+
+### 5.4 What the engine has to do first
+
+The review checked these against `src/engine/run.ts`; I checked the first against `ioOf`.
+
+1. **Declared signatures (opt-in).** Today a routine's inputs and outputs are read from its words (`callIO`, `ioOf`): every plain step's output is handed back, and an open place (`▤`) adds only to what the routine asks. A routine may instead declare `takes` and `gives`; then `callIO` returns the declaration, so a call hands back exactly the declared outputs (`handBackLevel` already filters by `callIO(...).gives`) and copies in exactly the declared inputs (`inputsFor`). Routines without one behave as today, so Focus and existing routines are unchanged.
+2. **Bindings on an open place.** A `▤` step is stepped into "as a call with nothing bound" (`run.ts:2882`). Let it carry `with` like a call row, so "with `{part}` as aim" works; `bindingsOf` and the `bind` edit accept it.
+3. **A carried value.** A For each round clears what was given inside it (`foreach.test.ts:187`), so round 2 cannot see round 1's draft. A routine may mark a name as carried in a For each: each round starts with the value the last round left, and the loop hands the last one back. (A running total, in other words.)
+4. **Confirm the inference** that an edit to a routine mid-run reaches calls entered after it, with a test.
 
 ## 6. The starters, by family
 
@@ -165,6 +250,12 @@ Each starter: what it takes and gives, its steps, and what it is grounded in. Ty
 6. What makes you doubt it? → `{doubt}`
 
 *Grounded in:* checking a source from the outside before reading it closely (lateral reading; SIFT); tracing claims to their origin.
+
+**Find and read** · takes question · gives finding, quote, source *(a chain of two starters)*
+1. **Where to look** → `{source}`
+2. **For each `{source}`: Read it** (or **Ask someone**, for a person) → collects `{finding}`, `{quote}`, `{source}`
+
+*Grounded in:* the review's point that real pieces of work are chains, not single starters ("find a source, then read it").
 
 **Ask someone** · takes source (a person), question · gives finding, quote
 1. What do you want to learn from them, in one line?
@@ -286,7 +377,7 @@ Each starter: what it takes and gives, its steps, and what it is grounded in. Ty
 2. What's the roughest whole version, start to finish, that fits in that time?
 3. Go make it. Rough is the point: leave gaps, mark them "[fix later]", use stand-ins. Add a link when you're back. → `{draft}`
 4. Where did you stop, and what would you do next? → `{next step}`
-5. Anything surprise you while making it? → `{impression}`
+5. Anything surprise you while making it? → `{feeling}`
 
 *Grounded in:* complete-but-rough first versions in a fixed time; lowering the bar; stopping where you know what comes next.
 
@@ -333,7 +424,7 @@ The wait in step 1 is an engine wait ("It's happened" to carry on). By the lifec
 ### Notice
 
 **Still the right goal?** · takes question or aim, finding, counterpoint · gives question · revised
-1. What surprised you so far? → `{impression}`
+1. What surprised you so far? → `{feeling}`
 2. Say what you're after again, in your own words, now. Has it drifted?
 3. Why did you want this in the first place? Does what you've found change that?
 4. Is there a nearby question or piece that's more interesting, more doable, or more useful? → `{question · revised}` (none or one)
@@ -355,18 +446,18 @@ Miguel: "guidance and nudging at checkpoints where the UI can almost present a s
 
 The research's sharpest point: a checkpoint laid over every routine is the same instrumentation Miguel rejected for integration, in a new form, and prompts that always appear lose their effect and turn into box-ticking (refining report, §5). So the checkpoints split in two:
 
-- **Inside the routine** (the person owns them): putting it together (B) and the end (E) are steps 7 and 11 of the skeleton. They can be reworded or deleted like any step.
+- **Inside the routine** (the person owns them): putting it together (B) and the end (E) are steps of each skeleton. They can be reworded or deleted like any step.
 - **Offered by the app** only at moments a routine cannot see: a piece coming back (A), being stuck (C), stopping (D). Each one restructures the strategy, not the content.
 
 | | When | What it can change | How it shows |
 |---|---|---|---|
-| **A. A piece came back** | A sub-goal hands its output up, before the next sibling starts | A step of the routine the remaining siblings use; the routine for the remaining siblings; the remaining pieces (drop, reword, reorder, add) | One line: "Piece done. Anything to change before the next one?" with **Keep going** as the default; opens only if tapped |
-| **B. Putting it together** | After step 6 of the skeleton | The break-down step; the question (`{question · revised}`) | Ordinary steps (7) |
+| **A. A piece came back** | A top-level piece (a fix, a sub-question, an option looked into) hands its output up, before the next one starts. Not inside the recursion, so a goal with four pieces offers it at most four times | A step of the routine the remaining siblings use; the routine for the remaining siblings; the remaining pieces (drop, reword, reorder, add) | One line: "Piece done. Anything to change before the next one?" with **Keep going** as the default; opens only if tapped |
+| **B. Putting it together** | After the integrating step of each skeleton | The question, the aim (`{question · revised}`, `{aim · revised}`) | Ordinary steps (5.1 step 8, 5.2 step 8) |
 | **C. I'm stuck** | The person taps "I'm stuck" on any step | Splits the step; swaps the routine at this place (fitting ones first); or sets the goal aside with the question that's blocking it | A short stepper |
 | **D. Stopping for now** | Set aside, or leaving the run | Nothing in the routine; saves where you got to and the very next thing | Three fields, all optional, under a minute |
-| **E. What would you change?** | The end of a goal | Steps of any routine used, each change with its reason | Ordinary steps (11); the app offers it only if the routine has no such step |
+| **E. What would you change?** | The end of a goal | Steps of any routine used, each change with its reason | Ordinary steps (the last step of each skeleton); the app offers it only if the routine has no such step |
 
-**A. A piece came back.** The screen first shows what came back and what you expected, so you don't have to remember. Then:
+**A. A piece came back.** The screen first shows what came back next to what you said it should leave you with (`{criterion · expected}`, Fix a part's first step), and how much of your limits (`{criterion · limit}`) is used, so you don't have to remember. It also opens by itself, once, when a limit is passed or a piece is set aside: the two signals that should actually reshape a strategy (from the review). Then:
 1. Is this what you thought you'd get? (yes / not quite / no, and a line)
 2. What worked here that you'd want to do again? → offers Change this step on the routine just used
 3. Anything you'd do differently on the next one? → edits the step for the pieces not yet started, or swaps their routine
@@ -414,16 +505,16 @@ Changing ThinkPad's moves is a separate decision, recorded separately.
 
 ## 9. What this changes in `goals-design.md`
 
-- §3: *strength* added; sureness from a short list; the common qualifiers (§3 above).
-- §5: the skeleton is *Reach a goal* (§5 above); *Research a topic* in §13 is a person's copy of it with Ask and Find starters in its open places.
+- §3: *aim* and *strength* added, *impression* renamed *feeling* (proposed); sureness from a short list; qualifiers from a list (§3 above).
+- §5: the routine produces its own work through the three skeletons (§5 above), each long at the top with a short recursion. *Research a topic* in its §13 example is close to *Find something out*.
 - §8: checkpoints A, C, D join "Change this step" as the ways refinement happens during the work.
+- §9 and §12: the engine work and the slices are replaced by `goals-design.md` §12 as revised (signatures first).
 - §11: checkpoints, and a resting wait, join the lifecycle table.
 - §13: "11 of 30 sponsored" is data, not an experiment result (fixed).
 
 ## 10. Open questions
 
-1. **Add *strength* as a type**, or use `impression · keep`? (Proposed: add it.)
-2. **The sureness list:** a hunch, leaning, pretty sure, near certain. Right words?
-3. **Checkpoint A by default:** on, as a one-line offer that fades (proposed), or off until turned on?
-4. **ThinkPad's moves:** align them with these starters (§8)?
-5. **Verify the grounding:** allow the blocked hosts so the sources can be read in full, or accept search-summary grounding for a first version? (Proposed: accept it for now; the prompts will be tested by use anyway.)
+1. **Rename *impression* to *feeling*?** (Proposed: yes.)
+2. **Checkpoint A by default:** on, as a one-line offer that fades (proposed), or off until turned on?
+3. **ThinkPad's moves:** align them with these starters (§8)? Not yet decided.
+4. Grounding: accepted on search summaries for a first version (decided); the sources can be read in full later if the hosts are allowed.
