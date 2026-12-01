@@ -208,20 +208,26 @@ function takeUp(id) {
           </div>
         </section>
 
-        <section class="goals__more" aria-label="More about this goal">
+        <section class="goals__more goals__actions" aria-label="More about this goal">
           <v-btn variant="text" size="small" :prepend-icon="showPlan ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showPlan = !showPlan">The whole plan</v-btn>
-          <ol v-if="showPlan" class="goals__list">
+          <v-spacer />
+          <ol v-if="showPlan" class="goals__list goals__plan">
             <li v-for="(p, i) in plan" :key="i" class="goals__row">
               <span class="goals__row-words">{{ p.text }}</span>
               <span v-if="p.about" class="goals__row-note">{{ p.about }}</span>
             </li>
           </ol>
-          <div class="goals__actions">
-            <v-btn variant="text" size="small" prepend-icon="mdi-magnify" :to="{ name: 'workflows', query: { id: goal.routineId } }">Look underneath</v-btn>
-            <v-spacer />
-            <v-btn v-if="goal.status === 'open'" variant="text" size="small" @click="setAside(goal.id)">Set aside</v-btn>
-            <v-btn v-if="goal.status !== 'removed'" variant="text" size="small" @click="remove(goal.id)">Remove</v-btn>
-          </div>
+          <!-- One primary action in view (Revision 56): the rest behind ⋯. -->
+          <v-menu location="top end">
+            <template #activator="{ props: menu }">
+              <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
+            </template>
+            <v-list density="compact">
+              <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="{ name: 'workflows', query: { id: goal.routineId } }" />
+              <v-list-item v-if="goal.status === 'open'" title="Set aside" @click="setAside(goal.id)" />
+              <v-list-item v-if="goal.status !== 'removed'" title="Remove" @click="remove(goal.id)" />
+            </v-list>
+          </v-menu>
         </section>
       </template>
 
@@ -345,6 +351,7 @@ function takeUp(id) {
 .goals__io dd { margin: 0; overflow-wrap: anywhere; }
 .goals__actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .goals__more { margin-top: 20px; }
+.goals__plan { flex: 1 0 100%; order: 3; }
 .goals__done { margin-top: 12px; }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
 .goals__choice { display: flex; flex-direction: column; padding: 4px 0; }

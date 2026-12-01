@@ -403,12 +403,14 @@ const FLOWS = {
 
   "a goal removed hands its steps back to Focus, where they can be ended, and Undo brings it back": async (page) => {
     await startGoal(page, "Should I learn the cello?", "Deciding something");
-    await tap(page, page.getByRole("button", { name: "Remove" }));
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
     await tap(page, page.getByRole("button", { name: "Undo" }));
     await goHome(page);
     check((await pickUp(page)).length === 1, `after Undo, expected the goal's row, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Should I learn the cello?" }));
-    await tap(page, page.getByRole("button", { name: "Remove" }));
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
     await goHome(page);
     const rows = await pickUp(page);
     check(rows.length === 1 && !/^At:/.test(rows[0]), `expected its run as a Focus row, saw ${JSON.stringify(rows)}`);
