@@ -11,7 +11,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
-import { goalsView } from "./goalModel";
+import { goalsView, writtenSoFar } from "./goalModel";
 import { SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
 import { readRun, routineNamed } from "../engine/run";
@@ -80,7 +80,9 @@ function beginGoal() {
 const view = computed(() => (goal.value?.runId && loaded.value ? goalStep(rb.data, goal.value.runId) : null));
 const answer = ref("");
 const showPlan = ref(false);
-const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal.value.routineId) : []));
+const showWritten = ref(false);
+const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal.value.routineId, goal.value.runId) : []));
+const written = computed(() => writtenSoFar(goal.value));
 // The field starts with what was given, else what was written here before (kept with the goal), else the wizard's
 // answer for it. A question that gives nothing has its notes, kept the same way.
 let opened = "";
@@ -92,20 +94,20 @@ watch(
     flushWritten();
     const v = view.value;
     const f = v?.field;
-    const written = (v && goal.value?.notes?.[v.key]) || "";
+    const written = (v && goal.value?.notes?.[v.key]?.text) || "";
     const given = f ? (f.items.length ? f.items.join("\n") : f.text) : "";
     opened = given || written || (f && goal.value?.answers?.[f.name]) || "";
     answer.value = opened;
-    writingAt = v && goal.value ? { id: goal.value.id, key: v.key } : null;
+    writingAt = v && goal.value ? { id: goal.value.id, key: v.key, ask: v.step.text } : null;
   },
   { immediate: true },
 );
 // What is written is kept as it is written (a moment after the last key), so leaving or reloading loses nothing.
-function flushWritten() {
+function flushWritten(always = false) {
   clearTimeout(writeTimer);
   writeTimer = null;
-  if (writingAt && answer.value !== opened) {
-    goals.noteStep({ id: writingAt.id, key: writingAt.key, text: answer.value });
+  if (writingAt && (always || answer.value !== opened)) {
+    goals.noteStep({ id: writingAt.id, key: writingAt.key, text: answer.value, ask: writingAt.ask });
     opened = answer.value;
   }
 }
@@ -141,7 +143,7 @@ function goOn() {
   const v = view.value;
   if (!v) return;
   if (v.canBegin) return said(rb.stepIn({ runId: v.runId }));
-  flushWritten();
+  flushWritten(true); // what was answered here is kept with the goal, to read back later
   keepAnswer();
   said(rb.nextStep({ runId: v.runId }));
   if (readRun(rb.data, v.runId)?.endedAt) said(goals.finishGoal({ id: goalId.value }), "Done. What it gave you is kept with the goal.");
@@ -187,7 +189,7 @@ function takeUp(id) {
       <template v-else-if="goal">
         <nav class="goals__path" aria-label="Where you are">
           <v-btn variant="text" size="small" prepend-icon="mdi-arrow-left" class="goals__back" @click="router.push({ name: 'goals' })">Goals</v-btn>
-          <span v-for="(p, i) in view?.path.slice(1) ?? []" :key="i" class="goals__crumb">› {{ p }}</span>
+          <span v-for="(c, i) in view?.crumbs.slice(1) ?? []" :key="i" class="goals__crumb">› {{ c.text }}<span v-if="c.of > 1" class="goals__count-of"> · {{ c.n }} of {{ c.of }}</span></span>
         </nav>
         <h1 class="goals__aim">{{ goal.aim }}</h1>
         <p class="goals__kind">{{ KIND[goal.kind] }}</p>
@@ -201,6 +203,15 @@ function takeUp(id) {
             </li>
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
+          <template v-if="written.length">
+            <h2 class="goals__label">What you wrote along the way</h2>
+            <ul class="goals__list">
+              <li v-for="(w, i) in written" :key="i" class="goals__row">
+                <span v-if="w.ask" class="goals__row-note">{{ w.where.length ? `${w.where.join(" › ")} · ` : "" }}{{ w.ask }}</span>
+                <span class="goals__row-words goals__written">{{ w.text }}</span>
+              </li>
+            </ul>
+          </template>
         </section>
 
         <template v-else-if="goal.status === 'aside'">
@@ -241,13 +252,21 @@ function takeUp(id) {
 
         <section class="goals__more goals__actions" aria-label="More about this goal">
           <v-btn variant="text" size="small" :prepend-icon="showPlan ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showPlan = !showPlan">The whole plan</v-btn>
+          <v-btn v-if="written.length && goal.status !== 'done'" variant="text" size="small" :prepend-icon="showWritten ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showWritten = !showWritten">What you’ve written</v-btn>
           <v-spacer />
           <ol v-if="showPlan" class="goals__list goals__plan">
-            <li v-for="(p, i) in plan" :key="i" class="goals__row">
+            <li v-for="(p, i) in plan" :key="i" class="goals__row" :class="{ 'goals__row--here': p.here, 'goals__row--done': p.done }" :aria-current="p.here ? 'step' : undefined">
               <span class="goals__row-words">{{ p.text }}</span>
-              <span v-if="p.about" class="goals__row-note">{{ p.about }}</span>
+              <span v-if="p.here" class="goals__row-note goals__here">You are here</span>
+              <span v-else-if="p.about" class="goals__row-note">{{ p.about }}</span>
             </li>
           </ol>
+          <ul v-if="showWritten && goal.status !== 'done'" class="goals__list goals__plan" aria-label="What you’ve written">
+            <li v-for="(w, i) in written" :key="i" class="goals__row">
+              <span v-if="w.ask" class="goals__row-note">{{ w.where.length ? `${w.where.join(" › ")} · ` : "" }}{{ w.ask }}</span>
+              <span class="goals__row-words goals__written">{{ w.text }}</span>
+            </li>
+          </ul>
           <!-- One primary action in view (Revision 56): the rest behind ⋯. -->
           <v-menu location="top end">
             <template #activator="{ props: menu }">
@@ -384,6 +403,12 @@ function takeUp(id) {
 .goals__more { margin-top: 20px; }
 .goals__plan { flex: 1 0 100%; order: 3; }
 .goals__done { margin-top: 12px; }
+/* State is a primary border or primary text, never a shadow (Revision 49). */
+.goals__row--here { padding-left: 10px; border-left: 2px solid rgb(var(--v-theme-primary)); }
+.goals__here { color: rgb(var(--v-theme-primary)); }
+.goals__row--done .goals__row-words { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.goals__written { white-space: pre-wrap; }
+.goals__count-of { white-space: nowrap; }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
 .goals__choice { display: flex; flex-direction: column; padding: 4px 0; }
 .goals__choice span { font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }

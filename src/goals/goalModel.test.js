@@ -7,6 +7,7 @@ import {
   finishGoal,
   goalsView,
   noteStep,
+  writtenSoFar,
   openLoopsForGoals,
   recordOutput,
   removeGoal,
@@ -125,26 +126,38 @@ describe("listed: Goals' page and Home's Pick up", () => {
 // Review gaps 3 and 5 (reports/goals-implementation-review.md §1.3, §1.6): what a person writes at a step is held by
 // the goal, whether or not the step gives a value, and before they press Next.
 describe("what is written at a step is kept with the goal", () => {
-  it("keeps a note under the step's place, and replaces it when written again", () => {
+  it("keeps what was written under the step's place, with the question it answered, and replaces it when written again", () => {
     let { goals, id } = made();
-    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have" });
-    expect(goals[id].notes).toEqual({ "Make something|s1": "every question I have" });
-    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have, and one more" });
-    expect(goals[id].notes).toEqual({ "Make something|s1": "every question I have, and one more" });
+    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have", ask: "Write down every question." }, env());
+    expect(goals[id].notes["Make something|s1"]).toMatchObject({ text: "every question I have", ask: "Write down every question." });
+    const first = goals[id].notes["Make something|s1"].at;
+    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have, and one more", ask: "Write down every question." }, env());
+    expect(goals[id].notes["Make something|s1"]).toEqual({ text: "every question I have, and one more", ask: "Write down every question.", at: first });
   });
   it("an emptied note is taken out; the same goals back when nothing changes", () => {
     let { goals, id } = made();
-    expect(noteStep(goals, { id, key: "k", text: "  " })).toBe(goals);
-    goals = noteStep(goals, { id, key: "k", text: "kept" });
-    expect(noteStep(goals, { id, key: "k", text: "kept" })).toBe(goals);
-    goals = noteStep(goals, { id, key: "k", text: "" });
+    expect(noteStep(goals, { id, key: "k", text: "  " }, env())).toBe(goals);
+    goals = noteStep(goals, { id, key: "k", text: "kept" }, env());
+    expect(noteStep(goals, { id, key: "k", text: "kept" }, env())).toBe(goals);
+    goals = noteStep(goals, { id, key: "k", text: "" }, env());
     expect(goals[id].notes).toBeUndefined();
   });
   it("refuses a goal that is not there, a removed one, or no place", () => {
     let { goals, id } = made();
-    expect(noteStep(goals, { id: "nope", key: "k", text: "x" })).toBe(goals);
-    expect(noteStep(goals, { id, key: "", text: "x" })).toBe(goals);
+    expect(noteStep(goals, { id: "nope", key: "k", text: "x" }, env())).toBe(goals);
+    expect(noteStep(goals, { id, key: "", text: "x" }, env())).toBe(goals);
     goals = removeGoal(goals, { id }, env());
-    expect(noteStep(goals, { id, key: "k", text: "x" })).toBe(goals);
+    expect(noteStep(goals, { id, key: "k", text: "x" }, env())).toBe(goals);
+  });
+  it("reads back as everything written so far, in the order it was first written, each with where it was", () => {
+    let { goals, id } = made();
+    goals = noteStep(goals, { id, key: "Make something › Shape it|a", text: "For beginners", ask: "Who is it for?" }, env());
+    goals = noteStep(goals, { id, key: "Make something › “No dates” › Fix a part|b", text: "A calendar", ask: "What should fixing “No dates” leave you with?" }, env());
+    goals = noteStep(goals, { id, key: "Make something › Shape it|a", text: "For adult beginners", ask: "Who is it for?" }, env());
+    expect(writtenSoFar(goals[id])).toEqual([
+      { where: ["Shape it"], ask: "Who is it for?", text: "For adult beginners" },
+      { where: ["“No dates”", "Fix a part"], ask: "What should fixing “No dates” leave you with?", text: "A calendar" },
+    ]);
+    expect(writtenSoFar({})).toEqual([]);
   });
 });

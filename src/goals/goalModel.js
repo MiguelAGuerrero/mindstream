@@ -54,10 +54,11 @@ export function recordOutput(goals, { id, type, words, link, runId } = {}, { now
 
 /**
  * What the person wrote at a step, kept with the goal under the step's place (`key`: where it is, and which step): the
- * note of a step that gives no value, or an answer not yet confirmed with Next. Written again, it replaces what was
- * there; emptied, it is taken out. Additive: a goal without `notes` reads as having none.
+ * note of a step that gives no value, an answer not yet confirmed with Next, or the answer given. Each keeps the
+ * question it answered (`ask`) and when it was first written. Written again, it replaces what was there; emptied, it
+ * is taken out. Additive: a goal without `notes` reads as having none.
  */
-export function noteStep(goals, { id, key, text } = {}) {
+export function noteStep(goals, { id, key, text, ask } = {}, { now } = {}) {
   const g = own(goals, id);
   const k = String(key ?? "");
   if (!g || g.status === "removed" || !k) return goals;
@@ -68,8 +69,18 @@ export function noteStep(goals, { id, key, text } = {}) {
     const rest = without(g.notes, k);
     return put(goals, Object.keys(rest).length ? { ...g, notes: rest } : without(g, "notes"));
   }
-  if (had === words) return goals;
-  return put(goals, { ...g, notes: { ...g.notes, [k]: words } });
+  if (had?.text === words) return goals;
+  const q = String(ask ?? had?.ask ?? "").slice(0, MAX_WORDS);
+  return put(goals, { ...g, notes: { ...g.notes, [k]: { text: words, ...(q && { ask: q }), at: had?.at ?? now } } });
+}
+
+/** Everything written in a goal so far, in the order it was first written: where (the path below the goal), the question, the words. */
+export function writtenSoFar(goal) {
+  return Object.entries(goal?.notes ?? {}).map(([key, n]) => ({
+    where: key.slice(0, key.lastIndexOf("|")).split(" › ").slice(1),
+    ...(n.ask && { ask: n.ask }),
+    text: n.text,
+  }));
 }
 
 /** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */

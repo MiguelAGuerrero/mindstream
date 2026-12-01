@@ -128,9 +128,9 @@ export const useGoalsStore = defineStore("goals", () => {
     return { ok: true };
   }
   /** What the person wrote at a step, kept with the goal (a note, or an answer not yet confirmed). Leaves nothing open. */
-  function noteStep({ id, key, text } = {}) {
+  function noteStep({ id, key, text, ask } = {}) {
     if (!ready.value) return LOADING;
-    put(noteReducer(goals.value, { id, key, text }));
+    put(noteReducer(goals.value, { id, key, text, ask }, env()));
     return { ok: true };
   }
   /** An output kept with the goal: a type, words and/or a link. */

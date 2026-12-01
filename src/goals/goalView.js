@@ -6,7 +6,7 @@
 // "routine". Pure.
 // ---------------------------------------------------------------------------
 import { library } from "../engine/library";
-import { bindingsOf, callIO, isRef, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
+import { bindingsOf, callIO, eachPlace, isRef, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
 import { runnerView } from "../engine/runView";
 import { nameKey } from "../engine/values";
 import { phrase, stepParts, stepText } from "./phrases";
@@ -43,15 +43,18 @@ export function goalStep(data, runId) {
   const frames = at?.frames ?? [];
   const item = at?.item;
   // Where it is: each level by its routine's name; a level going through a list by the one it is on.
-  const path = frames.map((f, i) => {
+  // A level going through a list also says which one of how many it is on.
+  const crumbs = frames.map((f, i) => {
     const s = view(data, run, f.seq);
-    if (!s) return "";
+    if (!s) return null;
     if (s.each) {
       const e = visibleValue(data, run, nameKey(s.each.item), frames.slice(0, i + 1));
-      return e?.items?.length ? `“${e.items.join(", ")}”` : "";
+      const at = eachPlace(e);
+      return e?.items?.length ? { text: `“${e.items.join(", ")}”`, ...(at && { n: at.n, of: at.of }) } : null;
     }
-    return s.words;
+    return s.words ? { text: s.words } : null;
   }).filter(Boolean);
+  const path = crumbs.map((c) => c.text);
   const giving = v.fields.find((f) => f.gives);
   const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list, text: giving.text, items: giving.items ?? [] } : null;
   let step;
@@ -79,6 +82,7 @@ export function goalStep(data, runId) {
     name: v.name,
     ended: v.status === "ended",
     path,
+    crumbs,
     // The step's place, for what the person writes there: where it is (each round of a list has its own) and which step.
     key: `${path.join(" › ")}|${step.itemId ?? ""}`,
     // A question that gives no value still has somewhere to write: its notes are kept with the goal.
@@ -94,18 +98,25 @@ export function goalStep(data, runId) {
   };
 }
 
-/** The plan of a goal's routine, in plain words: each step, each way of working with what it is for, each list it goes through. */
-export function goalPlan(data, routineId) {
+/**
+ * The plan of a goal's routine, in plain words: each step, each way of working with what it is for, each list it goes
+ * through. With the goal's run, each row also says whether it is `done` or where the run is (`here`).
+ */
+export function goalPlan(data, routineId, runId) {
   const s = readRoutine(data, routineId);
   if (!s) return [];
-  return s.items.map((i) => {
-    if (!isRef(i)) return { kind: i.wait !== undefined ? "wait" : "step", text: stepText(i.text ?? i.wait ?? "") };
+  const run = runId ? readRun(data, runId) : undefined;
+  const top = run && !run.endedAt ? place(data, run)?.frames?.[0] : undefined;
+  const hereAt = top && top.seq === routineId ? s.items.findIndex((i) => i.id === top.at) : -1;
+  const mark = (row, i) => (hereAt < 0 ? row : { ...row, ...(i === hereAt && { here: true }), ...(i < hereAt && { done: true }) });
+  return s.items.map((i, n) => {
+    if (!isRef(i)) return mark({ kind: i.wait !== undefined ? "wait" : "step", text: stepText(i.text ?? i.wait ?? "") }, n);
     const t = readRoutine(data, i.ref);
-    if (t?.named) return { kind: "part", text: t.words, about: aboutOf(t.words) };
+    if (t?.named) return mark({ kind: "part", text: t.words, about: aboutOf(t.words) }, n);
     if (t?.each) {
       const inner = t.items.map((x) => (isRef(x) ? readRoutine(data, x.ref)?.words : stepText(x.text ?? ""))).filter(Boolean);
-      return { kind: "each", text: `For each of ${phrase(t.each.list)}: ${inner.join(", ")}` };
+      return mark({ kind: "each", text: `For each of ${phrase(t.each.list)}: ${inner.join(", ")}` }, n);
     }
-    return { kind: "step", text: t?.words ?? "" };
+    return mark({ kind: "step", text: t?.words ?? "" }, n);
   });
 }

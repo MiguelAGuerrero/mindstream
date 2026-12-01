@@ -426,6 +426,15 @@ const FLOWS = {
       if (split) check(!crumbs.some((c) => /Booking/.test(c) && /No dates/.test(c)), `the two problems ran as one: ${JSON.stringify(crumbs)}`);
     }
     check(split, "never reached a fix for the first problem alone");
+    // Review gaps 4 and 6: which one of how many, where the run is in the plan, and what was written so far.
+    const crumbs = (await page.locator(".goals__crumb").allTextContents()).join(" ");
+    check(/1 of 2/.test(crumbs), `the path does not say which problem of how many: ${JSON.stringify(crumbs)}`);
+    await tap(page, page.getByRole("button", { name: "The whole plan" }));
+    const here = await page.locator(".goals__row--here").allTextContents();
+    check(here.length === 1 && /big problems/.test(here[0]) && /You are here/.test(here[0]), `the plan does not mark where the goal is: ${JSON.stringify(here)}`);
+    await tap(page, page.getByRole("button", { name: "What you’ve written" }));
+    const written = await page.locator("[aria-label='What you’ve written'] .goals__written").allTextContents();
+    check(written.some((w) => /No dates\s+Booking is confusing/.test(w)), `what was written is not shown: ${JSON.stringify(written.slice(-3))}`);
   },
 
   "Start a goal left halfway makes nothing": async (page) => {

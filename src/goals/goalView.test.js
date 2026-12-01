@@ -2,7 +2,9 @@
 // it starts from and ends with, where you are, and the plan — none of the routine's notation.
 import { describe, expect, it } from "vitest";
 import { copyFromLibrary } from "../engine/library";
-import { runVerb } from "../engine/run";
+import { place, readRun, runVerb } from "../engine/run";
+
+const routineOf = (d, runId) => place(d, readRun(d, runId)).frames[0].seq;
 import { emptyData } from "../engine/types";
 import { goalPlan, goalStep } from "./goalView";
 
@@ -148,5 +150,11 @@ describe("a list asked in one way of working and gone through by its caller", ()
     expect(goalStep(d, runId).path).toContain("“No dates”");
     expect(goalStep(d, runId).step.text).toContain("“No dates”");
     expect(goalStep(d, runId).step.text).not.toContain("Booking");
+    // Review gap 6: which one of how many, and where the run is in the plan.
+    expect(goalStep(d, runId).crumbs).toEqual([{ text: "Make something" }, { text: "“No dates”", n: 1, of: 2 }, { text: "Fix a part" }]);
+    const plan = goalPlan(d, readRun(d, runId).seqId ?? routineOf(d, runId), runId);
+    expect(plan.filter((r) => r.here).map((r) => r.text)).toEqual(["For each of the big problems: Fix a part"]);
+    expect(plan[0].done).toBe(true);
+    expect(plan.at(-1).done).toBeFalsy();
   });
 });
