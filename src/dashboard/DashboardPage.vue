@@ -13,6 +13,7 @@ import { usePadStore } from "../thinkpad/store/padStore";
 import { useRunbook } from "../runbook/useRunbook";
 import { useHandoffStore } from "../handoff/handoffStore";
 import { useShelfStore } from "../shelf/shelfStore";
+import { useGoalsStore } from "../goals/store/goalsStore";
 import SendSheet from "../shelf/SendSheet.vue";
 
 const router = useRouter();
@@ -21,11 +22,13 @@ const pads = usePadStore();
 const runs = useRunbook();
 const handoffs = useHandoffStore();
 const shelf = useShelfStore();
+const goals = useGoalsStore();
 const sending = ref(null); // the shelf item being sent on
 const undo = ref(null); // { text, run } for the last thing set aside here
 
 onMounted(async () => {
   handoffs.hydrate();
+  goals.hydrate();
   if (!pads.isLoaded) await pads.loadPads();
 });
 
@@ -44,6 +47,8 @@ const sources = [
   // A run opens in Focus; a routine's draft in the library, where it is edited (slice 4).
   { store: runs, to: (l) => (l.place.run ? { name: "focus", query: { run: l.place.run } } : { name: "workflows", query: { id: l.place.routine } }), meta: (l) => (l.since && /^Paused/.test(l.next) ? `waiting ${waited(l.since)}` : "") },
   { store: pads, to: (l) => ({ name: "thinkpad", query: { pad: l.place.pad, thread: l.place.thread } }), meta: (l) => l.where },
+  // A goal opens where it stands (Goals slice 5); its run is listed here, not as a Focus run.
+  { store: goals, to: (l) => ({ name: "goals", query: { goal: l.place.goal } }), meta: () => "" },
   { store: handoffs, to: (l) => handoffs.routeFor({ id: l.place.handoff, to: { tool: l.tool } }), meta: (l) => l.where },
 ];
 const loops = computed(() => sources.flatMap(({ store, to, meta }) =>

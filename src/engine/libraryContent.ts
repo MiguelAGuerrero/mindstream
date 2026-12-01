@@ -64,7 +64,8 @@ const def = (id: Id, name: string, heading: string, forLine: string, s: { takes:
 export const LIBRARY_DEFS: LibraryDef[] = [
   // ───────── Start a goal: the skeletons ─────────
   def('goal-make', 'Make something', 'Start a goal', 'A song, a site, an essay, a plan: a rough whole first, then the biggest problems one at a time.',
-    sig(['aim'], ['piece', 'next step', 'aim · revised', 'doubt · method', 'strength · method']), [
+    sig([], ['aim', 'piece', 'next step', 'aim · revised', 'doubt · method', 'strength · method']), [
+      'What do you want to end up with? Say it in a sentence. >aim',
       { call: 'way-shape' },
       'Imagine {aim} is finished and it didn’t work out. What went wrong? >doubt · early',
       { call: 'way-rough' },
@@ -75,7 +76,8 @@ export const LIBRARY_DEFS: LibraryDef[] = [
       { call: 'way-change' },
     ]),
   def('goal-find', 'Find something out', 'Start a goal', 'A question you need answered: guess first, split it until one look will do, then put what you found side by side.',
-    sig(['aim'], ['piece', 'claim', 'question · kept', 'question · revised', 'doubt · method', 'strength · method']), [
+    sig([], ['aim', 'piece', 'claim', 'question · kept', 'question · revised', 'doubt · method', 'strength · method']), [
+      'What do you want to find out, and why? Say it in a sentence. >aim',
       { call: 'way-question' },
       { call: 'way-guess' },
       'Imagine your answer to {question} turns out wrong a year from now. Why? >doubt · early',
@@ -91,7 +93,8 @@ export const LIBRARY_DEFS: LibraryDef[] = [
       { call: 'way-change' },
     ]),
   def('goal-decide', 'Decide something', 'Start a goal', 'A choice to make: what matters first, then the options, slowing down only for what is hard to undo.',
-    sig(['aim'], ['decision', 'next step', 'question · crux', 'doubt · method', 'strength · method']), [
+    sig([], ['aim', 'decision', 'next step', 'question · crux', 'doubt · method', 'strength · method']), [
+      'What do you need to decide? Say it in a sentence. >aim',
       'What are you really deciding about {aim}, and why does it matter? >question',
       { call: 'way-options' },
       'Put {criterion} in order, most important first, before you look at {option} again.',

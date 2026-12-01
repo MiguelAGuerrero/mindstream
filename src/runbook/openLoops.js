@@ -42,7 +42,8 @@ function runNext(data, run, wire) {
 
 export function openLoopsForRunbook(data, wire = null) {
   if (!data?.runs || !data?.routines) return [];
-  const runs = openRuns(data).map((run) => {
+  // (Goals slice 5: a run another tool lists — a goal's, `ownedBy` — is listed there, not here.)
+  const runs = openRuns(data).filter((run) => typeof data.runs[run.id]?.ownedBy !== "string").map((run) => {
     const routine = readRoutine(data, run.routineId);
     const words = routine?.words ?? own(data.routines, run.routineId)?.words ?? "";
     const task = !!routine?.task;

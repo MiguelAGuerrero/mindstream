@@ -58,6 +58,16 @@ export const TOOLS = Object.freeze([
     icon: "mdi-format-list-numbered",
     receives: Object.freeze({ wants: Object.freeze([WANTS.CHOOSE_STEPS, WANTS.KEEP]), steps: "any" }),
   }),
+  Object.freeze({
+    // Goals (roadmap Revisions 51 to 57): guided, structural work toward something to make, find out or decide.
+    id: "goals",
+    name: "Goals",
+    job: "Make something, find something out, or decide something, one guided step at a time.",
+    route: Object.freeze({ name: "goals" }),
+    icon: "mdi-flag-outline",
+    // It takes no requests yet.
+    receives: Object.freeze({ wants: Object.freeze([]), steps: "none" }),
+  }),
 ]);
 
 export function getTool(id) {

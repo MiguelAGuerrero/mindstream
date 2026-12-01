@@ -21,6 +21,9 @@ import { usePadStore } from "./thinkpad/store/padStore";
 import { useShelfStore } from "./shelf/shelfStore";
 import { useHandoffStore } from "./handoff/handoffStore";
 import { useRunbookStore } from "./runbook/store/runbookStore";
+import { useGoalsStore } from "./goals/store/goalsStore";
+import goals from "./goals/lifecycle";
+import { openLoopsForGoals, createGoal } from "./goals/goalModel";
 import thinkpad from "./thinkpad/lifecycle";
 import shelf from "./shelf/lifecycle";
 import handoff from "./handoff/lifecycle";
@@ -37,6 +40,7 @@ const TOOLS = [
   { name: "shelf", manifest: shelf, useStore: useShelfStore },
   { name: "handoff", manifest: handoff, useStore: useHandoffStore },
   { name: "runbook", manifest: runbook, useStore: useRunbookStore },
+  { name: "goals", manifest: goals, useStore: useGoalsStore },
 ];
 
 function stubLocalStorage() {
@@ -124,6 +128,8 @@ describe("rows reported as unfinished", () => {
       ...openLoopsFor(pad).map((loop) => ({ loop, store: usePadStore() })),
       ...openLoopsForRunbook(data).map((loop) => ({ loop, store: useRunbookStore() })),
       ...handoffs.openLoops.map((loop) => ({ loop, store: handoffs })),
+      // Goals (slice 5): an open goal.
+      ...openLoopsForGoals(createGoal({}, { aim: "A song", kind: "make", routineId: "M" }, { now: env.now, makeId: () => "g1" }).goals).map((loop) => ({ loop, store: useGoalsStore() })),
       { pending },
     ].filter((x) => x.loop);
   }

@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-01, Revision 56)
+**Date:** 2026-11-23 (last revised 2026-12-01, Revision 57)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,15 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 57 (2026-12-01): Goals slice 5 built: the Goals page, with Start a goal; slices 4 and 5 land on `master`.** Miguel: "Slice and push". **Built:**
+- *Goals is a tool* (`/goals`, on Home as "Goals: Make something, find something out, or decide something, one guided step at a time."). Its page lists open, set-aside and done goals.
+- *Start a goal* (wizard 1, `GoalsPage.vue`): one question per screen, "2 of 5": what you want to end up with; which it is closest to (making, finding out, deciding); how you'll know it's done enough; how much time or effort (both skippable); "Have you done something like this before?" (only when there are earlier goals of that kind); then the plan in plain words, and Start. Cancel at any point makes nothing.
+- *A goal, one step at a time*: the step in plain words with what was given filled in (`goalView.js`, through the phrasebook), "Starts from" and "Ends with", a field labelled in plain words (the wizard's answers offered where the run asks for them), Back and Next, "Begin" on a way of working (with what it is for), where you are ("Goals › Shape it"), "The whole plan", "Look underneath" (the routine in Routines), Set aside and Remove. When the run ends, what the routine gives back is kept as the goal's outputs (a link found in the words is kept as a link) and the goal is done.
+- *Where goals are kept*: the goals store (`src/goals/store/goalsStore.js`) keeps them as one meta record (`goals`) in the runbook's database. A goal's run is the runbook's: `startGoalRun` starts it from the person's own routine of that kind if they have one (so their changes carry on), else a copy of the skeleton, marks it `ownedBy` the goal and gives its first step the aim; the runbook's Home rows leave such a run out, since Goals lists it.
+- *Lifecycle*: a goal ends by Done, Set aside (its run put down; Take up is its Undo) or Remove (never deleted; its open run goes back to Focus's list, where End is; Restore, with Undo, makes it the goal's again). Goals is in `src/lifecycle.contract.test.js`; Home's row for a goal ends by Set aside. Three new leave-halfway flows: a goal walked away from, set aside from Home, taken up; Start a goal left halfway; a goal removed, its run ended from Focus.
+- *The skeletons ask the aim themselves* (their first step), so they take nothing in.
+**Checked:** `npm test` (1,640), `npm run typecheck:engine`, `npm run build`, `npm run test:e2e` (31 flows). Looked at by hand at 390 by 844: the list, each wizard question, the plan, a way of working, a step with the aim filled in, Home's one row for the goal; no console errors or warnings. **Not yet:** changing how a goal goes (wizard 2) and the checkpoints (slice 6); goals and their meta record are exported in a backup but not brought in by Import (meta is not imported, Revision 48). **Next:** slice 6.
 
 **Revision 56 (2026-12-01): Goals slice 4 built: the phrasebook, and the starters ship.** Miguel, on the Revision 55 questions: "Always allow the user to inspect the routine, but the application guides the iteration and recursion through templated and guided instructional thinking, so as to prime the user to think a certain way, and that certain way appealing to the overall philosophy of the app. Proceed with the folds." (Read as: inspecting the routine stays possible, through Routines; Goals guides through templated, instructional steps; go ahead with the next slices. The start of the message may have been cut off.) **Built:**
 - *The phrasebook* (`src/goals/phrases.js`, 12 tests): every type and qualifier reads as a plain phrase ("the open questions", "what “done enough” means", "this problem"), with a line for choosing it; a step's words read with what was given filled in (quoted) or the phrase for what it will be, as parts for a screen to draw. Qualifiers `this` and `kept` added to the vocabulary.
