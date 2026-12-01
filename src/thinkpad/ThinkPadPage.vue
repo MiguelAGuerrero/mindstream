@@ -374,6 +374,7 @@ watch(
                   'drill-bar--context-open': drillContextExpanded,
                 }"
               >
+                <v-btn class="drill-bar__back" icon="mdi-arrow-left" size="small" variant="text" title="Back" aria-label="Back" @click.stop="surface.handleAscend()" />
                 <button
                   type="button"
                   class="drill-bar__intent"
@@ -477,8 +478,14 @@ watch(
                     prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-format-list-checks" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
-                  <v-btn class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-arrow-up-left" title="Back" aria-label="Back" @click="surface.handleAscend()">Back</v-btn>
+                  <v-menu v-if="focusHandoff.canFocus.value" location="bottom end" offset="4">
+                    <template #activator="{ props: moreProps }">
+                      <v-btn class="drill-bar__btn--squeeze" icon="mdi-dots-horizontal" size="small" variant="text" title="More" aria-label="More for this thread" v-bind="moreProps" />
+                    </template>
+                    <v-list density="compact" min-width="200">
+                      <v-list-item prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                    </v-list>
+                  </v-menu>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
                   <span :title="surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
                     <v-btn
@@ -1532,6 +1539,7 @@ watch(
     padding: 2px 4px 2px 10px;
   }
   .drill-bar__intent {
+    min-height: 40px;
     align-items: center;
   }
   .drill-bar__intent-text {

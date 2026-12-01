@@ -465,7 +465,6 @@ function handleUndo() {
             <p class="session-runner__pick-title">Nothing running</p>
             <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="openComposer('new')">New focus</v-btn>
           </template>
-          <p v-else class="session-runner__pick-hint text-medium-emphasis">Pick a run up from the rail, or start something new.</p>
 
           <section class="focus-routines" aria-label="Routines">
             <div class="focus-routines__head">

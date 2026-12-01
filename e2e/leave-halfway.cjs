@@ -152,7 +152,7 @@ const FLOWS = {
 
   '"Focus on this" then "Not now" leaves nothing waiting': async (page) => {
     await padWithThread(page);
-    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await focusOnThis(page);
     await tap(page, page.getByRole("button", { name: "Not now" }));
     await goHome(page);
     const rows = await pickUp(page);
@@ -161,7 +161,7 @@ const FLOWS = {
 
   '"Focus on this" then walking away can be stopped from Home': async (page) => {
     await padWithThread(page);
-    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await focusOnThis(page);
     await page.getByRole("button", { name: "Start focus" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).some((r) => /Waiting on Focus/.test(r)), "expected a Waiting on Focus row");
@@ -171,7 +171,7 @@ const FLOWS = {
 
   "a started focus request opens its context, and ending it clears the wait": async (page) => {
     await padWithThread(page);
-    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await focusOnThis(page);
     await tap(page, page.getByRole("button", { name: "Start focus" }));
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Waiting on Focus" }));
@@ -374,7 +374,8 @@ const FLOWS = {
     await newRoutine(page, "Edit the photos", ["List the photos"]);
     await rowMenu(page, "List the photos", "Gives a value");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
-    await tap(page, page.getByRole("button", { name: "For each" }));
+    await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
+    await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
     await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
@@ -396,7 +397,8 @@ const FLOWS = {
 
   "a run taken into an In any order block and walked away from is picked up from Home and ended": async (page) => {
     await newRoutine(page, "Send the prints", ["Print them"]);
-    await tap(page, page.getByRole("button", { name: "In any order" }));
+    await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
+    await tap(page, page.locator(".v-list-item", { hasText: "In any order" }));
     await page.locator(".v-dialog textarea").first().fill("Email Ann\nEmail Bo");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
     await tap(page, page.getByRole("button", { name: "Save" }));
@@ -547,7 +549,7 @@ const FLOWS = {
 
   "a focus request from ThinkPad finished with a link lands in the thread as content": async (page) => {
     await padWithThread(page);
-    await tap(page, page.getByRole("button", { name: "Focus on this" }));
+    await focusOnThis(page);
     await tap(page, page.getByRole("button", { name: "Start focus" }));
     await page.locator(".srun-focus").waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.getByRole("button", { name: "More for this step" }));
@@ -791,6 +793,12 @@ async function newFocus(page, words, { from = "focus" } = {}) {
   await field.fill(words);
   await field.press("Enter");
   await page.locator(".srun-focus", { hasText: words }).waitFor({ state: "visible", timeout: 8000 });
+}
+
+/** In a thread: ⋯, then Focus on this (Revision 52). */
+async function focusOnThis(page) {
+  await tap(page, page.getByRole("button", { name: "More for this thread" }));
+  await tap(page, page.locator(".v-list-item", { hasText: "Focus on this" }));
 }
 
 /** On a run's card: Ask…, then one of the tools' verbs. */
