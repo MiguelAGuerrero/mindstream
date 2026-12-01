@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-01, Revision 53)
+**Date:** 2026-11-23 (last revised 2026-12-01, Revision 54)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,15 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 54 (2026-12-01): Goals slice 3 built: the routine editor learns types and signatures; slices 1 to 3 land on `master`.** Miguel: "Slice 3 and push to master". **Built** (Routines' editor, `RoutineEditor.vue`, from `routineViews.routineEditor`, test first in `routineViews.test.js`):
+- *A value is chosen, not named.* "Gives a value…" shows the types by family (Ask, Find, Argue, Decide, Make, Notice) as chips, each with its meaning, a qualifier from the list ("Which one (optional)"), and the name later steps read ("{question · open}"). A name of its own is "Other words…"; a step whose words suggest a type ("How did it feel?" → feeling) has it chosen already.
+- *What it takes and gives.* Under the routine's name: "Takes {aim} · gives {piece}", "(from its steps)" when read from its words. Edit's More menu has "What it takes and gives…": read it from its steps, or say it (ticks for the names it could take and give, and a type added from the list); a routine that runs it gets back only what it gives.
+- *Given, never read.* With a declared signature, a value a step gives that nothing reads and the routine does not give back is flagged under the name and on its row.
+- *Carry.* A For each row has "Carry from round to round…" (the names given inside it); its row says "carries {draft}".
+- *The notice* names the new edits ("Changed what “Make” takes and gives"; "It carries {draft} from round to round"), where it said "Changed Repeat from here".
+**Changed on purpose:** the old "Gives a value…" filled in a name suggested from the step's words, so Keep could be tapped at once; now nothing is chosen unless the suggestion is a type. The leave-halfway flow "an edit that adds a For each" now chooses "Other words…" and types "photos".
+**Checked:** `npm test` (1,612; one failure seen once, D14, which fails on `master` too), `npm run typecheck:engine`, `npm run build`, `npm run test:e2e` (28 flows, with a new one: types and a signature set in Edit, a sheet left with Cancel, the draft walked away from and cancelled from Home). Looked at by hand at 390 by 844: the types sheet, the qualifier, the signature sheet and the editor; the sheet scrolls inside so Keep stays in view. **Next:** slice 4, the starters ship.
 
 **Revision 53 (2026-12-01): Goals slice 2 built: Goals' domain, with no screen; and defaults taken.** Miguel: "Proceed with reasonable defaults". **Defaults taken** (each open to change): *Goals takes the place of the runbook merge's slice 8* (the creative-pursuit template): its skeletons are that template; *impression* is renamed *feeling*; *checkpoint A* ("a piece came back") is on, as a one-line offer that fades when skipped; *ThinkPad's moves are left as they are* (aligning them with the starters changes another tool, so it waits for a decision); *Goals' slices stay on the branch* (pushing `master` publishes the site, and these are slices of a new tool, not a finished phase). **Built** (`src/goals/`, pure, 27 tests):
 - *The vocabulary* (`vocabulary.js`): six families and 24 types (with *aim*, *strength* and *feeling*), each with a one-line meaning; qualifiers from a list ("question · open"; a typed one is not known); how sure a claim is, from "a hunch, leaning, pretty sure, near certain".
@@ -377,6 +386,7 @@ The recursive ThinkPad loop is real and it works. In the browser run, a two-leve
 | D11 | Dragging across a few words inside a block in Reflect drills the whole block: the thread's title and anchor are the full sentence, and its result replaces the full sentence. Seen in automated browser runs (mouse drag); not yet checked by hand. Whether a drag should select words or the block is a design point. | block selection in `ThinkPadPanel.vue` (candidate-span handling) | Fixed (Revision 13): a click that ends a drag no longer widens the selection to the block. Dragging selects words; a whole block is acted on through its chips. |
 | D12 | "Next Draft" stays in the Reflect pill after it has run (e.g. "Draft 2 / 2 · Next Draft"). Seen in automated browser runs, with and without Write more; cause not traced. | `DraftPhaseBar.vue` (`stagedCount`), `advanceToNextDraft` | Fixed (Revision 13): the button's infinite pulse kept Vue's `<Transition>` waiting; it now waits on the fade only. |
 | D13 | After Next Draft, `doc.ideas` and `frozenIdeas` kept the previous draft while `text` showed the new one, although ideas are the source of truth. Anything rebuilding text from ideas undid the reveal; Write more did. Found by the Phase 1 exit test. | `advanceToNextDraft` | Fixed (Revision 13): both lists are reconciled from the revealed text, ids kept. |
+| D14 | `runbookStore.slice5.test.js`, "a sitting left open is closed at the run's last touch when the data is next read", fails now and then (about one run in six, on `master` too). It patches `Date` to an hour ahead; cause not traced. A deploy it fails can be run again. | `src/runbook/store/runbookStore.slice5.test.js` | Open (found in Revision 54). |
 
 ### 3.4 Hygiene
 

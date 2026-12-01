@@ -15,6 +15,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { fromBackup, toBackup } from './backup';
+import { whatChanged } from './said';
 import { applyUndo, undoEntry } from './diff';
 import { bindingsOf, callIO, editRoutine, Env, Item, place, readRoutine, readRun, Result, RoutineEdit, runVerb, Verb, visibleValue } from './run';
 import { runnerView } from './runView';
@@ -367,5 +368,14 @@ describe('an edit to a routine mid-run reaches a call entered after it', () => {
     let d = okEdit(s.d, 'X', { kind: 'addStep', text: 'Who paid for this?', after: null });
     d = stepIn(next(d, s.id), s.id);
     expect(words(d, s.id)).toBe('Who paid for this?');
+  });
+});
+
+describe('what the notice says', () => {
+  it('names a signature set or cleared, and what a for each carries', () => {
+    const d = making();
+    expect(whatChanged(d, { kind: 'editRoutine', routineId: 'M', edit: { kind: 'signature', takes: ['aim'], gives: ['piece'] } })).toBe('Changed what “Make” takes and gives');
+    expect(whatChanged(d, { kind: 'editRoutine', routineId: 'M', edit: { kind: 'signature' } })).toBe('“Make” takes and gives what its steps do');
+    expect(whatChanged(fixing(), { kind: 'editRoutine', routineId: 'E', edit: { kind: 'carry', names: ['draft'] } })).toBe('It carries {draft} from round to round');
   });
 });

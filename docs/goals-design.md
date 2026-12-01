@@ -227,7 +227,7 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 ### Later slices
 
 2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 53): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
-3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read.
+3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read. **Built** (Revision 54), with Carry from round to round on a For each.
 4. **The starters ship**: the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use.
 5. **The Goals page**: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home.
 6. **Refining during the work**: Change this step without pausing; checkpoints A and C; reasons kept with changes.
