@@ -227,14 +227,11 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
 <template>
   <section class="rt-editor" aria-label="Routine">
     <header class="rt-editor__head">
-      <p class="rt-editor__eyebrow">{{ e.editing ? "EDITING ROUTINE" : "ROUTINE" }}</p>
       <h1 class="rt-editor__name">{{ e.name }}</h1>
       <p v-if="e.gap" class="rt-editor__gap">{{ e.gap }}</p>
       <p class="rt-editor__sig">{{ e.signature.words }}<span v-if="!e.signature.declared && e.rows.length" class="rt-editor__sig-from"> (from its steps)</span></p>
       <p v-if="e.unread.length" class="rt-editor__hint">Given, never read: {{ braced(e.unread) }}</p>
-      <p v-if="e.editing" class="rt-editor__hint">
-        {{ e.changed ? "Changes are kept as a draft until you save." : "Nothing changed yet." }}
-      </p>
+      <p v-if="e.editing && e.changed" class="rt-editor__hint">Not saved yet</p>
     </header>
 
     <ol class="rt-editor__rows">
@@ -261,7 +258,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             <span class="rt-row__words">{{ row.words }}</span>
             <span v-if="row.note" class="rt-row__note">{{ row.note }}</span>
             <span v-if="row.each?.kept" class="rt-row__note">{{ row.each.kept.length ? row.each.kept.map((k) => k.words ?? k.text).join(", ") : "no items yet" }}</span>
-            <span v-if="row.here" class="rt-row__note">the run is here</span>
+            <span v-if="row.here" class="rt-row__here" role="img" aria-label="The run is here" title="The run is here"><v-icon icon="mdi-map-marker-outline" size="14" /></span>
           </div>
           <v-menu v-if="row.editable" location="bottom end">
             <template #activator="{ props: menu }">
@@ -292,16 +289,20 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
 
     <template v-if="e.editing">
       <div class="rt-editor__add">
-        <v-text-field v-model="adding" label="Add a step" variant="outlined" density="compact" hide-details @keydown.enter.prevent="addStep" />
+        <v-text-field v-model="adding" label="Add a step" title="Write {name} to use a value a step above gives" variant="outlined" density="compact" hide-details @keydown.enter.prevent="addStep" />
         <v-btn variant="text" :disabled="!adding.trim()" @click="addStep">Add</v-btn>
       </div>
-      <div class="rt-editor__more" role="group" aria-label="Add more">
-        <v-btn size="small" variant="text" @click="openSheet('wait')">Wait</v-btn>
-        <v-btn size="small" variant="text" @click="openSheet('each')">For each</v-btn>
-        <v-btn size="small" variant="text" @click="openSheet('any')">In any order</v-btn>
-        <v-btn size="small" variant="text" :disabled="!e.callable.length" @click="openSheet('call')">A routine</v-btn>
-      </div>
-      <p class="rt-editor__tip">Write {name} in a step to use a value a step above gives.</p>
+      <v-menu location="top start" offset="4">
+        <template #activator="{ props: kinds }">
+          <v-btn v-bind="kinds" size="small" variant="text" prepend-icon="mdi-plus" class="rt-editor__more-btn" aria-label="Add another kind of step">Wait, repeat, …</v-btn>
+        </template>
+        <v-list density="compact" min-width="220">
+          <v-list-item prepend-icon="mdi-timer-sand" title="Wait" @click="openSheet('wait')" />
+          <v-list-item prepend-icon="mdi-repeat" title="For each" @click="openSheet('each')" />
+          <v-list-item prepend-icon="mdi-shuffle-variant" title="In any order" @click="openSheet('any')" />
+          <v-list-item prepend-icon="mdi-format-list-numbered" title="A routine" :disabled="!e.callable.length" @click="openSheet('call')" />
+        </v-list>
+      </v-menu>
     </template>
 
     <section v-if="e.places.length || e.editing" class="rt-places" aria-label="Places">
@@ -591,4 +592,5 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
   gap: 8px;
   margin-top: 8px;
 }
+.rt-row__here { color: rgb(var(--v-theme-primary)); display: inline-flex; }
 </style>

@@ -59,7 +59,7 @@ export const TOOLS = Object.freeze([
     receives: Object.freeze({ wants: Object.freeze([WANTS.CHOOSE_STEPS, WANTS.KEEP]), steps: "any" }),
   }),
   Object.freeze({
-    // Goals (roadmap Revisions 51 to 57): guided, structural work toward something to make, find out or decide.
+    // Goals (roadmap Revisions 51 to 54 and 57 to 59): guided, structural work toward something to make, find out or decide.
     id: "goals",
     name: "Goals",
     job: "Make something, find something out, or decide something, one guided step at a time.",

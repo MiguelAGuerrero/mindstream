@@ -229,8 +229,8 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 
 2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 53): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
 3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read. **Built** (Revision 54), with Carry from round to round on a For each.
-4. **The starters ship**, with the phrasebook (§14.4): the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use. **Built** (Revision 56): the phrasebook (`src/goals/phrases.js`), 30 routines in the engine's library, and the content checks.
-5. **The Goals page**, with wizard 1, Start a goal (§14.2), in plain words throughout: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home. **Built** (Revision 57).
+4. **The starters ship**, with the phrasebook (§14.4): the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use. **Built** (Revision 58): the phrasebook (`src/goals/phrases.js`), 30 routines in the engine's library, and the content checks.
+5. **The Goals page**, with wizard 1, Start a goal (§14.2), in plain words throughout: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home. **Built** (Revision 59).
 6. **Refining during the work**: wizard 2, Change how this goes (§14.2), the facade over editing, making its edits without pausing the run; checkpoints A and C; reasons kept with changes.
 7. **Reuse**: earlier outputs offered by type; wizard 4, Make it a way of working.
 
@@ -238,7 +238,7 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 
 ## 14. Guided, not technical: wizards over the routine
 
-Miguel (Revision 55): "In this specific application, the lens we should have is more guided and structural thinking, and the technical aspects of developing the routine shouldn't be forefront. And in fact, we should have a wizard of sorts to help create a facade over the editing experience itself."
+Miguel (Revision 57): "In this specific application, the lens we should have is more guided and structural thinking, and the technical aspects of developing the routine shouldn't be forefront. And in fact, we should have a wizard of sorts to help create a facade over the editing experience itself."
 
 So Goals has no routine editor. Everything a person does to the method underneath, they do by answering a short wizard; the wizard makes the engine edits. Routines' editor (slice 3) stays where it is, as the place to inspect or build a routine by hand, and is never needed to use Goals.
 

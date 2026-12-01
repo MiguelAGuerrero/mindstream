@@ -1,5 +1,5 @@
 // What a person can start in Goals, and what ends each thing. See CLAUDE.md.
-// The store is src/goals/store/goalsStore.js (slice 5, roadmap Revision 57); its rows are openLoopsForGoals
+// The store is src/goals/store/goalsStore.js (slice 5, roadmap Revision 59); its rows are openLoopsForGoals
 // (goalModel.js). src/lifecycle.contract.test.js checks this file against the store.
 //
 //   a goal         ends by Done (finishGoal: its run ended, its outputs kept), Set aside (kept, its run put down; Take up

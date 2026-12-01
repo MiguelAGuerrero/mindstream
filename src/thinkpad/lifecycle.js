@@ -23,7 +23,7 @@ export default {
   // Actions that start nothing: loading, choosing what is on screen, editing text in place.
   other: [
     "loadPads", "setActivePad", "activatePad", "persistCurrent", "dismissStudyBeat",
-    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "applyTagShortcut",
+    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "writeSynthesisBoard", "setSynthesisThesis", "applyTagShortcut",
     // A reply another tool sent back, written into the thread that asked (slice 5): text, like any written.
     "landReply",
     // Read-only lookups (getters that take an argument).

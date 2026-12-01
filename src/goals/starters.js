@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Goals: the three skeletons a goal starts from (docs/goals-starter-library.md
-// §5; roadmap Revision 56). Their routines ship in the engine's library
+// §5; roadmap Revision 58). Their routines ship in the engine's library
 // (src/engine/libraryContent.ts) and are copied into the person's own when a
 // goal starts from one; after that the copy is theirs to change.
 // ---------------------------------------------------------------------------

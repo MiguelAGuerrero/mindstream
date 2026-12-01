@@ -17,7 +17,7 @@
 // asked, as content: the words in full and the link (only an http(s) address
 // opens; anything else is words). What other steps were given is in the values
 // row. A run another tool asked for has one tap back to it.
-import { computed } from "vue";
+import { computed, ref, watch, nextTick } from "vue";
 import ListField from "./ListField.vue";
 
 const props = defineProps({
@@ -32,6 +32,10 @@ const props = defineProps({
   backTo: { type: String, default: "" },
   /** Whether another tool can be asked from a step. */
   canAsk: { type: Boolean, default: false },
+  /** Decompose is open in the card (Revision 56): its smaller steps are typed under the step. */
+  decomposing: { type: Boolean, default: false },
+  /** Where else steps can come from while decomposing: { pick, think }. */
+  stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
 });
 
 const emit = defineEmits([
@@ -54,6 +58,9 @@ const emit = defineEmits([
   "type",
   "choose",
   "take-part",
+  "decompose-submit",
+  "decompose-cancel",
+  "decompose-source",
 ]);
 
 const c = computed(() => props.card);
@@ -70,6 +77,27 @@ const givenElsewhere = computed(() => props.given.filter((g) => !g.here && !g.qu
 const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.itemId && !c.value.choose);
 const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
 const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
+
+// Decompose in the card: each line typed becomes one of this step's own steps.
+const parts = ref([]);
+const draft = ref("");
+const partField = ref(null);
+watch(() => props.decomposing, (on) => {
+  parts.value = [];
+  draft.value = "";
+  if (on) nextTick(() => partField.value?.focus());
+});
+function addPart() {
+  const lines = draft.value.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return;
+  parts.value.push(...lines);
+  draft.value = "";
+  nextTick(() => partField.value?.focus());
+}
+function submitParts() {
+  addPart();
+  if (parts.value.length) emit("decompose-submit", parts.value.join("\n"));
+}
 </script>
 
 <template>
@@ -79,15 +107,18 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
       <div class="srun-top">
         <div class="srun-trail" :title="c.trail">{{ c.trail }}</div>
         <v-spacer />
-        <v-btn icon="mdi-send-outline" size="small" variant="text" aria-label="Send to…" title="Send this step elsewhere (one-way)" @click="emit('send')" />
-        <v-btn
-          :icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'"
-          size="small"
-          variant="text"
-          :aria-label="expanded ? 'Collapse' : 'Expand'"
-          @click="emit('toggle-expand')"
-        />
-        <v-btn size="small" variant="text" prepend-icon="mdi-pause-circle-outline" aria-label="Pause" @click="emit('pause')">Pause</v-btn>
+        <v-btn icon="mdi-pause-circle-outline" size="small" variant="text" aria-label="Pause" title="Pause (it stays on the queue)" @click="emit('pause')" />
+        <v-menu location="bottom end" offset="4">
+          <template #activator="{ props: moreProps }">
+            <v-btn icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this step" title="More" v-bind="moreProps" />
+          </template>
+          <v-list density="compact" min-width="220">
+            <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
+            <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
+            <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
+            <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
+          </v-list>
+        </v-menu>
         <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
       </div>
 
@@ -116,10 +147,38 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
             <span class="srun-ask__text">Waiting on {{ a.tool }}<template v-if="!a.here"> for “{{ a.words }}”</template> · open</span>
           </v-chip>
         </div>
-        <p class="srun-eyebrow">{{ c.waiting ? "WAITING FOR" : "FOCUSING ON" }}</p>
         <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
         <h2 class="srun-focus">{{ c.shown }}</h2>
-        <p v-if="c.waiting" class="srun-notes text-medium-emphasis">Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}. Press “It’s happened” when it has.</p>
+        <!-- Decompose, in the card: the smaller steps grow under this one. -->
+        <div v-if="decomposing" class="srun-parts-new" role="group" aria-label="Smaller steps">
+          <div v-for="(p, i) in parts" :key="i" class="srun-part-new">
+            <span class="srun-part-new__dot" aria-hidden="true" />
+            <span class="srun-part-new__words">{{ p }}</span>
+            <v-btn icon="mdi-close" size="small" variant="text" :aria-label="`Remove ${p}`" @click="parts.splice(i, 1)" />
+          </div>
+          <div class="srun-part-new">
+            <span class="srun-part-new__dot" aria-hidden="true" />
+            <textarea
+              ref="partField"
+              v-model="draft"
+              rows="1"
+              class="srun-part-new__field"
+              :placeholder="parts.length ? '' : 'A smaller step'"
+              aria-label="A smaller step"
+              @keydown.enter.exact.prevent="addPart"
+              @paste="$nextTick(() => draft.includes('\n') && addPart())"
+            />
+            <span v-if="!parts.length && !draft" class="srun-part-new__sources">
+              <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @click="emit('decompose-source', 'pick')" />
+              <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
+            </span>
+          </div>
+          <div class="srun-parts-new__foot">
+            <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel decompose" @click="emit('decompose-cancel')" />
+            <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="!parts.length && !draft.trim()" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
+          </div>
+        </div>
+        <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
         <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>
         <!-- What this step was given: by another tool's reply, or kept by you. Content, not a chip. -->
@@ -200,13 +259,11 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
         <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
         <v-btn v-if="c.moves.stepOut" size="small" variant="text" prepend-icon="mdi-arrow-up" :title="`Leave ${c.moves.stepOut.name}`" @click="emit('step-out')">Step out</v-btn>
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
-        <v-btn v-if="c.canDecompose" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Decompose</v-btn>
-        <v-btn v-if="canAsk && plainStep" size="small" variant="text" prepend-icon="mdi-call-made" @click="emit('ask')">Ask…</v-btn>
-        <v-btn v-if="plainStep" size="small" variant="text" prepend-icon="mdi-link-variant-plus" aria-label="Keep words or a link" @click="emit('give')">Keep</v-btn>
+        <v-btn v-if="c.canDecompose && !decomposing" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Decompose</v-btn>
         <v-btn v-if="backTo" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="emit('back-to-asker')">Back to {{ backTo }}</v-btn>
       </div>
 
-      <div class="srun-resolve-row">
+      <div v-if="!decomposing" class="srun-resolve-row">
         <v-btn class="srun-resolve" color="primary" variant="flat" :prepend-icon="nextIcon" :disabled="c.next === 'edge'" @click="emit('next')">
           {{ nextLabel }}
         </v-btn>
@@ -216,12 +273,55 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 </template>
 
 <style scoped>
+/* The card sits at the top, where the eye starts (Revision 56); it no longer
+   floats in the middle of the screen. */
 .srun-wrap {
   display: flex;
   width: 100%;
-  height: 100%;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+}
+
+.srun-parts-new {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 4px 6px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+.srun-part-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.srun-part-new__dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  border-radius: 50%;
+}
+.srun-part-new__words { flex: 1; min-width: 0; }
+.srun-part-new__field {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--v-theme-primary));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  padding: 6px 0;
+  outline: none;
+}
+.srun-part-new__sources { display: inline-flex; flex: none; }
+.srun-parts-new__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 6px;
 }
 
 .srun-note {

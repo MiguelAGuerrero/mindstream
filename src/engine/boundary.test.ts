@@ -3,7 +3,7 @@
  *
  * - The engine imports nothing outside `src/engine/` (no Vue, Pinia, IndexedDB or app code), and no engine module
  *   imports `testing/`: those are copies of the runbook app's screen selectors, kept only as the ported tests' oracles.
- * - It ships no runbook-app library content. Since Goals slice 4 (roadmap Revision 56) the library holds Mindstream's own
+ * - It ships no runbook-app library content. Since Goals slice 4 (roadmap Revision 58) the library holds Mindstream's own
  *   (the goals' skeletons and ways of working, `goal-…` and `way-…`); the runbook app's ids are refused.
  */
 import { readdirSync, readFileSync } from 'node:fs';

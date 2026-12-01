@@ -1,4 +1,4 @@
-// Goals slice 4 (roadmap Revision 56): the starters ship — the three skeletons, their short recursions and the ways of
+// Goals slice 4 (roadmap Revision 58): the starters ship — the three skeletons, their short recursions and the ways of
 // working (docs/goals-starter-library.md §5, §6), in the engine's shipped library, copied into the person's own on use.
 import { describe, expect, it } from "vitest";
 import { copyFromLibrary, library } from "../engine/library";

@@ -24,8 +24,7 @@ const emit = defineEmits(["time", "close"]);
           @update:model-value="(v) => emit('time', !!v)"
         />
         <p class="focus-settings__hint">
-          Each sitting is kept quietly, from taking a run up to putting it down. Nothing counts down and nothing is shown
-          while you work; the minutes go with the run's reply to the tool that asked for it.
+          Never shown while you work; the minutes go with the run's reply.
         </p>
       </v-card-text>
       <v-card-actions class="px-6 pb-5">

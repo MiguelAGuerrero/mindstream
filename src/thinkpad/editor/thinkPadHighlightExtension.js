@@ -27,7 +27,7 @@ export const thinkPadHighlightKey = new PluginKey("thinkPadHighlights");
  *  optional candidate spans (paragraph blocks surfaced in cultivate mode).
  *  focusedBlockIndex (null = no focus) triggers the single-block viewing strategy:
  *  the focused span gets --candidate-focused, all others get --candidate-receded. */
-function buildDecorations(doc, annotations, candidateSpans, focusedBlockIndex) {
+function buildDecorations(doc, annotations, candidateSpans, focusedBlockIndex, pick = null) {
   try {
     const text = docJSONToText(doc.toJSON());
     const decos = [];
@@ -116,6 +116,15 @@ function buildDecorations(doc, annotations, candidateSpans, focusedBlockIndex) {
       );
     }
 
+    // A pick of a few words inside a paragraph (Revision 56): drawn last so it
+    // reads on top; the word the next tap stretches from is underlined.
+    if (pick && Number.isFinite(pick.start) && Number.isFinite(pick.end) && pick.end > pick.start && pick.end <= text.length) {
+      decos.push(Decoration.inline(charToPos(pick.start), charToPos(pick.end), { class: "thinkpad-pick" }));
+      if (Number.isFinite(pick.anchorStart) && Number.isFinite(pick.anchorEnd) && pick.anchorEnd > pick.anchorStart) {
+        decos.push(Decoration.inline(charToPos(pick.anchorStart), charToPos(pick.anchorEnd), { class: "thinkpad-pick-anchor" }));
+      }
+    }
+
     return DecorationSet.create(doc, decos);
   } catch {
     // Never let a decoration miscalculation take down the editor.
@@ -127,7 +136,7 @@ export const ThinkPadHighlights = Extension.create({
   name: "thinkPadHighlights",
 
   addOptions() {
-    return { annotations: [], candidateSpans: [], focusedBlockIndex: null };
+    return { annotations: [], candidateSpans: [], focusedBlockIndex: null, pick: null };
   },
 
   addCommands() {
@@ -148,6 +157,13 @@ export const ThinkPadHighlights = Extension.create({
           if (dispatch) {
             dispatch(tr.setMeta(thinkPadHighlightKey, { candidateSpans: candidateSpans ?? [] }));
           }
+          return true;
+        },
+      // Set the words picked inside a paragraph (null clears).
+      setPick:
+        (pick) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) dispatch(tr.setMeta(thinkPadHighlightKey, { pick: pick ?? null }));
           return true;
         },
       // Set which candidate block is focused (null = no focus, all blocks at rest).
@@ -174,7 +190,8 @@ export const ThinkPadHighlights = Extension.create({
             annotations: initialAnnotations,
             candidateSpans: initialCandidateSpans,
             focusedBlockIndex: initialFocusedBlockIndex,
-            decos: buildDecorations(state.doc, initialAnnotations, initialCandidateSpans, initialFocusedBlockIndex),
+            pick: null,
+            decos: buildDecorations(state.doc, initialAnnotations, initialCandidateSpans, initialFocusedBlockIndex, null),
           }),
           apply: (tr, value, _oldState, newState) => {
             const meta = tr.getMeta(thinkPadHighlightKey);
@@ -186,11 +203,13 @@ export const ThinkPadHighlights = Extension.create({
               // Use `in` check so that explicitly passing null ("clear focus") is
               // distinguished from "not present in this meta dispatch".
               const focusedBlockIndex = "focusedBlockIndex" in meta ? meta.focusedBlockIndex : value.focusedBlockIndex;
+              const pick = "pick" in meta ? meta.pick : value.pick;
               return {
                 annotations,
                 candidateSpans,
                 focusedBlockIndex,
-                decos: buildDecorations(newState.doc, annotations, candidateSpans, focusedBlockIndex),
+                pick,
+                decos: buildDecorations(newState.doc, annotations, candidateSpans, focusedBlockIndex, pick),
               };
             }
             if (tr.docChanged) {

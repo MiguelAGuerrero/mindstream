@@ -6,7 +6,7 @@ const ThinkPadPage = () => import("../thinkpad/ThinkPadPage.vue");
 const FocusLayout = () => import("../focus/FocusLayout.vue");
 const FocusRunnerPage = () => import("../focus/FocusRunnerPage.vue");
 const WorkflowsPage = () => import("../workflows/WorkflowsPage.vue");
-// Goals (slice 5 of Goals, roadmap Revision 57).
+// Goals (slice 5 of Goals, roadmap Revision 59).
 const GoalsPage = () => import("../goals/GoalsPage.vue");
 // Import and export (roadmap Revision 48, slice 6): reached from Home's ⋯ menu.
 const RunbookDataPage = () => import("../runbook/RunbookDataPage.vue");

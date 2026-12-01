@@ -42,7 +42,7 @@ export interface LibraryDef {
 }
 
 /**
- * Goals slice 4 (roadmap Revision 56): Mindstream's own library — the three skeletons a goal starts from, the short
+ * Goals slice 4 (roadmap Revision 58): Mindstream's own library — the three skeletons a goal starts from, the short
  * routines they go round in, and the ways of working they call, written from `docs/goals-starter-library.md` §5 and §6
  * in its plain voice, grounded in the research in `reports/goals-starters-research-*.md`. Every value's name is a type
  * from Goals' vocabulary (`src/goals/vocabulary.js`); every routine says what it takes and gives; nothing a routine gives

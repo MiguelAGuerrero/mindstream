@@ -1,4 +1,5 @@
 <script setup>
+import PauseNote from "./PauseNote.vue";
 // One column of the board: a context's frame stack drawn as a physical deck.
 // Cards run root (top) → active subproblem (bottom), so the deck grows downward
 // as you decompose and the BOTTOM card is always the thing you're on.
@@ -67,14 +68,8 @@ const STATUS = {
     </button>
 
     <div v-if="props.state === 'parked'" class="ctx-stack__waiting">
-      <v-text-field
-        :model-value="props.waitingOn"
-        label="Reason (optional)"
-        variant="outlined"
-        density="compact"
-        hide-details
-        @update:model-value="emit('update-waiting-on', $event)"
-      />
+      <PauseNote :text="props.waitingOn" @update="emit('update-waiting-on', $event)" />
+
     </div>
   </div>
 </template>

@@ -17,6 +17,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import UniqueID from "@tiptap/extension-unique-id";
 import { textToDocJSON, docJSONToText, docJSONToNodes, posToChar, charToPos, textToInlineJSON } from "../editor/thinkPadDoc";
 import { ThinkPadHighlights } from "../editor/thinkPadHighlightExtension";
+import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../domain/spanPick";
 import { ThinkPadBlockActions } from "../editor/thinkPadBlockActionsExtension";
 import { computeBlockActionStates, computeGutterRows } from "../domain/blockActions";
 import { readDocIdeas } from "../domain/ideas";
@@ -62,6 +63,9 @@ const props = defineProps({
   /** Candidate spans from parseBlocks — painted as clickable suggestion handles in
    *  cultivate mode. Each entry: { id, start, end, text }. Empty outside cultivate. */
   candidateSpans: { type: Array, default: () => [] },
+  // The page lists threads with its moves (one count, Revision 56); then the
+  // panel's own thread menu is not shown.
+  threadMenu: { type: Boolean, default: true },
   /** Staged move outputs shown as inline markers beside their anchor blocks. */
   stagedIdeas: { type: Array, default: () => [] },
   /** The empty-page hint; each kind of level says what it is for. */
@@ -99,6 +103,8 @@ const activeBlockIdx = computed(() => focusedBlockIdx.value ?? hoveredBlockIdx.v
 // candidateSpans — used to show reorder controls in the mini picker.
 const selectedBlockIdx = computed(() => {
   if (!selectionState.value || !props.candidateSpans?.length) return null;
+  const pick = selectionState.value.pick;
+  if (pick) return isWholeBlock(pick) ? focusedBlockIdx.value : null;
   const { start, end } = selectionState.value;
   const idx = props.candidateSpans.findIndex((s) => s.start === start && s.end === end);
   return idx >= 0 ? idx : null;
@@ -412,7 +418,7 @@ const editor = useEditor({
     History,
     UniqueID.configure({ types: ["paragraph"] }),
     Placeholder.configure({
-      placeholder: () => props.hint || "Write freely. Switch to Reflect when you want to work on what you wrote.",
+      placeholder: () => props.hint || "Write…",
     }),
     ThinkPadHighlights.configure({
       annotations: paintedAnnotations.value,
@@ -604,8 +610,14 @@ const editor = useEditor({
         const pmEnd = charToPos(charEnd);
         const text = view.state.doc.textBetween(pmStart, pmEnd, "\n", "\n");
         if (!text) return false;
-        selectionState.value = { start: charStart, end: charEnd, text };
-        positionAboveSelection(view, pmStart, pmEnd);
+        // Pick words by tap (Revision 56): the first tap takes the sentence under
+        // the finger, a tap inside narrows to a word, the next one stretches to it.
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        const charPos = at ? posToChar(at.pos) : charStart;
+        const block = { start: charStart, end: charEnd, text };
+        const pick = tapPick(selectionState.value?.pick ?? null, block, charPos);
+        if (!pick) return false;
+        setPick(pick);
         return true;
       },
     },
@@ -617,7 +629,7 @@ onClickOutside(
   () => {
     if (selectionState.value) dismissSelection();
   },
-  { ignore: [editorHostRef, hoverPickerRef] },
+  { ignore: [editorHostRef, hoverPickerRef, ".thinkpad-pick-more"] },
 );
 
 watch(
@@ -763,6 +775,42 @@ function positionAboveSelection(view, from, to = from) {
 
 // When the picker closes (any action, or tapping away), the page stops dimming.
 watch(selectionState, (v) => { if (!v) focusedBlockIdx.value = null; });
+
+// The words picked inside a paragraph become the selection the moves act on.
+// The whole paragraph keeps its exact block range, as before.
+function setPick(pick) {
+  const whole = isWholeBlock(pick);
+  const start = whole ? pick.block.start : pick.start;
+  const end = whole ? pick.block.end : pick.end;
+  selectionState.value = { start, end, text: whole ? pick.block.text : pick.text, pick };
+  const view = editor.value?.view;
+  if (view) positionAboveSelection(view, charToPos(pick.start), charToPos(pick.end));
+}
+function snapSelection(unit) {
+  const pick = selectionState.value?.pick;
+  if (pick) setPick(snapPick(pick, unit));
+}
+function nudgeSelection(edge, dir) {
+  const pick = selectionState.value?.pick;
+  if (pick) setPick(nudgePick(pick, edge, dir));
+}
+const PICK_UNITS = [
+  { id: "word", label: "Word", title: "Pick one word" },
+  { id: "phrase", label: "Phrase", title: "Pick the phrase (up to a comma)" },
+  { id: "sentence", label: "Sentence", title: "Pick the sentence" },
+  { id: "block", label: "¶", title: "Pick the whole paragraph" },
+];
+const pickUnit = computed(() => {
+  const pick = selectionState.value?.pick;
+  if (!pick) return null;
+  return isWholeBlock(pick) ? "block" : pick.unit;
+});
+watch(selectionState, (v) => {
+  const pick = v?.pick;
+  if (!pick) { editor.value?.commands.setPick(null); return; }
+  const w = pick.anchor !== null && pick.anchor !== undefined ? wordsOf(pick.block)[pick.anchor] : null;
+  editor.value?.commands.setPick({ start: pick.start, end: pick.end, anchorStart: w?.start, anchorEnd: w?.end });
+});
 
 function dismissSelection() {
   selectionState.value = null;
@@ -1079,7 +1127,7 @@ defineExpose({ flushText, dismissSelection });
         <v-icon icon="mdi-eye-off-outline" size="13" />
         <span>{{ hiddenCount }} hidden</span>
       </button>
-      <v-menu v-if="drillThreads.length && reflectMode" location="bottom start" offset="4">
+      <v-menu v-if="threadMenu && drillThreads.length && reflectMode" location="bottom start" offset="4">
         <template #activator="{ props: menuProps }">
           <button
             type="button"
@@ -1199,92 +1247,98 @@ defineExpose({ flushText, dismissSelection });
           <div class="thinkpad-mini-picker__sep" />
         </template>
 
+        <!-- Pick words inside the paragraph (Revision 56): the unit it covers, and
+             each edge moved by one word. Shown when a paragraph was tapped. -->
+        <div v-if="selectionState.pick" class="thinkpad-pick-lens">
+          <div class="thinkpad-pick-units" role="group" aria-label="Pick">
+            <button
+              v-for="u in PICK_UNITS"
+              :key="u.id"
+              type="button"
+              class="thinkpad-pick-unit"
+              :class="{ 'thinkpad-pick-unit--on': pickUnit === u.id }"
+              :aria-pressed="pickUnit === u.id"
+              :aria-label="u.title"
+              :title="u.title"
+              @click="snapSelection(u.id)"
+            >{{ u.label }}</button>
+          </div>
+          <div class="thinkpad-pick-edges">
+            <span class="thinkpad-pick-edge">
+              <button type="button" class="thinkpad-pick-nudge" aria-label="Start one word earlier" title="Start one word earlier" @click="nudgeSelection('start', -1)"><v-icon icon="mdi-chevron-left" size="18" /></button>
+              <button type="button" class="thinkpad-pick-nudge" aria-label="Start one word later" title="Start one word later" @click="nudgeSelection('start', 1)"><v-icon icon="mdi-chevron-right" size="18" /></button>
+            </span>
+            <span class="thinkpad-pick-edge">
+              <button type="button" class="thinkpad-pick-nudge" aria-label="End one word earlier" title="End one word earlier" @click="nudgeSelection('end', -1)"><v-icon icon="mdi-chevron-left" size="18" /></button>
+              <button type="button" class="thinkpad-pick-nudge" aria-label="End one word later" title="End one word later" @click="nudgeSelection('end', 1)"><v-icon icon="mdi-chevron-right" size="18" /></button>
+            </span>
+          </div>
+        </div>
+
         <div class="thinkpad-mini-picker__glyphs">
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--question"
             title="Question — I'm uncertain about this"
+            aria-label="Question"
             @click="drillWithTag('question')"
           >
             <span class="thinkpad-tag-glyph">?</span>
-            <span class="thinkpad-tag-label">Question</span>
           </button>
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--expand"
             title="Expand — this needs more thought"
+            aria-label="Expand"
             @click="drillWithTag('expand')"
           >
             <span class="thinkpad-tag-glyph">!</span>
-            <span class="thinkpad-tag-label">Expand</span>
           </button>
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--converge"
             title="Flag — resolved or decided"
+            aria-label="Flag"
             @click="drillWithTag('converge')"
           >
             <span class="thinkpad-tag-glyph">⚑</span>
-            <span class="thinkpad-tag-label">Flag</span>
           </button>
-          <div class="thinkpad-mini-picker__sep thinkpad-mini-picker__sep--v" />
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--thread"
             title="Thread — open a sub-pad without tagging"
+            aria-label="Thread"
             @click="focusSelection"
           >
-            <v-icon icon="mdi-arrow-top-right" size="13" />
-            <span class="thinkpad-tag-label">Thread</span>
+            <v-icon icon="mdi-arrow-top-right" size="16" />
           </button>
-          <!-- Reorder controls — only shown when a full candidate block is selected -->
-          <template v-if="selectedBlockIdx !== null">
-            <div class="thinkpad-mini-picker__sep thinkpad-mini-picker__sep--v" />
-            <button
-              type="button"
-              class="thinkpad-tag-btn thinkpad-tag-btn--sm"
-              :disabled="selectedBlockIdx === 0"
-              title="Move block up"
-              @click="reorderBlockUp"
-            >
-              <v-icon icon="mdi-arrow-up" size="13" />
-            </button>
-            <button
-              type="button"
-              class="thinkpad-tag-btn thinkpad-tag-btn--sm"
-              :disabled="selectedBlockIdx >= (candidateSpans?.length ?? 0) - 1"
-              title="Move block down"
-              @click="reorderBlockDown"
-            >
-              <v-icon icon="mdi-arrow-down" size="13" />
-            </button>
-          </template>
+          <v-menu location="bottom end" offset="4" content-class="thinkpad-pick-more">
+            <template #activator="{ props: moreProps }">
+              <button type="button" class="thinkpad-tag-btn" aria-label="More for this passage" title="More" v-bind="moreProps">
+                <v-icon icon="mdi-dots-horizontal" size="16" />
+              </button>
+            </template>
+            <v-list density="compact" min-width="200">
+              <template v-if="selectedBlockIdx !== null">
+                <v-list-item prepend-icon="mdi-arrow-up" title="Move up" :disabled="selectedBlockIdx === 0" @click="reorderBlockUp" />
+                <v-list-item prepend-icon="mdi-arrow-down" title="Move down" :disabled="selectedBlockIdx >= (candidateSpans?.length ?? 0) - 1" @click="reorderBlockDown" />
+              </template>
+              <template v-if="!overlappingDrills.length">
+                <v-list-item prepend-icon="mdi-link-variant" title="Link" @click="linkSelection" />
+                <v-list-item prepend-icon="mdi-book-search-outline" title="Needs source" @click="sourceSelection" />
+                <v-list-item prepend-icon="mdi-send-outline" title="Send…" @click="sendSelection" />
+                <v-list-item prepend-icon="mdi-eye-off-outline" title="Hide from view" @click="hideSelection" />
+              </template>
+            </v-list>
+          </v-menu>
           <button
             type="button"
             class="thinkpad-mini-picker__dismiss"
             title="Dismiss"
+            aria-label="Dismiss"
             @click="dismissSelection"
           >
-            <v-icon icon="mdi-close" size="13" />
-          </button>
-        </div>
-
-        <div v-if="!overlappingDrills.length" class="thinkpad-mini-picker__hide-row">
-          <button type="button" class="thinkpad-mini-picker__hide-link" @click="linkSelection">
-            <v-icon icon="mdi-link-variant" size="12" />
-            <span>Link</span>
-          </button>
-          <button type="button" class="thinkpad-mini-picker__hide-link" @click="sourceSelection">
-            <v-icon icon="mdi-book-search-outline" size="12" />
-            <span>Needs source</span>
-          </button>
-          <button type="button" class="thinkpad-mini-picker__hide-link" @click="sendSelection">
-            <v-icon icon="mdi-send-outline" size="12" />
-            <span>Send…</span>
-          </button>
-          <button type="button" class="thinkpad-mini-picker__hide-link" @click="hideSelection">
-            <v-icon icon="mdi-eye-off-outline" size="12" />
-            <span>Hide from view</span>
+            <v-icon icon="mdi-close" size="16" />
           </button>
         </div>
       </div>
@@ -2166,6 +2220,66 @@ defineExpose({ flushText, dismissSelection });
   }
 }
 
+
+/* Picking words inside a paragraph (Revision 56). */
+.thinkpad-editor :deep(.thinkpad-pick) {
+  background: rgba(var(--v-theme-primary), 0.26);
+  border-radius: 3px;
+}
+.thinkpad-editor :deep(.thinkpad-pick-anchor) {
+  box-shadow: inset 0 -2px 0 rgb(var(--v-theme-primary));
+}
+.thinkpad-pick-lens {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--ms-border, rgba(var(--v-border-color), var(--v-border-opacity)));
+}
+.thinkpad-pick-units {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--ms-border, rgba(var(--v-border-color), var(--v-border-opacity)));
+  border-radius: 8px;
+  overflow: hidden;
+}
+.thinkpad-pick-unit {
+  min-height: 36px;
+  border: 0;
+  border-right: 1px solid var(--ms-border, rgba(var(--v-border-color), var(--v-border-opacity)));
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.8);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.thinkpad-pick-unit:last-child { border-right: 0; }
+.thinkpad-pick-unit--on {
+  color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.1);
+  font-weight: 500;
+}
+.thinkpad-pick-edges {
+  display: flex;
+  justify-content: space-between;
+}
+.thinkpad-pick-edge { display: inline-flex; gap: 2px; }
+.thinkpad-pick-edge:first-child { border-left: 2px solid rgba(var(--v-theme-primary), 0.6); padding-left: 2px; }
+.thinkpad-pick-edge:last-child { border-right: 2px solid rgba(var(--v-theme-primary), 0.6); padding-right: 2px; }
+.thinkpad-pick-nudge {
+  width: 40px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.75);
+  cursor: pointer;
+}
+.thinkpad-pick-nudge:hover { background: rgba(var(--v-theme-on-surface), 0.06); }
+.thinkpad-mini-picker__glyphs .thinkpad-tag-btn { min-width: 36px; justify-content: center; }
+
 /* Phones: thumb-size controls in the selection picker and the paragraph chips
    (at least 40px tall), the picker wraps inside the screen, and its second row
    reads as active, not greyed out. */
@@ -2184,8 +2298,28 @@ defineExpose({ flushText, dismissSelection });
     padding: 0 12px;
     font-size: 0.85rem;
   }
+  .thinkpad-mini-picker__glyphs {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .thinkpad-mini-picker__glyphs .thinkpad-tag-btn {
+    min-width: 44px;
+    padding: 0;
+    font-size: 1rem;
+  }
   .thinkpad-mini-picker__dismiss {
-    display: none; /* tapping elsewhere closes the picker */
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* Docked above the Write / Reflect bar, so it never covers the words being
+     picked (Revision 56). */
+  .thinkpad-mini-picker:has(.thinkpad-pick-lens) {
+    top: auto !important;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto;
+    transform: none !important;
   }
   .thinkpad-mini-picker__hide-row {
     gap: 2px 6px;

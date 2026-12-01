@@ -18,7 +18,8 @@ const shown = computed(() => {
   const q = find.value.trim().toLowerCase();
   return q ? props.routines.filter((r) => `${r.words} ${r.gap}`.toLowerCase().includes(q)) : props.routines;
 });
-const picked = ref(props.routines[0]?.id ?? null);
+// Nothing is opened until one is tapped: a list of names first (Revision 56).
+const picked = ref(props.routines.length === 1 ? props.routines[0].id : null);
 const selected = computed(() => props.routines.find((r) => r.id === picked.value) ?? null);
 </script>
 
@@ -26,9 +27,8 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
   <section class="rt-pick" aria-label="Pick a routine">
     <header class="rt-pick__head">
       <div class="rt-pick__for">
-        <p class="rt-pick__eyebrow">PICK A ROUTINE{{ requesterName ? ` FOR ${requesterName.toUpperCase()}` : "" }}</p>
-        <h1 class="rt-pick__title">{{ request.text }}</h1>
-        <p v-if="request.context.length" class="rt-pick__notes">{{ request.context.join(" › ") }}</p>
+        <h1 class="rt-pick__title">Pick a routine</h1>
+        <p class="rt-pick__for-text" :title="request.text">{{ requesterName ? `${requesterName}: ` : "" }}{{ request.text }}</p>
       </div>
       <v-btn variant="text" prepend-icon="mdi-close" @click="emit('cancel')">Cancel</v-btn>
     </header>
@@ -42,7 +42,6 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
         <v-radio :value="r.id">
           <template #label>
             <span class="rt-pick__name">{{ r.words }}</span>
-            <span class="rt-pick__count">{{ r.steps.length }} {{ r.steps.length === 1 ? "step" : "steps" }}</span>
           </template>
         </v-radio>
         <template v-if="r.id === picked">
@@ -86,9 +85,18 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
 
 .rt-pick__title {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.125rem;
   font-weight: 600;
-  overflow-wrap: anywhere;
+}
+
+.rt-pick__for-text {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .rt-pick__notes {
@@ -130,7 +138,11 @@ const selected = computed(() => props.routines.find((r) => r.id === picked.value
 }
 
 .rt-pick__actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   margin-top: 20px;
+  padding: 8px 0;
+  background: rgb(var(--v-theme-surface));
 }
 </style>

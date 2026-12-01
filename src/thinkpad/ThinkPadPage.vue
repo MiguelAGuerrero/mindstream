@@ -9,6 +9,7 @@ import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
+import SynthesisBoard from "./components/SynthesisBoard.vue";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -63,6 +64,10 @@ function handlePickerNew() {
 }
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
+
+// A synthesis opens as a board of the draft's ideas (Revision 56); "Text" shows its text.
+const synthView = ref("board");
+const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
 
 // In Reflect, the moves of this level show as comment-style cards: beside the
 // page on desktop, in a bottom sheet on phones (which have no margin).
@@ -188,17 +193,22 @@ watch(
 );
 
 // The empty-page hint says what each kind of level is for.
+// The empty page's placeholder: a word or two saying what goes here, never
+// instructions (Revision 56). The quote above says what the thread is about.
 const surfaceHint = computed(() => {
-  if (surface.isAtRoot) return "";
-  if (surface.currentStance?.label === "Synthesis") {
-    return "Quote passages from the draft (Quote, above), start a line with # to name a theme, and write the thesis they add up to.";
-  }
-  const goal = surface.currentGoal;
+  if (surface.isAtRoot) return "Write…";
+  if (surface.currentStance?.label === "Synthesis") return "Your thesis…";
   const tag = surface.currentAnchor?.tag;
-  if (tag === "question") return `Answer it: “${goal}”. Write freely, then Resolve to send your answer up.`;
-  if (tag === "expand") return `Say more about “${goal}”. Write freely, then Resolve to send it up.`;
-  return `Work on “${goal}”. Write freely, then Resolve to send the result up.`;
+  if (tag === "question") return "Your answer…";
+  if (tag === "expand") return "Say more…";
+  return "Write…";
 });
+
+// A few words of a passage, for notices.
+function shortTitle(t) {
+  const words = String(t ?? "").trim().split(/\s+/);
+  return words.length > 6 ? `${words.slice(0, 6).join(" ")}…` : words.join(" ");
+}
 
 // Notices close on their own timer (see the template).
 let leftOpenTimer = null;
@@ -364,6 +374,7 @@ watch(
                   'drill-bar--context-open': drillContextExpanded,
                 }"
               >
+                <v-btn class="drill-bar__back" icon="mdi-arrow-left" size="small" variant="text" title="Back" aria-label="Back" @click.stop="surface.handleAscend()" />
                 <button
                   type="button"
                   class="drill-bar__intent"
@@ -467,8 +478,14 @@ watch(
                     prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-btn v-if="focusHandoff.canFocus.value" class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-format-list-checks" title="Focus on this" aria-label="Focus on this" @click="focusHandoff.focusOnThisMove()">Focus on this</v-btn>
-                  <v-btn class="drill-bar__btn--squeeze" size="small" variant="text" prepend-icon="mdi-arrow-up-left" title="Back" aria-label="Back" @click="surface.handleAscend()">Back</v-btn>
+                  <v-menu v-if="focusHandoff.canFocus.value" location="bottom end" offset="4">
+                    <template #activator="{ props: moreProps }">
+                      <v-btn class="drill-bar__btn--squeeze" icon="mdi-dots-horizontal" size="small" variant="text" title="More" aria-label="More for this thread" v-bind="moreProps" />
+                    </template>
+                    <v-list density="compact" min-width="200">
+                      <v-list-item prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                    </v-list>
+                  </v-menu>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
                   <span :title="surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
                     <v-btn
@@ -476,7 +493,7 @@ watch(
                       :color="surface.openItems.length ? 'warning' : 'primary'"
                       :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
-                      :disabled="!surface.canResolve"
+                      :disabled="!surface.canResolve && !padStore.synthesisThread?.thesisDraft?.trim()"
                       @click="surface.handleResolve()"
                     >
                       {{ surface.openItems.length ? `Resolve · ${surface.openItems.length} open` : "Resolve" }}
@@ -499,7 +516,18 @@ watch(
                   :class="{ 'thinkpad-page--expanded': sessionUi.padExpanded }"
                   @pointerdown.capture="welcome.handleThinkPadFocus"
                 >
+                  <SynthesisBoard
+                    v-if="showBoard"
+                    class="thinkpad-page__panel"
+                    :doc="reflect.displayThinkPad"
+                    :material="padStore.synthesisMaterial"
+                    :thesis="padStore.synthesisThread?.thesisDraft ?? ''"
+                    @write="(board) => padStore.writeSynthesisBoard({ board })"
+                    @thesis="(text) => padStore.setSynthesisThesis({ text })"
+                    @text="synthView = 'text'"
+                  />
                   <ThinkPadPanel
+                    v-else
                     :key="`${currentContext.id}:${surface.surfaceHead ?? 'root'}:${padStore.viewingDraftN ?? 'live'}`"
                     class="thinkpad-page__panel"
                     :think-pad="reflect.displayThinkPad"
@@ -514,6 +542,7 @@ watch(
                     :staged-ideas="padStore.isDraftHistoryView ? [] : reflect.ideas"
                     :read-only="reflect.isDraftFrozen || padStore.isDraftHistoryView"
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
+                    :thread-menu="!moveCardsOn"
 
                     @update:text="surface.handleThinkPadTextUpdate"
                     @update:title="surface.handleSurfaceTitleUpdate"
@@ -615,6 +644,16 @@ watch(
                         <span>Routine</span>
                       </button>
                       <button
+                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        title="Show the synthesis as a board"
+                        @click="synthView = 'board'"
+                      >
+                        <v-icon icon="mdi-view-dashboard-outline" size="14" />
+                        <span>Board</span>
+                      </button>
+                      <button
                         v-if="padStore.isSynthesisSurface && !isDraftFrozen && padStore.quoteSources.length"
                         type="button"
                         class="thinkpad-bar-action"
@@ -691,11 +730,9 @@ watch(
         @update:model-value="(v) => { if (!v) surface.leftOpen = null; }"
       >
         <template v-if="surface.leftOpen?.status === 'removed'">Empty thread removed.</template>
-        <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept; it is under Threads here.</template>
+        <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept.</template>
         <template v-else-if="surface.leftOpen">
-          “{{ surface.leftOpen.title }}” is
-          {{ surface.leftOpen.status === "converged" ? "ready to resolve" : "still open" }}.
-          It is under Threads here when you want it.
+          {{ surface.leftOpen.status === "converged" ? "Ready to resolve" : "Still open" }}: “{{ shortTitle(surface.leftOpen.title) }}”
         </template>
       </v-snackbar>
 
@@ -1502,6 +1539,7 @@ watch(
     padding: 2px 4px 2px 10px;
   }
   .drill-bar__intent {
+    min-height: 40px;
     align-items: center;
   }
   .drill-bar__intent-text {

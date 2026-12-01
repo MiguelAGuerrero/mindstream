@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Goals: the phrasebook (docs/goals-design.md §14.4; roadmap Revision 55).
+// Goals: the phrasebook (docs/goals-design.md §14.4; roadmap Revision 57).
 //
 // Goals shows none of the routine's notation. Every value's name underneath
 // (a type, maybe with a qualifier: "question · open") reads as a plain phrase

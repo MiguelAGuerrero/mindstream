@@ -1,4 +1,4 @@
-// The phrasebook (docs/goals-design.md §14.4; Revision 55): Goals shows plain phrases, never the names underneath.
+// The phrasebook (docs/goals-design.md §14.4; Revision 57): Goals shows plain phrases, never the names underneath.
 import { describe, expect, it } from "vitest";
 import { allTypes, QUALIFIERS } from "./vocabulary";
 import { choosing, phrase, stepParts, stepText } from "./phrases";

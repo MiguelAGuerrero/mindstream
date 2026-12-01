@@ -405,3 +405,13 @@ function handleNavigateDraft(dir) {
   background: rgba(var(--v-theme-on-surface), 0.06);
 }
 </style>
+
+<style scoped>
+/* Thumb-size target for the history pill on phones (Revision 56). */
+@media (max-width: 600px) {
+  .phase-pill__nav-label--button {
+    min-height: 40px;
+    padding-inline: 6px;
+  }
+}
+</style>
