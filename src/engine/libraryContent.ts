@@ -25,7 +25,11 @@ export type Line =
   | { any: { part: string; steps: Line[] }[] }
   | { slot: string }
   /** Goals slice 6: a wait — something to do or happen outside the app ("It's happened" to go on). */
-  | { wait: string };
+  | { wait: string }
+  /** Revision 64: one question (`>name` as a string step), with a follow-up shown under it as a hint, never asked for. */
+  | { ask: string; hint?: string }
+  /** Revision 64: consecutive one-answer steps shown together as one form (each its own step and value; the engine is unchanged). */
+  | { form: Line[] };
 
 export interface LibraryDef {
   id: Id;
@@ -70,26 +74,26 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     sig([], ['aim', 'piece', 'next step', 'aim · revised', 'doubt · method', 'strength · method']), [
       'What do you want to end up with? Say it in a sentence. >aim',
       { call: 'way-shape' },
-      'Imagine {aim} is finished and it didn’t work out. What went wrong? Which part are you least sure about? One per line. >doubt · early*',
+      { ask: 'Imagine {aim} is finished and it didn’t work out. What went wrong? One per line. >doubt · early*', hint: 'Put in the part you’re least sure about.' },
       { call: 'way-rough' },
       { call: 'way-fresh' },
       { each: 'counterpoint · this', list: 'counterpoint · big', carry: ['draft'], steps: [{ call: 'goal-fix', with: { aim: '{counterpoint · this}' } }] },
-      'Is this still what you want to make? If you’d now make something else, write it down: it can be a goal of its own. >aim · revised',
+      { ask: 'Is this still what you want to make? If not, what would you make instead? >aim · revised', hint: 'Leave it empty if it is. Something else can be a goal of its own.' },
       { call: 'way-done' },
       { call: 'way-change' },
     ]),
   def('goal-find', 'Find something out', 'Start a goal', 'A question you need answered: guess first, split it until one look will do, then put what you found side by side.',
     sig([], ['aim', 'piece', 'claim', 'question · open', 'question · revised', 'doubt · method', 'strength · method']), [
-      'What do you want to find out, and why? Say it in a sentence. >aim',
+      'What do you want to find out? Say it in a sentence. >aim',
       { call: 'way-question' },
       { call: 'way-guess' },
       'Imagine your answer to {question} turns out wrong a year from now. Why? >doubt · early',
-      'What do you need to look into? List the smaller questions, one per line, or just {question} itself if one look will do. >question · sub*',
+      { ask: 'What smaller questions do you need to look into? One per line. >question · sub*', hint: 'Or just your question itself, if one look will do.' },
       { each: 'question · this', list: 'question · sub', steps: [{ call: 'goal-look', with: { question: '{question · this}' } }] },
       { call: 'way-fit' },
       { call: 'way-plain' },
-      'Is {question} still the right question? If you’d now ask something else, write it down: it can be a goal of its own. >question · revised',
-      'Of {question · open}, which will you chase now, within your limits? One per line; the rest stay open in the write-up. >question · chase*',
+      { ask: 'Is {question} still the right question? If not, what would you ask instead? >question · revised', hint: 'Leave it empty if it is. Another question can be a goal of its own.' },
+      { ask: 'Which of {question · open} will you chase now? One per line. >question · chase*', hint: 'Within your limits. The rest stay open in the write-up.' },
       { each: 'question · this', list: 'question · chase', steps: [{ call: 'goal-look', with: { question: '{question · this}' } }] },
       { call: 'way-write' },
       { call: 'way-change' },
@@ -97,10 +101,10 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   def('goal-decide', 'Decide something', 'Start a goal', 'A choice to make: what matters first, then the options, slowing down only for what is hard to undo.',
     sig([], ['aim', 'decision', 'next step', 'question · crux', 'doubt · method', 'strength · method']), [
       'What do you need to decide? Say it in a sentence. >aim',
-      'What are you really deciding about {aim}, and why does it matter? >question',
+      { ask: 'What are you really deciding about {aim}? >question', hint: 'And why does it matter to you?' },
       { call: 'way-options' },
       { each: 'option · this', list: 'option', steps: [{ call: 'way-try-on', with: { option: '{option · this}' } }] },
-      'How does each of {option} do on what matters most? Where does each one really lose? One per line. >counterpoint*',
+      { ask: 'Where does each of {option} really lose, on what matters most? One per line. >counterpoint*', hint: 'One option and its weak spot per line.' },
       'Which of {option} would be hard to undo? One per line, or leave it empty. >option · one-way*',
       { each: 'option · this', list: 'option · one-way', steps: [{ call: 'way-weak', with: { claim: '{option · this}' } }] },
       { call: 'way-choose' },
@@ -111,13 +115,13 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   // ───────── Inside a goal: what the skeletons go round in ─────────
   def('goal-fix', 'Fix a part', 'Inside a goal', 'One problem fixed; a big one split into smaller fixes first.',
     sig(['aim', 'draft', 'strength'], ['draft', 'counterpoint · small']), [
-      'Is fixing {aim} one sitting’s work? If not, list the smaller fixes, one per line; if it is, leave this empty. >counterpoint · sub*',
+      { ask: 'Is fixing {aim} more than one sitting’s work? If so, what are the smaller fixes? One per line. >counterpoint · sub*', hint: 'Leave it empty if one sitting will do.' },
       { each: 'counterpoint · this', list: 'counterpoint · sub', carry: ['draft'], steps: [{ call: 'goal-fix', with: { aim: '{counterpoint · this}' } }] },
       { call: 'way-better', with: { counterpoint: '{aim}' } },
     ]),
   def('goal-look', 'Look into it', 'Inside a goal', 'One question looked into; one too big for a single look split into smaller ones first.',
     sig(['question'], ['finding', 'quote', 'counterpoint', 'question · open']), [
-      'Could one look, or one person, answer {question}? If not, list the smaller questions, one per line; if so, leave this empty. >question · sub*',
+      { ask: 'Is {question} too big for one look, or one person? If so, what are the smaller questions? One per line. >question · sub*', hint: 'Leave it empty if one look will do.' },
       { each: 'question · this', list: 'question · sub', steps: [{ call: 'goal-look', with: { question: '{question · this}' } }] },
       { call: 'way-find-read' },
       { call: 'way-together' },
@@ -125,12 +129,14 @@ export const LIBRARY_DEFS: LibraryDef[] = [
 
   // ───────── Ask ─────────
   def('way-question', 'Find the real question', 'Ask', 'Many questions first, then the one worth answering.', sig(['aim'], ['question']), [
-    'Write down every question you have about {aim}, one per line. Don’t answer or judge any of them yet. >question · sub*',
-    'Of {question · sub}, which matters most? Turn it into a how or a why if you can, and finish it: “I want to find out ___ so that ___.” Could you start on it this week? If not, make it smaller. >question',
+    { ask: 'What questions do you have about {aim}? One per line. >question · sub*', hint: 'Don’t answer or judge any of them yet.' },
+    { ask: 'Which of {question · sub} matters most? >question', hint: 'Turn it into a how or a why if you can, and finish it: “I want to find out ___ so that ___.” If you couldn’t start on it this week, make it smaller.' },
   ]),
   def('way-guess', 'Guess first', 'Ask', 'Say what you expect before you look, and what would change your mind.', sig(['question'], ['hypothesis', 'question · crux']), [
-    'Before you look anything up, what do you expect to find about {question}? And what else could be true instead? One answer per line. >hypothesis*',
-    'What would you have to see to change your mind? And how sure are you now: a hunch, leaning, pretty sure, near certain? >question · crux',
+    { form: [
+      { ask: 'Before you look anything up, what do you expect to find about {question}? >hypothesis*', hint: 'Add anything else that could be true instead, one per line.' },
+      { ask: 'What would you have to see to change your mind? >question · crux', hint: 'And how sure are you now: a hunch, leaning, pretty sure, near certain?' },
+    ] },
   ]),
 
   // ───────── Find ─────────
@@ -139,110 +145,116 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     { each: 'source · this', list: 'source', steps: [{ call: 'way-read', with: { source: '{source · this}' } }] },
   ]),
   def('way-where', 'Where to look', 'Find', 'First-hand before second-hand, and only what you can reach this week.', sig(['question'], ['source']), [
-    'Where could you find out {question} this week? Think of who knows it first-hand, where the original is, and a good overview. One per line. >source*',
+    { ask: 'Where could you find out {question} this week? One per line. >source*', hint: 'Who knows it first-hand, where the original is, a good overview.' },
   ]),
   def('way-read', 'Read it', 'Find', 'Its point, its exact words and where they are, and who stands behind it.', sig(['source'], ['finding', 'quote', 'doubt']), [
-    'What’s the main point of {source}, in one line? >finding',
-    'Copy their exact words on that point, and where they are: a page, a time, a link. >quote',
-    'Who made it, and who paid for it? Where did they get it, and does anyone independent say the same, or the opposite? Anything that makes you doubt it? >doubt',
+    { form: [
+      'What’s the main point of {source}, in one line? >finding',
+      { ask: 'Their exact words on that point? >quote', hint: 'With where they are: a page, a time, a link.' },
+      { ask: 'What makes you doubt it? >doubt', hint: 'Who made it, and who paid for it? Where did they get it? Does anyone independent say the same, or the opposite?' },
+    ] },
   ]),
   def('way-ask', 'Ask someone', 'Find', 'What they did or saw, not what they think they would do.', sig(['source', 'question'], ['finding', 'quote']), [
-    'Ask {source} about {question} through something that actually happened: “Tell me about the last time you…”, not “Would you…?” What did they do or see? >finding',
-    'Anything they said you’d want to quote exactly? And who else should you talk to? >quote',
+    { ask: 'What did {source} actually do or see, about {question}? >finding', hint: 'Ask about something that happened: “Tell me about the last time you…”, not “Would you…?”' },
+    'Anything they said you’d want to quote exactly? >quote',
   ]),
   def('way-count', 'Count it', 'Find', 'The rule and the sample decided before you look, and an “unclear” column kept.', sig(['question'], ['data', 'finding']), [
-    'Before you start: what exactly counts as a yes for {question}? Where will your examples come from, and how many will you look at? Decide now. >criterion',
-    'Count them by {criterion}, with a column for “unclear”. What did you get? >data',
+    { ask: 'What exactly counts as a yes for {question}? >criterion', hint: 'Decide too where your examples will come from, and how many you’ll look at, before you see any.' },
+    { ask: 'Count them by {criterion}. What did you get? >data', hint: 'Keep a column for “unclear”.' },
     'What does {data} say, in one line? >finding',
   ]),
   def('way-try', 'Try it small', 'Find', 'The guess that would sink everything, checked the cheapest way you can.', sig(['hypothesis'], ['experiment result', 'finding']), [
-    'Of {hypothesis}, which would sink the whole thing if it were wrong? What’s the smallest, quickest way to check it, and what result would mean you were wrong? >next step',
+    'Which of {hypothesis} would sink the whole thing if it were wrong? >hypothesis · this',
+    { ask: 'What’s the smallest, quickest way to check {hypothesis · this}? >next step', hint: 'Say first what result would mean you were wrong.' },
     { wait: 'Run it: {next step}.' },
     'What happened, in plain numbers or words? >experiment result',
-    'Was {experiment result} what you expected? What does it change? >finding',
+    { ask: 'What does {experiment result} change? >finding', hint: 'Was it what you expected?' },
   ]),
   def('way-together', 'Put findings together', 'Find', 'Side by side: where they agree, where they don’t, and what’s still open.', sig(['finding', 'doubt'], ['finding', 'counterpoint', 'question · open']), [
-    'Put {finding} side by side. Where do they disagree? Write each disagreement as it is, one per line. Don’t settle it yet. >counterpoint*',
-    'Set aside what would look the same whichever answer is true, and what {doubt} weakens. In one or two sentences, what do the rest say together? >finding',
+    { ask: 'Where do {finding} disagree? One per line. >counterpoint*', hint: 'Write each disagreement as it is. Don’t settle it yet.' },
+    { ask: 'Leaving aside what {doubt} weakens, what do the rest say together? >finding', hint: 'One or two sentences. Set aside too what would look the same whichever answer is true.' },
     'What’s still unanswered? One per line. >question · open*',
   ]),
 
   // ───────── Argue ─────────
   def('way-plain', 'Say it plainly', 'Argue', 'One sentence a friend would get, how sure you are, and where it stops.', sig(['finding', 'claim · reconciled', 'hypothesis', 'doubt · early'], ['claim', 'question · crux']), [
-    'From {finding} and {claim · reconciled}, what’s the one thing you’d now say is true, and where does it stop holding? Say how sure you are: a hunch, leaning, pretty sure, near certain. >claim',
-    'Was {hypothesis} right? Does {doubt · early} still worry you? What would you need to see to stop believing it? >question · crux',
+    { ask: 'From {finding} and {claim · reconciled}, what’s the one thing you’d now say is true? >claim', hint: 'Say where it stops holding, and how sure you are: a hunch, leaning, pretty sure, near certain.' },
+    { ask: 'What would you need to see to stop believing it? >question · crux', hint: 'Was your guess, {hypothesis}, right? Does {doubt · early} still worry you?' },
   ]),
   def('way-fit', 'Make them fit', 'Argue', 'Results that disagree: reconcile them, look further, or keep both and say so.', sig(['finding', 'counterpoint', 'hypothesis'], ['claim · reconciled', 'counterpoint', 'question · open']), [
-    'Look at {counterpoint}, beside {finding} and what you expected, {hypothesis}. Could both sides be true, for different people, places, times or setups? Say how, or leave it empty. >claim · reconciled',
+    { ask: 'Could both sides of {counterpoint} be true, for different people, places, times or setups? How? >claim · reconciled', hint: 'Look at them beside {finding} and what you expected, {hypothesis}. Leave it empty if not.' },
     'If you can’t tell, what question would settle it? One per line. >question · open*',
-    'If you set one side aside, say why. If you keep both, say so: that’s allowed. >counterpoint',
+    { ask: 'Which side do you set aside, and why? >counterpoint', hint: 'If you keep both, say so: that’s allowed.' },
   ]),
   def('way-back', 'Back it up', 'Argue', 'What backs it, and whether you’d see it even if you were wrong.', sig(['claim', 'finding'], ['evidence', 'doubt']), [
-    'What’s the best you’ve got that backs up {claim}, looking at {finding}? Keep only what you wouldn’t see if you were wrong. One per line. >evidence*',
-    'Where does each piece come from? Do several trace back to the same place? Is the backing strong, middling or thin? >doubt',
+    { ask: 'What backs up {claim}, from {finding}? One per line. >evidence*', hint: 'Keep only what you wouldn’t see if you were wrong.' },
+    { ask: 'Where does each piece come from? >doubt', hint: 'Do several trace back to the same place? Is the backing strong, middling or thin?' },
   ]),
   def('way-other-side', 'Argue the other side', 'Argue', 'Their case put so well they’d nod, and what of it still stands.', sig(['claim'], ['counterpoint', 'claim · revised']), [
-    'Who’d disagree with {claim}? Put their case in the words they’d use, so well they’d nod. No digs. >counterpoint',
-    'Where do you agree with them, and which of their points still stand after your best answer? Does what you’d say need to shrink to survive {counterpoint}? Rewrite it, or leave this empty. >claim · revised',
+    { ask: 'What’s the case against {claim}, in the words its people would use? >counterpoint', hint: 'So well they’d nod. No digs.' },
+    { ask: 'Does what you’d say need to shrink to survive {counterpoint}? Rewrite it. >claim · revised', hint: 'Leave it empty if it holds. Where do you agree with them?' },
   ]),
   def('way-weak', 'Find the weak spots', 'Argue', 'Months from now it went wrong: what happened, and what everything rests on.', sig(['claim'], ['doubt', 'assumption · load-bearing', 'next step']), [
-    'Jump ahead: it’s months from now and {claim} turned out wrong. What happened? Write the story. >doubt',
-    'What are you taking for granted, about how things work or what matters? One per line. >assumption*',
-    'Of {assumption}, which would sink the whole thing if it were false? One per line. >assumption · load-bearing*',
-    'Take each of those: what early sign would tell you, and what’s the smallest check you could do now? One per line. >next step*',
+    { ask: 'Jump ahead: it’s months from now and {claim} turned out wrong. What happened? >doubt', hint: 'Write the story.' },
+    'What are you taking for granted? One per line. >assumption*',
+    'Which of {assumption} would sink the whole thing if it were false? One per line. >assumption · load-bearing*',
+    { ask: 'What’s the smallest check you could do now on {assumption · load-bearing}? One per line. >next step*', hint: 'And what early sign would tell you it’s going wrong?' },
   ]),
   def('way-write', 'Write it up', 'Argue', 'What you’d say, what backs it, the other side, and what’s still open.', sig(['claim', 'finding', 'quote', 'counterpoint', 'question · open', 'question · crux'], ['piece']), [
     { wait: 'Write it up: {claim} first, with what backs it ({finding}) and the exact words you kept ({quote}); then the other side, {counterpoint}; then what’s still open, {question · open}, and what would change your mind, {question · crux}.' },
-    'Where is it? A link, or a few words. >piece',
+    { ask: 'Where is it? >piece', hint: 'A link, or a few words.' },
   ]),
 
   // ───────── Decide ─────────
   def('way-options', 'Open up the options', 'Decide', 'What you’re really after, then every way to go, including none.', sig(['question'], ['option', 'criterion']), [
-    'What are you really after with {question}? Why does that matter? Ask why once more. >criterion',
-    'List every way you could go, one per line, including doing nothing, doing both, and what someone you know did. >option*',
+    { ask: 'What are you really after with {question}? >criterion', hint: 'Why does that matter? Ask why once more.' },
+    { ask: 'What are all the ways you could go? One per line. >option*', hint: 'Include doing nothing, doing both, and what someone you know did.' },
   ]),
   def('way-try-on', 'Try it on', 'Decide', 'One option pictured as an ordinary week, then the thing you’d need to find out, found out.', sig(['option'], ['finding']), [
     'Picture choosing {option}. What would an ordinary week look like? >finding',
-    'What would you need to know or try, to be sure? Who has chosen it that you could ask? >next step',
+    { ask: 'What would you need to know or try, to be sure? >next step', hint: 'Who has chosen it that you could ask?' },
     { wait: 'Find out: {next step}.' },
     'What did you learn? >finding',
   ]),
   def('way-choose', 'Choose', 'Decide', 'What matters first, then your call, its reason, and the next thing to do.', sig(['option', 'criterion', 'finding', 'counterpoint', 'doubt', 'assumption · load-bearing'], ['decision', 'next step']), [
-    'With {criterion} first, and {finding}, {counterpoint}, {doubt} and what it all rests on ({assumption · load-bearing}) beside you, which of {option} comes out ahead? Your call, and the one-line reason. >decision',
+    { ask: 'Which of {option} comes out ahead, and in one line, why? >decision', hint: 'Weigh {criterion} first, then {finding}, {counterpoint}, {doubt}, and what it all rests on, {assumption · load-bearing}.' },
     'What’s the very next thing you’ll do about it? >next step',
   ]),
 
   // ───────── Make ─────────
-  def('way-shape', 'Shape it', 'Make', 'What you’re borrowing from, the big parts, your limits, and what “done enough” means.', sig(['aim'], ['outline', 'criterion · done', 'criterion · limit']), [
-    'Who is {aim} for, and what are two or three things you’ve seen, heard or used that have something you want? One per line. >source*',
-    'With {source} in mind, what are the three to five big parts, in order? One per line. It’s a guess you can change. >outline*',
-    'How much time or effort will you give it, and what will you use and not use? >criterion · limit',
-    'How will you know it’s done enough? Name one or two things it has to do. >criterion · done',
+  def('way-shape', 'Shape it', 'Make', 'Who it’s for, what you’re borrowing from, the big parts, your limits, and what “done enough” means.', sig(['aim'], ['audience', 'outline', 'criterion · done', 'criterion · limit']), [
+    { form: [
+      'Who is {aim} for? >audience',
+      { ask: 'What are two or three things you’ve seen, heard or used that have something you want? One per line. >example*', hint: 'Say what it is about each.' },
+    ] },
+    { ask: 'With {example} in mind, what are the three to five big parts, in order? One per line. >outline*', hint: 'It’s a guess you can change.' },
+    { ask: 'How much time or effort will you give it? >criterion · limit', hint: 'And what you’ll use, and won’t.' },
+    { ask: 'How will you know it’s done enough? >criterion · done', hint: 'One or two things it has to do.' },
   ]),
-  def('way-rough', 'Get a rough one out', 'Make', 'The roughest whole version, start to finish, in a time you can manage.', sig(['outline', 'criterion · limit'], ['draft']), [
-    'Within {criterion · limit}, how long will you give a first go today? What’s the roughest whole version of {outline} that fits in that time? >next step',
+  def('way-rough', 'Get a rough one out', 'Make', 'The roughest whole version, start to finish, in a time you can manage.', sig(['outline', 'audience', 'criterion · limit'], ['draft']), [
+    { ask: 'What’s the roughest whole version of {outline}, for {audience}, that you could make today? >next step', hint: 'Within {criterion · limit}. Pick a time you could manage, and keep it rough.' },
     { wait: 'Your first go: {next step}. Rough is the point: leave gaps, use stand-ins.' },
-    'How did it go? Where is it, or what is it like, and where would you pick up? A link or a few words. >draft',
+    { ask: 'Where is it, or what is it like? >draft', hint: 'A link or a few words, and where you’d pick up.' },
   ]),
   def('way-fresh', 'Look at it fresh', 'Make', 'What’s working first, then where it falls short, big things apart from small.', sig(['draft', 'criterion · done', 'doubt · early'], ['strength', 'counterpoint · big', 'counterpoint · small']), [
     { wait: 'A night away from {draft}, so you come back to it like a stranger.' },
-    'Go through it once without fixing anything. What’s working? What would you hate to lose? One per line. >strength*',
-    'Check it against {criterion · done} and your early worries, {doubt · early}. Where does it fall short as a whole: what it’s for, the order, something missing? One per line. >counterpoint · big*',
+    { ask: 'Without fixing anything, what’s working? One per line. >strength*', hint: 'What would you hate to lose?' },
+    { ask: 'Where does it fall short as a whole, against {criterion · done}? One per line. >counterpoint · big*', hint: 'What it’s for, the order, something missing, and your early worries: {doubt · early}.' },
     'And what small things would you change? One per line. >counterpoint · small*',
   ]),
   def('way-better', 'Make it better', 'Make', 'One problem: a few ways to deal with it, one chosen and made.', sig(['draft', 'counterpoint', 'strength'], ['draft', 'counterpoint · small']), [
     'What are two or three ways you could deal with {counterpoint}? One per line. >option*',
-    'Pick one of {option} and make the change, keeping {strength}. Where is the new version, or what changed? A link or a few words. >draft',
-    'Anything left over, or anything it broke? One per line, or leave it empty. >counterpoint · small*',
+    { ask: 'Pick one of {option} and make the change. Where is the new version, or what changed? >draft', hint: 'Keep {strength}. A link or a few words.' },
+    { ask: 'Anything left over, or anything it broke? One per line. >counterpoint · small*', hint: 'Leave it empty if not.' },
   ]),
   def('way-sketch', 'Sketch to figure it out', 'Make', 'Several tiny, fast versions side by side, then one that takes the best of them.', sig(['question'], ['drawing', 'finding']), [
     { wait: 'Three to six tiny, fast sketches of {question}: boxes, arrows, stick figures, a hummed line. A minute or two each, no erasing.' },
-    'Make one more that takes the best bits from the others. Where is it, or what is it like? >drawing',
+    { ask: 'Make one more that takes the best bits from the others. Where is it, or what is it like? >drawing', hint: 'A link or a few words.' },
     'What does {drawing} show you that you didn’t know? >finding',
   ]),
   def('way-done', 'Call it done', 'Make', 'Judged against what you said “done enough” means, and compared to nothing, not to perfect.', sig(['draft', 'criterion · done', 'counterpoint · small'], ['piece', 'next step']), [
-    'Look at {criterion · done}, and compare {draft} to not having made it, not to a perfect version. Of {counterpoint · small}, what would anyone else notice? What’s for next time? One per line. >next step*',
-    'Share it, or put it to use. Where is it? A link, or a few words. >piece',
+    { ask: 'Of {counterpoint · small}, what’s for next time? One per line. >next step*', hint: 'Look at {criterion · done}, and compare {draft} to not having made it, not to a perfect version.' },
+    { ask: 'Share it, or put it to use. Where is it? >piece', hint: 'A link, or a few words.' },
   ]),
 
   // ───────── Notice ─────────
@@ -262,6 +274,7 @@ export function buildLibrary(defs: readonly LibraryDef[] = LIBRARY_DEFS): Backup
   for (const d of defs) {
     let n = 0;
     let sub = 0;
+    let forms = 0;
     const id = () => `${d.id}.${++n}`;
     const seqId = () => `${d.id}/${++sub}`;
     const put = (r: Routine) => (routines[r.id] = r);
@@ -275,6 +288,11 @@ export function buildLibrary(defs: readonly LibraryDef[] = LIBRARY_DEFS): Backup
           return { id: id(), text: m[1], out: m[2].trim().replace(/\*$/, '').trim(), ...(list && { list: true }) };
         }
         if ('wait' in l) return { id: id(), wait: l.wait };
+        if ('ask' in l) return { ...(items([l.ask])[0] as Record<string, unknown>), ...(l.hint && { hint: l.hint }) };
+        if ('form' in l) {
+          const group = `${d.id}.form${++forms}`;
+          return items(l.form).map((i) => ({ ...(i as Record<string, unknown>), form: group }));
+        }
         if ('call' in l) {
           const bind = Object.entries(l.with ?? {}).map(([input, v]) => {
             const named = /^\{([^{}]+)\}$/.exec(v);
@@ -287,7 +305,7 @@ export function buildLibrary(defs: readonly LibraryDef[] = LIBRARY_DEFS): Backup
           const each = { item: l.each, list: l.list, ...(l.kept && { kept: [] as string[] }), ...(l.carry?.length && { carry: [...l.carry] }) };
           const block: Routine = { id: seqId(), words: eachWords(each), named: false, createdAt: WRITTEN, items: [], each };
           put(block);
-          block.items = items(l.steps);
+          block.items = items(l.steps).flat();
           return { id: id(), ref: block.id };
         }
         const any: Routine = { id: seqId(), words: 'In any order', named: false, createdAt: WRITTEN, items: [], any: true };
@@ -295,14 +313,14 @@ export function buildLibrary(defs: readonly LibraryDef[] = LIBRARY_DEFS): Backup
         any.items = l.any.map((p) => {
           const part: Routine = { id: seqId(), words: p.part, named: false, createdAt: WRITTEN, items: [] };
           put(part);
-          part.items = items(p.steps);
+          part.items = items(p.steps).flat();
           return { id: id(), ref: part.id };
         });
         return { id: id(), ref: any.id };
       });
     const root: Routine = { id: d.id, words: d.name, named: true, createdAt: WRITTEN, items: [], open: true, home: true, ...(d.sig && { sig: { takes: [...d.sig.takes], gives: [...d.sig.gives] } }) };
     put(root);
-    root.items = items(d.steps);
+    root.items = items(d.steps).flat();
   }
   return { app: 'wanderment', exportedAt: WRITTEN, data: { version: DATA_VERSION, threads: {}, activities: {}, routines, runs: {} } };
 }

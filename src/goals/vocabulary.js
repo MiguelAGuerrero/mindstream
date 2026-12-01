@@ -11,10 +11,10 @@ import { nameKey } from "../engine/values";
 /** The families, in the order the picker shows them, each with its types. */
 export const FAMILIES = Object.freeze([
   { id: "ask", label: "Ask", types: ["question", "doubt", "hypothesis"] },
-  { id: "find", label: "Find", types: ["source", "finding", "quote", "experiment result", "data"] },
+  { id: "find", label: "Find", types: ["source", "example", "finding", "quote", "experiment result", "data"] },
   { id: "argue", label: "Argue", types: ["claim", "evidence", "counterpoint", "assumption"] },
   { id: "decide", label: "Decide", types: ["criterion", "option", "decision"] },
-  { id: "make", label: "Make", types: ["aim", "outline", "draft", "picture", "drawing", "piece"] },
+  { id: "make", label: "Make", types: ["aim", "audience", "outline", "draft", "picture", "drawing", "piece"] },
   { id: "notice", label: "Notice", types: ["feeling", "strength", "next step"] },
 ]);
 
@@ -24,6 +24,7 @@ export const MEANINGS = Object.freeze({
   doubt: "A reason something might be wrong",
   hypothesis: "What you expect to be true, before checking",
   source: "Where something can be found out: a video, a paper, a person",
+  example: "Something that has what you want: a song, a site, a garden you’ve seen",
   finding: "What a source or an observation showed",
   quote: "Exact words from a source",
   "experiment result": "What a test you set up showed",
@@ -36,6 +37,7 @@ export const MEANINGS = Object.freeze({
   option: "One possible choice",
   decision: "What was chosen, and why",
   aim: "What a goal sets out to do",
+  audience: "Who it’s for",
   outline: "The shape of a piece before it is made",
   draft: "A piece in progress",
   picture: "An image, described, with a link",

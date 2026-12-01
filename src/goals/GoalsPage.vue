@@ -58,10 +58,13 @@ function startFrom(g, output) {
 }
 // A step worked out as a goal of its own (Revision 66): Start a goal with the step's question as the aim, of any kind;
 // what it gives when done comes back to this step. Leaving the wizard changes nothing.
-function workOut() {
+// (In a form, each question is its own step: the part is started from, and comes back to, that one question.)
+function workOut(f) {
   const v = view.value;
   if (!v || !goal.value) return;
-  Object.assign(wizard, { open: true, at: 0, aim: answer.value.trim() || v.step.text, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: v.key, ask: v.step.text } });
+  const ask = f ? f.label : v.step.text;
+  const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
+  Object.assign(wizard, { open: true, at: 0, aim: typed || ask, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: f ? keyOf(f.itemId) : v.key, ask } });
 }
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
 function wizardNext() {
@@ -97,6 +100,10 @@ const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal
 const written = computed(() => writtenSoFar(goal.value));
 // The goals worked out as part of this step, and the goal this one is part of.
 const parts = computed(() => (view.value && goal.value ? partsAt(goals.goals, goal.value.id, view.value.key) : []));
+// A form's questions are each their own step, so each has its own place (the same shape as the step's `key`).
+const keyOf = (itemId) => `${(view.value?.path ?? []).join(" › ")}|${itemId}`;
+const partsFor = (itemId) => (goal.value ? partsAt(goals.goals, goal.value.id, keyOf(itemId)) : []);
+const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
 const partOf = computed(() => (goal.value ? partOfGoal(goals.goals, goal.value.id) : null));
 // The field starts with what was given, else what a goal worked out for this step gave, else the wizard's answer for it.
 watch(
@@ -127,6 +134,51 @@ function keepAnswer() {
   const items = v.field.list ? text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
   rb.typeValue({ runId: v.runId, item: v.step.itemId, name: v.field.name, text, ...(items && { items }) });
 }
+// ── A form (Revision 64): consecutive one-answer steps on one screen, each its own step and value ──
+const formAnswers = reactive({});
+const formKey = (itemId) => `mindstream.goals.form.${goalId.value}.${itemId}`;
+const readDraft = (itemId) => {
+  try {
+    return globalThis.localStorage?.getItem(formKey(itemId)) ?? null;
+  } catch {
+    return null;
+  }
+};
+const writeDraft = (itemId, text) => {
+  try {
+    if (text) globalThis.localStorage?.setItem(formKey(itemId), text);
+    else globalThis.localStorage?.removeItem(formKey(itemId));
+  } catch {
+    /* a private window: the answer is kept only on Next */
+  }
+};
+watch(
+  () => (view.value?.form ?? []).map((f) => f.itemId).join(","),
+  () => {
+    for (const k of Object.keys(formAnswers)) delete formAnswers[k];
+    for (const f of view.value?.form ?? []) formAnswers[f.itemId] = f.items.length ? f.items.join("\n") : (readDraft(f.itemId) ?? gaveFor(f.itemId) ?? goal.value?.answers?.[f.name] ?? "");
+  },
+  { immediate: true },
+);
+// Each field kept on this device as it is typed (the steps not reached yet have no value to hold it).
+watch(formAnswers, () => {
+  for (const f of view.value?.form ?? []) writeDraft(f.itemId, (formAnswers[f.itemId] ?? "").trim());
+});
+/** Next on a form: each field given to its own step, in order, each recorded with its own question; then on. */
+function submitForm() {
+  const v0 = view.value;
+  for (const f of v0.form) {
+    const v = view.value;
+    if (!v || v.step.itemId !== f.itemId) continue;
+    const text = (formAnswers[f.itemId] ?? "").trim();
+    const items = f.list ? text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
+    rb.typeValue({ runId: v.runId, item: f.itemId, name: f.name, text, ...(items && { items }) });
+    if (goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text, ask: f.label });
+    writeDraft(f.itemId, "");
+    said(rb.nextStep({ runId: v.runId }));
+  }
+}
+
 // Kept as it is typed (Goals slice 6): Back or a reload loses nothing.
 let typing = null;
 watch(answer, () => {
@@ -164,6 +216,7 @@ function goOn() {
   clearTimeout(typing);
   used.value = [];
   if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
+  else if (v.form) submitForm();
   else {
     keepAnswer();
     // What was answered here is also kept with the goal, with its question and where it was, to read back later.
@@ -251,7 +304,14 @@ const lastTime = computed(() => {
   return last ? `Last time (${when}) you wrote: “${last.items.join(", ")}”` : `Last time: ${when}`;
 });
 function goBack() {
-  if (view.value?.canBack) said(rb.backTo({ runId: view.value.runId }));
+  if (!view.value?.canBack) return;
+  said(rb.backTo({ runId: view.value.runId }));
+  // Back into a form lands on its first question, so the whole form is answered again together.
+  for (let i = 0; i < 8; i++) {
+    const v = view.value;
+    if (!v?.form || v.form[0].here || !v.canBack) break;
+    rb.backTo({ runId: v.runId });
+  }
 }
 const nextLabel = computed(() => {
   const v = view.value;
@@ -335,10 +395,19 @@ function takeUp(id) {
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
           <p v-if="view.partAbout" class="goals__part">{{ view.path.at(-1) }}: {{ view.partAbout }}</p>
           <p v-for="u in used" :key="u" class="goals__about">Using what you said. {{ u }}</p>
-          <p class="goals__words"><span v-if="view.step.kind === 'wait'" class="goals__waiting">Waiting for: </span>{{ view.step.text }}</p>
+          <p v-if="!view.form" class="goals__words"><span v-if="view.step.kind === 'wait'" class="goals__waiting">Waiting for: </span>{{ view.step.text }}</p>
           <p v-if="view.step.about" class="goals__about">{{ view.step.about }}</p>
+          <template v-if="!view.form">
+            <p v-if="view.step.hint" class="goals__hint">{{ view.step.hint }}</p>
+            <div v-for="l in view.lists" :key="l.name" class="goals__given">
+              <p class="goals__label">{{ l.label }}</p>
+              <ul class="goals__given-list">
+                <li v-for="(x, i) in l.items" :key="i">{{ x }}</li>
+              </ul>
+            </div>
+          </template>
           <p v-if="view.step.kind === 'wait'" class="goals__about">Do it outside the app, then come back. It stays on Home{{ view.step.since ? ` (waiting since ${new Date(view.step.since).toLocaleDateString()})` : "" }}.</p>
-          <dl v-if="view.step.kind !== 'wait'" class="goals__io">
+          <dl v-if="view.step.kind !== 'wait' && !view.form" class="goals__io">
             <template v-if="view.startsFrom.length">
               <dt>Starts from</dt>
               <dd>{{ view.startsFrom.join(", ") }}</dd>
@@ -348,8 +417,33 @@ function takeUp(id) {
               <dd>{{ view.endsWith.join(", ") }}</dd>
             </template>
           </dl>
+          <!-- A form: one question, one box, each its own step (Revision 64). -->
+          <div v-if="view.form" class="goals__form" role="group" aria-label="These questions together">
+            <div v-for="f in view.form" :key="f.itemId" class="goals__form-field">
+              <p class="goals__words">{{ f.label }}</p>
+              <p v-if="f.hint" class="goals__hint">{{ f.hint }}</p>
+              <v-textarea
+                v-model="formAnswers[f.itemId]"
+                :label="f.list ? 'One per line' : 'Your answer'"
+                variant="outlined"
+                rows="2"
+                auto-grow
+                hide-details
+                class="mt-1"
+              />
+              <ul v-if="partsFor(f.itemId).length" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
+                <li v-for="p in partsFor(f.itemId)" :key="p.id" class="goals__row">
+                  <button type="button" class="goals__open" @click="router.push({ name: 'goals', query: { goal: p.id } })">
+                    <span class="goals__row-words">{{ p.aim }}</span>
+                    <span class="goals__row-note">{{ p.status === "done" ? (p.gave ? `Gave: ${p.gave}` : "Done") : p.status === "aside" ? "Set aside" : "Being worked out" }}</span>
+                  </button>
+                </li>
+              </ul>
+              <v-btn variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut(f)">Work this out as its own goal</v-btn>
+            </div>
+          </div>
           <v-textarea
-            v-if="view.field && !view.canBegin"
+            v-if="view.field && !view.canBegin && !view.form"
             v-model="answer"
             :label="view.field.label"
             :hint="view.field.list ? 'One per line. Leave it empty if there are none.' : ''"
@@ -360,7 +454,7 @@ function takeUp(id) {
             class="mt-2"
           />
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
-          <ul v-if="parts.length" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
+          <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
             <li v-for="p in parts" :key="p.id" class="goals__row">
               <button type="button" class="goals__open" @click="router.push({ name: 'goals', query: { goal: p.id } })">
                 <span class="goals__row-words">{{ p.aim }}</span>
@@ -368,7 +462,7 @@ function takeUp(id) {
               </button>
             </li>
           </ul>
-          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut">Work this out as its own goal</v-btn>
+          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">Work this out as its own goal</v-btn>
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
@@ -609,6 +703,11 @@ function takeUp(id) {
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
 .goals__part { margin: 0 0 8px; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .goals__waiting { color: rgb(var(--v-theme-primary)); }
+.goals__hint { margin: 4px 0 0; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); overflow-wrap: anywhere; }
+.goals__given { margin-top: 10px; }
+.goals__given .goals__label { margin: 0 0 2px; }
+.goals__given-list { margin: 0; padding-left: 20px; font-size: 0.95rem; }
+.goals__form { display: flex; flex-direction: column; gap: 18px; }
 .goals__row--changed .goals__row-words { font-weight: 600; }
 .goals__choice { display: flex; flex-direction: column; padding: 4px 0; }
 .goals__choice span { font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }

@@ -421,7 +421,7 @@ const FLOWS = {
   // Goals slice 6b: Change how this goes, left halfway and then kept; Undo takes it back.
   "Change how this goes, left halfway, changes nothing; kept, the goal meets it next; Undo takes it back": async (page) => {
     await startGoal(page, "A song for my sister");
-    const step = page.locator(".goals__step .goals__words");
+    const step = page.locator(".goals__step .goals__words").first();
     const first = await step.innerText();
     const open = async () => {
       await tap(page, page.getByRole("button", { name: "More for this goal" }));
@@ -518,8 +518,9 @@ const FLOWS = {
   "a step worked out as its own goal: backing out makes nothing, both goals can be ended from Home, and what it gives comes back to the step": async (page) => {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
-    const asked = (await step.locator(".goals__words").textContent()).trim();
-    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }));
+    // (The first screen may be a form: each of its questions has the action; this takes the first.)
+    const asked = (await step.locator(".goals__form-field .goals__words, .goals__words").first().textContent()).trim();
+    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }).first());
     const dialog = page.locator(".v-dialog");
     check((await dialog.getByLabel("In a sentence").inputValue()) === asked, "the new goal's aim did not start from the step's question");
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
@@ -528,7 +529,7 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }));
+    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }).first());
     await dialog.getByLabel("In a sentence").fill("Which booking tool?");
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     await tap(page, dialog.getByText("Deciding something"));
@@ -561,6 +562,31 @@ const FLOWS = {
     check(/The calendar tool, it is free/.test(field), `what the part gave did not come back into the step: ${JSON.stringify(field)}`);
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected the parent alone on Home once its part is done, saw ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 64: one question, one box; several answers shown together as a form, each its own step.
+  "a form walked away from keeps what was typed; sent, each answer is its own; Back shows the form again": async (page) => {
+    await startGoal(page, "A song for my sister");
+    const form = page.locator('[aria-label="These questions together"]');
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    const box = (i) => form.locator(".goals__form-field").nth(i).locator("textarea").first();
+    check((await form.locator(".goals__form-field").count()) === 2, "expected two questions on the form");
+    await box(0).fill("my sister, for her thirtieth");
+    await box(1).fill("our mum's lullaby\nher wedding song");
+    await page.waitForTimeout(400);
+    await page.reload();
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "a form's answers were lost on a reload");
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next" }));
+    // The next question shows the examples as a list, not inside its sentence.
+    await page.locator(".goals__given-list li", { hasText: "her wedding song" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!/lullaby/.test(await page.locator(".goals__step .goals__words").first().innerText()), "the list was put inside the sentence");
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Back" }));
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    check((await box(0).inputValue()) === "my sister, for her thirtieth", "Back did not show the first answer");
+    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "Back did not read the list back as its lines");
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
 
   "Start a goal left halfway makes nothing": async (page) => {
