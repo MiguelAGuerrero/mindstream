@@ -6,7 +6,7 @@
 // "routine". Pure.
 // ---------------------------------------------------------------------------
 import { library } from "../engine/library";
-import { bindingsOf, callInto, callIO, eachPlace, isRef, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
+import { bindingsOf, callInto, callIO, eachPlace, isRef, outOf, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
 import { runnerView } from "../engine/runView";
 import { nameKey } from "../engine/values";
 import { phrase, stepParts, stepText } from "./phrases";
@@ -65,8 +65,31 @@ export function goalStep(data, runId) {
     return b && "name" in b ? phrase(b.name) : phrase(name);
   };
   const giving = v.fields.find((f) => f.gives);
+  // What a step gave, read back as it was given: a list as its lines (Revision 64; the run view gives only a list it
+  // goes through, so the step's own value is read here).
+  const givenAt = (it, name) => {
+    const e = (run.values ?? []).find((x) => x.item === it?.id && nameKey(x.name) === nameKey(name) && x.level === j);
+    return e ? e.items : [];
+  };
   // A list: one the run goes through, or a step marked as giving several (Goals slice 6).
-  const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list || item?.list === true, text: giving.text, items: giving.items ?? [] } : null;
+  const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list || item?.list === true, text: giving.text, items: giving.items?.length ? giving.items : givenAt(item, giving.name) } : null;
+  /**
+   * Revision 64: a step's words with what it reads filled in — one value as its words, quoted; a list of several as its
+   * phrase, with the list itself shown under the question (`lists`), never "A, B and C" inside a sentence.
+   */
+  const lists = [];
+  const read = (words) =>
+    stepParts(words, {}).map((p) => {
+      if (p.kind === "text") return p;
+      const e = visibleValue(data, run, nameKey(p.name), frames);
+      const items = e?.items?.filter((x) => String(x).trim()) ?? [];
+      if (items.length > 1) {
+        if (!lists.some((l) => nameKey(l.name) === nameKey(p.name))) lists.push({ name: p.name, label: capital(said(p.name)), items });
+        return { kind: "phrase", name: p.name, text: said(p.name) };
+      }
+      return items.length ? { kind: "value", name: p.name, text: `“${items[0]}”` } : { kind: "phrase", name: p.name, text: said(p.name) };
+    });
+  const hintOf = (it) => (typeof it?.hint === "string" && it.hint.trim() ? read(it.hint).map((p) => p.text).join("") : "");
   let step;
   let startsFrom = [];
   let endsWith = [];
@@ -80,15 +103,39 @@ export function goalStep(data, runId) {
     step = { kind: "each", itemId: item.id, text: `For each of ${phrase(target.each.list)}: ${inner.join(", ")}` };
     startsFrom = [phrase(target.each.list)];
   } else {
-    const values = {};
-    for (const p of v.step.parts) if (p.kind === "value") values[p.name] = [p.text];
-    const parts = stepParts(v.step.words, values).map((p) => (p.kind === "phrase" ? { ...p, text: said(p.name) } : p));
-    step = { kind: v.step.kind === "wait" ? "wait" : "step", itemId: v.step.itemId, text: parts.map((p) => p.text).join(""), parts, ...(v.waiting?.since && { since: v.waiting.since }) };
+    const parts = read(v.step.words);
+    const hint = hintOf(item);
+    step = { kind: v.step.kind === "wait" ? "wait" : "step", itemId: v.step.itemId, text: parts.map((p) => p.text).join(""), parts, ...(hint && { hint }), ...(v.waiting?.since && { since: v.waiting.since }) };
     startsFrom = uniq(parts.filter((p) => p.kind !== "text" && (!field || nameKey(p.name) !== nameKey(field.name))).map((p) => said(p.name)));
     endsWith = field ? [phrase(field.name)] : [];
   }
   // On the first step of a way of working, what it is for (its Begin screen is passed for the person).
   const level = frames.length ? view(data, run, frames[j].seq) : undefined;
+  /**
+   * Revision 64: a form — consecutive one-answer steps shown together on one screen, each its own step and value (the
+   * engine is unchanged). Each field: its question as its label, its hint, and what was given there.
+   */
+  const group = item && !isRef(item) && typeof item.form === "string" ? item.form : null;
+  // (Only the run of consecutive steps around this one: a step added into the middle of a form splits it.)
+  const run_ = (() => {
+    if (!group || !level) return [];
+    const at = level.items.findIndex((i) => i.id === item.id);
+    let a = at;
+    let b = at;
+    const member = (i) => i && !isRef(i) && i.form === group && outOf(i);
+    while (member(level.items[a - 1])) a--;
+    while (member(level.items[b + 1])) b++;
+    return level.items.slice(a, b + 1);
+  })();
+  const form = group && level
+    ? run_
+        .map((i) => {
+          const name = outOf(i);
+          const words = read(i.text).map((p) => p.text).join("");
+          const given = givenAt(i, name);
+          return { itemId: i.id, name, label: words, hint: hintOf(i), list: i.list === true, items: given, here: i.id === item.id };
+        })
+    : null;
   const first = level && level.items[0]?.id === item?.id;
   const partAbout = first && level.named && j > 0 ? aboutOf(level.words) : "";
   return {
@@ -101,6 +148,8 @@ export function goalStep(data, runId) {
     // The step's place, for the record of what was answered there: where it is (each round of a list has its own) and which step.
     key: `${path.join(" › ")}|${step.itemId ?? ""}`,
     step,
+    lists,
+    ...(form && form.length > 1 && { form }),
     startsFrom,
     endsWith,
     field,

@@ -421,7 +421,7 @@ const FLOWS = {
   // Goals slice 6b: Change how this goes, left halfway and then kept; Undo takes it back.
   "Change how this goes, left halfway, changes nothing; kept, the goal meets it next; Undo takes it back": async (page) => {
     await startGoal(page, "A song for my sister");
-    const step = page.locator(".goals__step .goals__words");
+    const step = page.locator(".goals__step .goals__words").first();
     const first = await step.innerText();
     const open = async () => {
       await tap(page, page.getByRole("button", { name: "More for this goal" }));
@@ -512,6 +512,31 @@ const FLOWS = {
     await goHome(page);
     const rows = await pickUp(page);
     check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
+  },
+
+  // Revision 64: one question, one box; several answers shown together as a form, each its own step.
+  "a form walked away from keeps what was typed; sent, each answer is its own; Back shows the form again": async (page) => {
+    await startGoal(page, "A song for my sister");
+    const form = page.locator('[aria-label="These questions together"]');
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    const box = (i) => form.locator(".goals__form-field").nth(i).locator("textarea").first();
+    check((await form.locator(".goals__form-field").count()) === 2, "expected two questions on the form");
+    await box(0).fill("my sister, for her thirtieth");
+    await box(1).fill("our mum's lullaby\nher wedding song");
+    await page.waitForTimeout(400);
+    await page.reload();
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "a form's answers were lost on a reload");
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next" }));
+    // The next question shows the examples as a list, not inside its sentence.
+    await page.locator(".goals__given-list li", { hasText: "her wedding song" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!/lullaby/.test(await page.locator(".goals__step .goals__words").first().innerText()), "the list was put inside the sentence");
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Back" }));
+    await form.waitFor({ state: "visible", timeout: 8000 });
+    check((await box(0).inputValue()) === "my sister, for her thirtieth", "Back did not show the first answer");
+    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "Back did not read the list back as its lines");
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
 
   "Start a goal left halfway makes nothing": async (page) => {

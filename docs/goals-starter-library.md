@@ -208,6 +208,10 @@ The skeletons and starters ship in the engine's library (`src/engine/libraryCont
 - **Decide something tries each option on** with a new starter, *Try it on* (an ordinary week, what you'd need to know, who has chosen it).
 - **Fix a part** asks what the fix should leave you with first, splits a fix that is more than one sitting, then makes it with *Make it better*; *Look into it* splits a question until one look will do, then *Find and read* and *Put findings together*.
 
+### 5.6 One question, one box (Revision 69)
+
+Revision 64 (Miguel): each step asks one thing; a step with two real questions becomes two steps; a pure follow-up is a hint under the question; a value is named for what it is (`audience`, `example`); several answers that belong on one screen are a form, a facade over one-answer steps. The library's notation: `{ ask: 'Question? >name', hint: '…' }` and `{ form: [step, step] }`. The steps below (§6) are the design's wording; the shipped wording is in `src/engine/libraryContent.ts`.
+
 ## 6. The starters, by family
 
 Each starter: what it takes and gives, its steps, and what it is grounded in. Types in braces.

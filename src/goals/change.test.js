@@ -26,7 +26,7 @@ describe("the step a change is for", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);
     expect(readRoutine(d, t.seq).words).toBe("Shape it");
-    expect(t).toMatchObject({ way: "Shape it", text: "Who is “a song” for, and what are two or three things you’ve seen, heard or used that have something you want? One per line." });
+    expect(t).toMatchObject({ way: "Shape it", text: "Who is “a song” for?" });
   });
 });
 
@@ -41,7 +41,7 @@ describe("the changes", () => {
     const r = applyChange(d, t, { kind: "skip" }, env());
     expect(r.ok).toBe(true);
     expect(readRoutine(r.data, t.seq).items.map((i) => i.text)).not.toContain(readRoutine(d, t.seq).items[0].text);
-    expect(goalStep(r.data, runId).step.text).toMatch(/^With the source in mind/);
+    expect(goalStep(r.data, runId).step.text).toMatch(/^What are two or three things you’ve seen/);
     expect(r.reach).toBe("now");
     expect(r.said).toBe("Skipped from now on, here and in every goal that uses “Shape it”.");
   });
@@ -63,7 +63,7 @@ describe("the changes", () => {
     expect(goalStep(reworded.data, runId).step.text).toBe("Who is it for?");
     const split = applyChange(d, t, { kind: "split", lines: ["Who is it for?", "What do you love that it could borrow from?"] }, env());
     expect(split.ok).toBe(true);
-    expect(readRoutine(split.data, t.seq).items.slice(0, 2).map((i) => [i.text, i.out])).toEqual([["Who is it for?", "source"], ["What do you love that it could borrow from?", "source"]]);
+    expect(readRoutine(split.data, t.seq).items.slice(0, 2).map((i) => [i.text, i.out])).toEqual([["Who is it for?", "audience"], ["What do you love that it could borrow from?", "audience"]]);
     const later = applyChange(d, t, { kind: "later" }, env());
     expect(readRoutine(later.data, t.seq).items[1].id).toBe(t.item);
     expect(applyChange(d, t, { kind: "earlier" }, env())).toMatchObject({ ok: false, reason: "cannot" });
@@ -92,9 +92,9 @@ describe("the preview", () => {
     const t = changeTarget(d, runId);
     const p = previewChange(d, t, { kind: "extra", text: "What would she hum along to?", type: "finding" }, env());
     expect(p.slice(0, 3)).toEqual([
-      { text: "Who is your aim for, and what are two or three things you’ve seen, heard or used that have something you want? One per line.", here: true },
+      { text: "Who is your aim for?", here: true },
       { text: "What would she hum along to?", changed: true },
-      { text: "With the source in mind, what are the three to five big parts, in order? One per line. It’s a guess you can change." },
+      { text: "What are two or three things you’ve seen, heard or used that have something you want? One per line." },
     ]);
   });
 });

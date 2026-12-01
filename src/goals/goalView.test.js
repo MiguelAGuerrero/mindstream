@@ -46,22 +46,43 @@ describe("one step, in plain words", () => {
     let { d, runId } = started();
     d = on(d, runId, "a two-minute song");
     const v = goalStep(d, runId);
-    expect(v.step).toMatchObject({ kind: "part", text: "Shape it", about: "What you’re borrowing from, the big parts, your limits, and what “done enough” means." });
+    expect(v.step).toMatchObject({ kind: "part", text: "Shape it", about: "Who it’s for, what you’re borrowing from, the big parts, your limits, and what “done enough” means." });
     expect(v.startsFrom).toEqual(["your aim"]);
-    expect(v.endsWith).toEqual(["your outline", "what “done enough” means", "your limits"]);
+    expect(v.endsWith).toEqual(["who it’s for", "your outline", "what “done enough” means", "your limits"]);
     expect(v.canBegin).toBe(true);
   });
 
-  it("inside it, the first step reads with the aim filled in, says what the part is for, and its box takes a list", () => {
+  it("inside it, one question, one box: who it's for and the examples are two answers, shown together as one form (Revision 64)", () => {
     let { d, runId } = started();
     d = on(d, runId, "a two-minute song");
     d = on(d, runId);
     const v = goalStep(d, runId);
-    expect(v.step.text).toBe("Who is “a two-minute song” for, and what are two or three things you’ve seen, heard or used that have something you want? One per line.");
-    expect(v.partAbout).toMatch(/^What you’re borrowing from/);
-    expect(v.field).toMatchObject({ label: "The source", list: true });
+    expect(v.step.text).toBe("Who is “a two-minute song” for?");
+    expect(v.partAbout).toMatch(/^Who it’s for, what you’re borrowing from/);
+    expect(v.field).toMatchObject({ name: "audience", label: "Who it’s for", list: false });
+    expect(v.form.map((f) => [f.name, f.label, f.list, f.hint, !!f.here])).toEqual([
+      ["audience", "Who is “a two-minute song” for?", false, "", true],
+      ["example", "What are two or three things you’ve seen, heard or used that have something you want? One per line.", true, "Say what it is about each.", false],
+    ]);
     expect(v.path).toEqual(["Make something", "Shape it"]);
-    for (const t of shownOf(v)) expect(t).not.toMatch(/[{}]|·/);
+    for (const t of [...shownOf(v), ...v.form.flatMap((f) => [f.label, f.hint])]) expect(t).not.toMatch(/[{}]|·/);
+  });
+
+  it("a list is read back as its lines, and shown as a list under a later question, not inside the sentence", () => {
+    let { d, runId } = started();
+    d = on(d, runId, "a two-minute song");
+    d = on(d, runId);
+    d = on(d, runId, "my sister");
+    const at = goalStep(d, runId).step.itemId;
+    d = on(d, runId, ["a lullaby", "her wedding song"]);
+    const v = goalStep(d, runId);
+    expect(v.step.text).toBe("With your examples in mind, what are the three to five big parts, in order? One per line.");
+    expect(v.step.hint).toBe("It’s a guess you can change.");
+    expect(v.lists).toEqual([{ name: "example", label: "Your examples", items: ["a lullaby", "her wedding song"] }]);
+    d = ok(d, { kind: "back", runId }).data;
+    const back = goalStep(d, runId);
+    expect(back.step.itemId).toBe(at);
+    expect(back.field.items).toEqual(["a lullaby", "her wedding song"]);
   });
 
   it("is null for a run that is not there", () => {
@@ -73,7 +94,7 @@ describe("waiting, and labels inside a fix", () => {
   /** Make something up to its first fix: the rough go made, looked at fresh, two big problems. */
   function toFirstFix() {
     let { d, runId } = started();
-    const answers = { aim: "a song", source: ["a lullaby"], outline: ["verse", "chorus"], "criterion · limit": "two evenings", "criterion · done": "it plays", "doubt · early": ["verse 2"], "next step": "hum it through", draft: "voice memo 1", strength: ["the chorus"], "counterpoint · big": ["the intro drags", "verse 2"], "counterpoint · small": [] };
+    const answers = { aim: "a song", audience: "my sister", example: ["a lullaby"], outline: ["verse", "chorus"], "criterion · limit": "two evenings", "criterion · done": "it plays", "doubt · early": ["verse 2"], "next step": "hum it through", draft: "voice memo 1", strength: ["the chorus"], "counterpoint · big": ["the intro drags", "verse 2"], "counterpoint · small": [] };
     const waits = [];
     for (let g = 0; g < 60; g++) {
       const v = goalStep(d, runId);
@@ -92,7 +113,8 @@ describe("waiting, and labels inside a fix", () => {
   it("inside a fix, what was passed in reads as what it is (“this problem”), not the routine's own name for it", () => {
     const { d, runId } = toFirstFix();
     const v = goalStep(d, runId);
-    expect(v.step.text).toBe("Is fixing “the intro drags” one sitting’s work? If not, list the smaller fixes, one per line; if it is, leave this empty.");
+    expect(v.step.text).toBe("Is fixing “the intro drags” more than one sitting’s work? If so, what are the smaller fixes? One per line.");
+    expect(v.step.hint).toBe("Leave it empty if one sitting will do.");
     expect(v.startsFrom).toEqual(["this problem"]);
     expect(v.field).toMatchObject({ label: "The smaller fixes", list: true });
     expect(v.partAbout).toBe("One problem fixed; a big one split into smaller fixes first.");
@@ -135,15 +157,15 @@ describe("the plan, in plain words", () => {
     expect(plan.map((p) => p.text)).toEqual([
       "What do you want to end up with? Say it in a sentence.",
       "Shape it",
-      "Imagine your aim is finished and it didn’t work out. What went wrong? Which part are you least sure about? One per line.",
+      "Imagine your aim is finished and it didn’t work out. What went wrong? One per line.",
       "Get a rough one out",
       "Look at it fresh",
       "For each of the big problems: Fix a part",
-      "Is this still what you want to make? If you’d now make something else, write it down: it can be a goal of its own.",
+      "Is this still what you want to make? If not, what would you make instead?",
       "Call it done",
       "What would you change?",
     ]);
-    expect(plan[1].about).toMatch(/^What you’re borrowing from/);
+    expect(plan[1].about).toMatch(/^Who it’s for, what you’re borrowing from/);
     for (const p of plan) for (const t of [p.text, p.about ?? ""]) expect(t).not.toMatch(/[{}]|·/);
   });
 });
