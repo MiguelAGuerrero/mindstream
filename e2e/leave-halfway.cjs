@@ -104,6 +104,22 @@ const FLOWS = {
     check((await pickUp(page)).length === 0, "the row came back after a reload");
   },
 
+  // Revision 52: a move on a few words inside a paragraph, then walk away.
+  "a question on a few words of a paragraph can be ended from Home": async (page) => {
+    await padWithThread(page, { write: "" });
+    await tap(page, page.getByRole("button", { name: "Back" }));
+    await page.waitForTimeout(600);
+    const para = page.locator(".ProseMirror p").first();
+    await tap(page, para, { at: "start" }); // the first sentence
+    await tap(page, para, { at: "start" }); // narrow to the first word
+    await page.locator(".thinkpad-pick").first().waitFor({ state: "visible", timeout: 8000 });
+    const picked = (await page.locator(".thinkpad-pick").allInnerTexts()).join(" ").trim();
+    check(picked && picked.split(/\s+/).length <= 2, `expected one word picked, saw "${picked}"`);
+    await tap(page, page.getByRole("button", { name: "Question" }));
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a thread can be set aside from inside it": async (page) => {
     await padWithThread(page);
     await tap(page, page.getByRole("button", { name: "Set aside" }));

@@ -188,17 +188,22 @@ watch(
 );
 
 // The empty-page hint says what each kind of level is for.
+// The empty page's placeholder: a word or two saying what goes here, never
+// instructions (Revision 52). The quote above says what the thread is about.
 const surfaceHint = computed(() => {
-  if (surface.isAtRoot) return "";
-  if (surface.currentStance?.label === "Synthesis") {
-    return "Quote passages from the draft (Quote, above), start a line with # to name a theme, and write the thesis they add up to.";
-  }
-  const goal = surface.currentGoal;
+  if (surface.isAtRoot) return "Write…";
+  if (surface.currentStance?.label === "Synthesis") return "Your thesis…";
   const tag = surface.currentAnchor?.tag;
-  if (tag === "question") return `Answer it: “${goal}”. Write freely, then Resolve to send your answer up.`;
-  if (tag === "expand") return `Say more about “${goal}”. Write freely, then Resolve to send it up.`;
-  return `Work on “${goal}”. Write freely, then Resolve to send the result up.`;
+  if (tag === "question") return "Your answer…";
+  if (tag === "expand") return "Say more…";
+  return "Write…";
 });
+
+// A few words of a passage, for notices.
+function shortTitle(t) {
+  const words = String(t ?? "").trim().split(/\s+/);
+  return words.length > 6 ? `${words.slice(0, 6).join(" ")}…` : words.join(" ");
+}
 
 // Notices close on their own timer (see the template).
 let leftOpenTimer = null;
@@ -514,6 +519,7 @@ watch(
                     :staged-ideas="padStore.isDraftHistoryView ? [] : reflect.ideas"
                     :read-only="reflect.isDraftFrozen || padStore.isDraftHistoryView"
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
+                    :thread-menu="!moveCardsOn"
 
                     @update:text="surface.handleThinkPadTextUpdate"
                     @update:title="surface.handleSurfaceTitleUpdate"
@@ -691,11 +697,9 @@ watch(
         @update:model-value="(v) => { if (!v) surface.leftOpen = null; }"
       >
         <template v-if="surface.leftOpen?.status === 'removed'">Empty thread removed.</template>
-        <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept; it is under Threads here.</template>
+        <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept.</template>
         <template v-else-if="surface.leftOpen">
-          “{{ surface.leftOpen.title }}” is
-          {{ surface.leftOpen.status === "converged" ? "ready to resolve" : "still open" }}.
-          It is under Threads here when you want it.
+          {{ surface.leftOpen.status === "converged" ? "Ready to resolve" : "Still open" }}: “{{ shortTitle(surface.leftOpen.title) }}”
         </template>
       </v-snackbar>
 
