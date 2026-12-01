@@ -25,6 +25,7 @@
 11. Lifecycle
 12. Slices
 13. Worked example: a research document on fitness advice on YouTube
+14. Guided, not technical: wizards over the routine
 
 ---
 
