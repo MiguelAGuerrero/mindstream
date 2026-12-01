@@ -14,6 +14,7 @@ export default {
     { what: "a goal set aside", start: ["setAsideGoal"], ends: ["takeUpGoal", "finishGoal", "removeGoal"] },
     { what: "a removed goal", start: ["removeGoal"], ends: ["restoreGoal"] },
   ],
-  // recordOutput keeps an output with an open goal and leaves nothing open; the rest read.
-  other: ["hydrate", "whenSaved", "recordOutput"],
+  // recordOutput keeps an output with an open goal, changeHowItGoes changes its way of working (one write, with Undo,
+  // noted with the goal); neither leaves anything open. The rest read.
+  other: ["hydrate", "whenSaved", "recordOutput", "changeHowItGoes"],
 };

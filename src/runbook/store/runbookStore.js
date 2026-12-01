@@ -574,6 +574,20 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, routineId: rid, runId, copied };
   }
 
+  /**
+   * A change another view worked out from the data as it was (`from`, which must still be the data: nothing in between),
+   * made (`to`) in one write, with one Undo (Goals slice 6b: Change how this goes). `said`: the notice.
+   */
+  function applyComputed({ from, to, said = "" } = {}) {
+    if (!ready.value) return LOADING;
+    if (from !== data.value) return { ok: false, reason: "changed" };
+    if (!to || to === from) return { ok: false, reason: "cannot" };
+    commit(to);
+    undo.value = { entry: undoEntry(from, to), said, verb: "change" };
+    say(said, true);
+    return { ok: true };
+  }
+
   /** The tool that lists a run (`ownedBy`): set, or cleared (null) so it is listed as a run of its own again. */
   function setRunOwner({ runId, owner = null } = {}) {
     if (!ready.value) return LOADING;
@@ -1058,6 +1072,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   }
 
   return {
+    applyComputed,
     startGoalRun,
     setRunOwner,
     data,

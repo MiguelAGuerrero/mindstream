@@ -13,10 +13,11 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
-import { createGoal, finishGoal as finishReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { createGoal, noteChange, finishGoal as finishReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
+import { applyChange, CHANGES } from "../change";
 
 const KEY = "goals";
 const LOADING = { ok: false, reason: "loading" };
@@ -159,16 +160,38 @@ export const useGoalsStore = defineStore("goals", () => {
     return { ok: true };
   }
 
+  /**
+   * Change how this goes (wizard 2): the change made on the way of working the step is in (one write, one Undo, from
+   * Home's notice or the goal's), and noted with the goal: what, and why. Answers { ok, reach, said }.
+   */
+  function changeHowItGoes({ id, target, change, why = "" } = {}) {
+    if (!ready.value || !runbook().ready) return LOADING;
+    const g = goalOf(id);
+    if (!g || !target) return { ok: false, reason: "gone" };
+    const e = env();
+    const before = runbook().data;
+    const r = applyChange(before, target, change, { now: e.now, id: () => `${e.makeId()}_s` });
+    if (!r.ok) return r;
+    const done = runbook().applyComputed({ from: before, to: r.data, said: r.said });
+    if (!done.ok) return done;
+    const label = CHANGES.find((c) => c.kind === change.kind)?.label ?? change.kind;
+    const detail = change.text ? `: “${String(change.text).trim()}”` : change.lines ? `: ${change.lines.filter(Boolean).join(" / ")}` : "";
+    put(noteChange(goals.value, { id, way: target.way, what: `${label}${detail} (${target.text})`, why }, e));
+    return { ok: true, reach: r.reach, said: r.said };
+  }
+
   /** Home's rows: each open goal, where it is, ending by Set aside from the row (Undo: Take up). */
   const openLoops = computed(() =>
     openLoopsForGoals(goals.value).map((l) => {
       const g = goalOf(l.place.goal);
       const at = g?.runId ? goalStep(runbook().data, g.runId) : null;
-      return { ...l, next: at && !at.ended ? `At: ${at.step.text}` : "Ready to finish" };
+      // A wait says so (Goals slice 6): it stays listed, so it is there when the world has moved.
+      const next = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? `Waiting for: ${at.step.text}` : `At: ${at.step.text}`;
+      return { ...l, next };
     }),
   );
 
-  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, finishGoal };
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, finishGoal };
 });
 
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));

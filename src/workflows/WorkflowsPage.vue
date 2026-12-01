@@ -65,7 +65,9 @@ function open(id) {
   router.push({ name: "workflows", query: { id } });
 }
 function backToLibrary() {
-  router.push({ name: "workflows" });
+  // Opened from a goal's "Look underneath" (Goals slice 6): back to the goal.
+  if (typeof route.query.goal === "string") router.push({ name: "goals", query: { goal: route.query.goal } });
+  else router.push({ name: "workflows" });
 }
 
 // New: its name first, then its editor, editing.
