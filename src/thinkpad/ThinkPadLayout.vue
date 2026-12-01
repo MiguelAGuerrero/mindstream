@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onUnmounted, provide } from "vue";
-import { useDisplay } from "vuetify";
 import ThinkPadAppBar from "./components/ThinkPadAppBar.vue";
 import DecomposeHandoffPanel from "./components/DecomposeHandoffPanel.vue";
 import { provideSessionUi } from "./composables/useSessionUi";
@@ -15,10 +14,10 @@ const sessionUi = provideSessionUi();
 
 useThinkPadBootstrap();
 
-// Phones: the page's own bar (Pages, threads, Synthesize...) moves into the one
-// thin app bar instead of stacking a second row above the page (Revision 32).
-const { smAndDown } = useDisplay();
-provide("thinkpadBarHost", computed(() => smAndDown.value));
+// The page's own bar (Pages, Synthesize, the open count...) moves into the one
+// thin app bar instead of stacking more rows above the page (Revision 32 on
+// phones; desktop too since Revision 56).
+provide("thinkpadBarHost", computed(() => true));
 
 onUnmounted(() => {
   sessionUi.padExpanded = false;

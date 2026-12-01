@@ -44,12 +44,12 @@ function exportPad() {
 <template>
   <component
     :is="props.compact ? 'div' : VAppBar"
-    v-bind="props.compact ? {} : { flat: true, color: 'background', elevation: 0, height: smAndDown ? 44 : 68 }"
+    v-bind="props.compact ? {} : { flat: true, color: 'background', elevation: 0, height: smAndDown ? 44 : 52 }"
     :class="props.compact ? 'thinkpad-appbar--compact' : undefined"
   >
     <!-- Phones: one thin bar. Home, the page's own actions (moved in from the
          page, see ThinkPadPanel), and New / Open / Export under a menu. -->
-    <div v-if="smAndDown && !props.compact" class="thinkpad-appbar-content thinkpad-appbar-content--thin">
+    <div v-if="!props.compact" class="thinkpad-appbar-content thinkpad-appbar-content--thin">
       <v-btn icon="mdi-brain" variant="text" size="small" title="Home" aria-label="Home" @click="goHome" />
       <div id="thinkpad-bar-host" class="thinkpad-bar-host" />
       <v-menu location="bottom end">
@@ -57,7 +57,7 @@ function exportPad() {
           <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" title="New, open, export" aria-label="More" />
         </template>
         <v-list density="compact" min-width="180">
-          <v-list-item prepend-icon="mdi-plus" title="New" @click="padStore.newBlankPad(); sessionUi.newPadDialogOpen = true" />
+          <v-list-item prepend-icon="mdi-plus" title="New" @click="padStore.newBlankPad(); if (smAndDown) sessionUi.newPadDialogOpen = true" />
           <v-list-item prepend-icon="mdi-folder-open-outline" title="Open…" @click="sessionUi.documentPickerOpen = true" />
           <v-list-item
             v-if="padStore.currentPad && padStore.currentPadMarkdown.trim()"
