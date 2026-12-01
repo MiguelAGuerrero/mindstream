@@ -1,0 +1,288 @@
+<title>Mindstream Clutter Crawl</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reading column; each finding is a block of text over a sideways strip of phone screenshots. */
+:root {
+  --bg: #f6f8f7; --surface: #ffffff; --fg: #15201d; --muted: rgba(21,32,29,.66);
+  --line: rgba(21,32,29,.14); --accent: #0d7564; --wash: rgba(13,117,100,.10);
+  --hi: #9a3412; --mid: #8a5a00;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1413; --surface: #161d1b; --fg: #e4ece9; --muted: rgba(228,236,233,.68);
+  --line: rgba(228,236,233,.16); --accent: #5cbdaa; --wash: rgba(92,189,170,.12); --hi: #f4a26b; --mid: #e0b45a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1413; --surface: #161d1b; --fg: #e4ece9; --muted: rgba(228,236,233,.68);
+  --line: rgba(228,236,233,.16); --accent: #5cbdaa; --wash: rgba(92,189,170,.12); --hi: #f4a26b; --mid: #e0b45a; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15.5px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 72px }
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 40px }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 10px; text-wrap: balance }
+h2 { font-size: 19px; font-weight: 600; margin: 0 0 12px; text-wrap: balance }
+h3 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance }
+p { margin: 0 }
+.lede { color: var(--muted); max-width: 64ch }
+.rule { border: 1px solid var(--accent); border-radius: 14px; padding: 16px 18px; background: var(--wash); display: grid; gap: 8px }
+.rule ol { margin: 0; padding-left: 20px; display: grid; gap: 4px }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums }
+.stats b { color: var(--fg); font-weight: 600 }
+.f { border-top: 1px solid var(--line); padding-top: 18px; display: grid; gap: 10px }
+.head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap }
+.n { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 1.6em }
+.sev { font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 10px; padding: 0 8px }
+.sev.high { color: var(--hi) } .sev.mid { color: var(--mid) } .sev.low { color: var(--muted) }
+.f ul { margin: 0; padding-left: 18px; display: grid; gap: 4px }
+.meta { font-size: 13.5px; color: var(--muted) }
+.fix { font-size: 14.5px } .fix b { color: var(--accent); font-weight: 600 }
+.shots { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory }
+.shots figure { margin: 0; flex: none; width: 190px; scroll-snap-align: start; display: grid; gap: 4px }
+.shots img { width: 190px; border: 1px solid var(--line); border-radius: 12px; display: block; background: var(--surface) }
+.shots img.wide { width: 420px } .shots figure.wide { width: 420px }
+.shots figcaption { font-size: 12px; color: var(--muted) }
+code { font-size: 13px; background: var(--wash); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere }
+table { border-collapse: collapse; width: 100%; font-size: 14px }
+td, th { border-top: 1px solid var(--line); padding: 7px 10px 7px 0; vertical-align: top; text-align: left }
+th { font-weight: 600 }
+.tw { overflow-x: auto }
+.good li::marker { color: var(--accent) }
+section > h2 + p { margin-bottom: 12px }
+</style>
+
+<main>
+<header>
+  <h1>Mindstream Clutter Crawl</h1>
+  <p class="lede">Every screen of the app at phone size (390 by 844, touch), with realistic data in it: a pad with marks and a thread, two Focus runs and the starter routines. A script tapped every visible control from a fresh copy of that data, and every control inside each dialog, sheet, menu or panel that opened. Each distinct screen was captured and looked at, and desktop was spot-checked.</p>
+</header>
+
+<div class="stats">
+  <span><b>282</b> taps</span><span><b>166</b> distinct screens</span><span><b>110</b> reviewed by eye (near-duplicates dropped)</span><span><b>9</b> dialogs that explain themselves</span><span><b>16</b> findings</span>
+</div>
+
+<div class="rule">
+  <h3>The rule audited against</h3>
+  <p>A screen shows how it works by its layout. Text explains only what the layout cannot. Concretely:</p>
+  <ol>
+    <li>One primary action in view, a few others at most; the rest behind one control.</li>
+    <li>Each thing is shown once on a screen, and each count means one thing.</li>
+    <li>A flow opens on the material it works on, not on a sentence describing it.</li>
+    <li>Actions happen in place; a dialog only when the action is final or needs a field.</li>
+    <li>A notice names what just happened and then goes away.</li>
+  </ol>
+</div>
+
+<section>
+  <h2>ThinkPad</h2>
+
+  <div class="f">
+    <div class="head"><span class="n">1</span><h3>Three counts in the bar, and they overlap</h3><span class="sev high">high</span></div>
+    <p>Reflect's bar shows "2 · 2 open" (a menu of threads), "2 open" (the move sheet) and, after Hide, "1 hidden". The two "open" counts mean different things side by side. After one Hide the text runs over itself and becomes unreadable.</p>
+    <div class="shots">
+      <figure class="wide"><img class="wide" src="shots/bar_overlap.png" alt="ThinkPad bar with overlapping counts"><figcaption>After Hide from view (enlarged)</figcaption></figure>
+      <figure><img src="shots/tp_reflect.png" alt="Reflect view"><figcaption>Reflect at rest</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> one count ("3 open") that opens one sheet listing threads and moves together; hidden passages show as a fold mark in the text, not a count.</p>
+    <p class="meta">Verified in the app.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">2</span><h3>A notice that never leaves, and follows you</h3><span class="sev high">high</span></div>
+    <p>"“<i>whole paragraph</i>” is ready to resolve. It is under Threads here when you want it." It takes about 110px at the bottom of Reflect and stays there. It also shows in Writing, inside other threads, and inside Synthesis.</p>
+    <div class="shots">
+      <figure><img src="shots/tp_reflect.png" alt=""><figcaption>Reflect</figcaption></figure>
+      <figure><img src="shots/tp_block_Question_Open_thread.png" alt=""><figcaption>Inside a different thread</figcaption></figure>
+      <figure><img src="shots/tp_synth.png" alt=""><figcaption>Inside Synthesis</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> show it as a mark on the paragraph (the gutter bulb already exists) and in the one count. If a notice stays at all, it should close itself and quote a few words, not the whole paragraph.</p>
+    <p class="meta">Verified in 12 captured screens.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">3</span><h3>Tapping a paragraph opens ten controls, for the whole paragraph only</h3><span class="sev high">high</span></div>
+    <p>Question, Expand, Flag, Thread, ↑, ↓, Link, Needs source, Send…, Hide from view. A tap always picks the whole paragraph, though the model can anchor a move to a few words.</p>
+    <div class="shots"><figure><img src="shots/tp_block.png" alt=""><figcaption>A paragraph picked</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> the word-picking control and four move icons from mockup A; everything else behind ⋯.</p>
+    <p class="meta">Verified. Already raised by you; mockup A covers it.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">4</span><h3>Synthesis is a blank page; the draft is only visible inside a dialog</h3><span class="sev high">high</span></div>
+    <p>The page is empty apart from one instruction line. To see your ideas, you open Quote, a dialog that starts with a three-sentence explanation and then lists the paragraphs. Themes are typed as lines starting with <code>#</code>, and nothing on screen says that's possible.</p>
+    <div class="shots">
+      <figure><img src="shots/tp_synth.png" alt=""><figcaption>Synthesis opens</figcaption></figure>
+      <figure><img src="shots/tp_synth_Quote.png" alt=""><figcaption>The only place the draft appears</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> the board from mockup C (tray of the draft's ideas, theme groups, thesis on top).</p>
+    <p class="meta">Verified. Already raised by you.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">5</span><h3>New pads and threads open on an instruction sentence</h3><span class="sev mid">medium</span></div>
+    <ul>
+      <li>New pad: "Write freely. Switch to Reflect when you want to work on what you wrote."</li>
+      <li>New thread: "Work on “<i>passage</i>”. Write freely, then Resolve to send the result up." The passage is already quoted just above.</li>
+      <li>Question thread: "Answer it: “<i>passage</i>”. Write freely, then Resolve to send your answer up."</li>
+    </ul>
+    <div class="shots">
+      <figure><img src="shots/tp_open_New_think_pad_Just_start_writing.png" alt=""><figcaption>New pad</figcaption></figure>
+      <figure><img src="shots/tp_block_Question_Open_thread.png" alt=""><figcaption>New thread</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> a cursor in an empty editor. The quote above already says what the thread is about, and the tag icon (?, !, ⚑) says what kind.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">6</span><h3>A thread's strip: three unlabeled icons, and a second panel behind the title</h3><span class="sev mid">medium</span></div>
+    <p>The strip holds ⌄, the title, ⤓, a steps icon, ↰, and Resolve. Nothing says which icon is Set aside, Focus on this or Back. Tapping the title opens a second panel (a breadcrumb, Peek parent, and three tag chips). In Writing mode, "Routine" also sits in the top bar.</p>
+    <div class="shots">
+      <figure><img src="shots/tp_thread.png" alt=""><figcaption>Thread</figcaption></figure>
+      <figure><img src="shots/tp_thread_Show_thread_path_I_have_stalle.png" alt=""><figcaption>Thread path panel</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> ← (Back) at the left and Resolve at the right. Set aside, Focus on this and Routine go under ⋯ with their words. The tag shows as its icon on the title and changes by tapping it.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">7</span><h3>The routine picker starts fully expanded</h3><span class="sev mid">medium</span></div>
+    <p>The passage is the heading, up to five lines at title size. The first routine opens with its description and all seven steps, so the other four routines fall below the fold. Each also has a "7 steps" count.</p>
+    <div class="shots"><figure><img src="shots/tp_thread_Routine.png" alt=""><figcaption>Pick a routine</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> a list of routine names, with the passage as one muted line. Tapping a routine shows its steps in place, and a second tap uses it.</p>
+    <p class="meta">Verified. The same picker serves Focus (Decompose → A routine, and Ask → Choose a routine).</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">8</span><h3>Link and Quote dialogs lead with explanations</h3><span class="sev low">low</span></div>
+    <p>Link: the passage at title size, a field, then "Or link it to another paragraph. The link keeps that paragraph as it reads now." followed by every paragraph. Quote: three sentences of explanation before the list.</p>
+    <p class="fix"><b>Suggest:</b> fold Quote into the synthesis board. For Link, use a field with paste and the paragraphs as pickable cards, with no prose.</p>
+    <p class="meta">Verified.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Focus</h2>
+
+  <div class="f">
+    <div class="head"><span class="n">9</span><h3>The run screen shows the step three or four times</h3><span class="sev high">high</span></div>
+    <p>The current step appears on the card, again in the level trail under it ("Clarify the problem ▸ State the problem…"), and again in the STEPS list. A decomposed run lists "Plan the move" twice in the trail and once more in the card's breadcrumb. A run started from ThinkPad puts the whole paragraph in the card title, twice in the trail, in the steps list and in the notice.</p>
+    <div class="shots">
+      <figure><img src="shots/focus.png" alt=""><figcaption>A routine run</figcaption></figure>
+      <figure><img src="shots/home_Plan_the_move_Continue_List_what_ha.png" alt=""><figcaption>Decomposed: "Plan the move" ×3</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> show the step once, on the card. The list of steps (with parents as indented headings) replaces the trail. The card sits at the top, not floating mid-screen with ~150px of blank above it.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">10</span><h3>"Ready to start" is drawn over a different run</h3><span class="sev high">high</span></div>
+    <p>From ThinkPad, "Focus on this" (or Send → Work on it in Focus) shows the passage and "Start focus / Not now". Underneath, the trail and steps of whichever run was last open ("Clarify the problem", 0/7) are still showing. That reads as if the request belongs to that run.</p>
+    <div class="shots"><figure><img src="shots/tp_thread_Focus_on_this.png" alt=""><figcaption>A ThinkPad passage over another run's steps</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> while a request waits to be started, show only the request.</p>
+    <p class="meta">Verified in 4 entry paths. It's misleading as well as cluttered, so it's worth fixing first.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">11</span><h3>Eight actions on the card</h3><span class="sev mid">medium</span></div>
+    <p>Send, expand, Pause, ×, Decompose, Ask…, Keep and Next, plus Start over, Edit routine and Keep as a routine under the list. Ask… opens a sheet of three options, each with a subtitle and a footer sentence. Keep opens three fields and a rule about web addresses.</p>
+    <div class="shots">
+      <figure><img src="shots/focus_Ask_.png" alt=""><figcaption>Ask…</figcaption></figure>
+      <figure><img src="shots/focus_Keep_words_or_a_link.png" alt=""><figcaption>Keep words or a link</figcaption></figure>
+    </div>
+    <p class="fix"><b>Suggest:</b> Next as the one button. Decompose as an icon that opens in the card (mockup B). Everything else under ⋯. Keep becomes one field that turns a pasted URL into a link by itself.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">12</span><h3>Decompose, Pause, End and Settings explain themselves</h3><span class="sev mid">medium</span></div>
+    <ul>
+      <li>Decompose: a title, a field label, two lines of help, and "Or get steps from" with two buttons.</li>
+      <li>Pause: a field labelled "Waiting on… (optional)" and "It stays on the queue, with this note, to pick up again."</li>
+      <li>End: "It ends where it stands and leaves the queue. This can't be undone; Pause keeps it instead."</li>
+      <li>Settings: a five-line paragraph under a single switch.</li>
+    </ul>
+    <div class="shots"><figure><img src="shots/focus_Decompose.png" alt=""><figcaption>Decompose</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> Decompose in the card (mockup B). Pause with Undo and no dialog; the note can be added on the paused card. Keep End's confirmation, but shorten it to one line.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">13</span><h3>The board shows an empty field on every card, and columns are cut off</h3><span class="sev mid">medium</span></div>
+    <p>Every paused or stacked run on the Board has a "Reason (optional)" field showing, and the second column is cut off at the right edge. There are two views (Board and Rail) of the same runs, with a different header in each.</p>
+    <div class="shots"><figure><img src="shots/focus_Board.png" alt=""><figcaption>Board</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> show a card's note only when it has one, and keep one view of the runs. Home's Pick up already lists them.</p>
+    <p class="meta">Verified.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Routines, shared, desktop</h2>
+
+  <div class="f">
+    <div class="head"><span class="n">14</span><h3>The routine editor shows its syntax</h3><span class="sev mid">medium</span></div>
+    <p>A "Editing “…”" banner sits on top of the title, followed by "Nothing changed yet." Below the list are a field with an Add button, four text buttons (Wait, For each, In any order, A routine), and "Write {name} in a step to use a value a step above gives." Steps show raw <code>gives {smallest}</code> and "the run is here".</p>
+    <div class="shots"><figure><img src="shots/focus_Edit_routine_Edit.png" alt=""><figcaption>Editing a routine</figcaption></figure></div>
+    <p class="fix"><b>Suggest:</b> add steps the way mockup B does (Enter adds the next). Kinds of step go under a + menu. A value shows as a small chip, and the run's place as a marker, not words.</p>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">15</span><h3>Wording that leaks plumbing</h3><span class="sev low">low</span></div>
+    <ul>
+      <li>"Asked by the tool that asked: <i>step</i>" when a Focus step is sent to ThinkPad (<code>src/thinkpad/components/DecomposeHandoffPanel.vue:78</code>, when the asker has no name).</li>
+      <li>Home's three tool cards each carry a tagline; the routine list gives every routine a one-line description; Import and export has two paragraphs.</li>
+    </ul>
+    <div class="shots">
+      <figure><img src="shots/focus_Send_to_Think_it_through_in_ThinkP.png" alt=""><figcaption>"the tool that asked"</figcaption></figure>
+      <figure><img src="shots/home.png" alt=""><figcaption>Home</figcaption></figure>
+    </div>
+    <p class="meta">Verified.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">16</span><h3>Desktop: three rows of chrome on ThinkPad; Focus card small in the middle</h3><span class="sev low">low</span></div>
+    <p>ThinkPad on desktop has the Mindstream bar, a New / Open / Export row and the page's own toolbar, then a thread strip inside that. On desktop the paragraph panel is a dense single row of small chips. The Focus card is about 280px wide in the middle of a 1280px screen.</p>
+    <div class="shots"><figure class="wide"><img class="wide" src="shots/desktop.png" alt="Desktop screens"><figcaption>Desktop base screens</figcaption></figure></div>
+    <p class="meta">Verified at 1280 by 800, base screens only.</p>
+  </div>
+
+  <div class="f">
+    <div class="head"><span class="n">·</span><h3>Small tap targets</h3><span class="sev low">low</span></div>
+    <p>Rows in Focus's step list are 27px tall (tap one to jump there). The thread path toggle and the revision history pill are also under 32px. Everything else measured is at least 40px.</p>
+    <p class="meta">Measured.</p>
+  </div>
+</section>
+
+<section>
+  <h2>What already works</h2>
+  <ul class="good">
+    <li>Home's Pick up: one line per item, an end control on each row, and Undo.</li>
+    <li>Notices after an action say what happened and offer Undo: "Set aside. Its writing is kept.", "Done: “Plan the move”."</li>
+    <li>The new-pad dialog: one question, one field, and a way to skip.</li>
+    <li>The move sheet ("1 of 2", the result in a line, Open thread / Set aside) is compact and stands on its own.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Order of work I'd suggest</h2>
+  <div class="tw"><table>
+    <tr><th>Slice</th><th>Covers</th><th>Why this order</th></tr>
+    <tr><td>1. One count, no standing notice, word picking</td><td>1, 2, 3, 5</td><td>Reflect is where you spend the most time, and these are mostly removals.</td></tr>
+    <tr><td>2. The Focus run screen</td><td>9, 10, 11, 12, 13</td><td>10 is misleading, not only cluttered. One redesign of the card covers the rest.</td></tr>
+    <tr><td>3. Synthesis board</td><td>4, 8</td><td>The largest new piece. It keeps the same text underneath, so the contract doesn't change.</td></tr>
+    <tr><td>4. Thread strip and pickers</td><td>6, 7</td><td>Shared by ThinkPad and Focus.</td></tr>
+    <tr><td>5. Routine editor, wording, desktop</td><td>14, 15, 16</td><td>Used less often.</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Not covered</h2>
+  <ul>
+    <li>The shelf (nothing was put on it), and Home's shelf section.</li>
+    <li>Replying from ThinkPad to a Focus request (the reply column), and a reply landing back on a step.</li>
+    <li>Run cards for For each, In any order, decision steps and step values. Only the editor buttons that add them were seen.</li>
+    <li>Three-level taps: dialogs opened from inside the routine editor (Wait, For each, A routine).</li>
+    <li>Reflect's Pages view swiping, revision history with several drafts (only Draft 2 was reached), and the import flow with a real file.</li>
+    <li>Dark theme, tablet sizes, landscape, and the on-screen keyboard covering bars. A headless browser doesn't raise a keyboard.</li>
+  </ul>
+</section>
+</main>
