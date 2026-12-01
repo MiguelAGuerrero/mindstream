@@ -22,13 +22,18 @@ const without = (goal, ...keys) => {
 };
 const MAX_WORDS = 4000;
 
+/** The outputs a new goal can be started from: something you would now rather aim for, or ask. */
+export const STARTS_A_GOAL = Object.freeze(["aim · revised", "question · revised"]);
+
 /** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId, answers } = {}, { now, makeId }) {
+export function createGoal(goals, { aim, kind, routineId, answers, cameFrom } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
   if (!words || !KINDS.includes(kind) || !routineId) return { goals, id: undefined };
   const id = makeId();
   const kept = answers && typeof answers === "object" && Object.keys(answers).length ? { answers: { ...answers } } : {};
-  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept }), id };
+  // A goal started from what another goal gave (its changed aim, a better question) remembers which one.
+  const from = cameFrom && own(goals, cameFrom) ? { cameFrom } : {};
+  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from }), id };
 }
 
 /** The run that carries the goal out. */

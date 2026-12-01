@@ -11,7 +11,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
-import { goalsView, writtenSoFar } from "./goalModel";
+import { STARTS_A_GOAL, goalsView, writtenSoFar } from "./goalModel";
 import { SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
 import { readRun, routineNamed } from "../engine/run";
@@ -44,12 +44,16 @@ function said(r, ok = "") {
 }
 
 // ── Start a goal (wizard 1) ──
-const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "" });
+const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "" });
 const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
 const questions = computed(() => ["aim", "kind", "done", "limit", ...(earlier.value.length ? ["from"] : []), "plan"]);
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
-  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "" });
+  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "" });
+}
+// "It can be a goal of its own": Start a goal with what a finished goal gave as the aim. Leaving it changes nothing.
+function startFrom(g, output) {
+  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id });
 }
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
 function wizardNext() {
@@ -70,7 +74,7 @@ const fromMine = computed(() => {
   return !!(sk && routineNamed(rb.data, library().data.routines[sk.id]?.words ?? ""));
 });
 function beginGoal() {
-  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined }));
+  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
   router.push({ name: "goals", query: { goal: r.id } });
@@ -192,14 +196,15 @@ function takeUp(id) {
           <span v-for="(c, i) in view?.crumbs.slice(1) ?? []" :key="i" class="goals__crumb">› {{ c.text }}<span v-if="c.of > 1" class="goals__count-of"> · {{ c.n }} of {{ c.of }}</span></span>
         </nav>
         <h1 class="goals__aim">{{ goal.aim }}</h1>
-        <p class="goals__kind">{{ KIND[goal.kind] }}</p>
+        <p class="goals__kind">{{ KIND[goal.kind] }}<template v-if="goals.goals[goal.cameFrom]"> · from <a class="goals__from-link" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })" href="#">{{ goals.goals[goal.cameFrom].aim }}</a></template></p>
 
         <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What it gave you">
           <h2 class="goals__label">What it gave you</h2>
           <ul class="goals__list">
             <li v-for="o in goal.outputs" :key="o.id" class="goals__row">
-              <span class="goals__row-words">{{ o.words }}</span>
+              <span class="goals__row-words goals__written">{{ o.words }}</span>
               <a v-if="o.link" :href="o.link.where" target="_blank" rel="noopener noreferrer" class="goals__row-note">{{ o.link.name }}</a>
+              <v-btn v-if="STARTS_A_GOAL.includes(o.type)" variant="outlined" size="small" class="goals__from" @click="startFrom(goal, o)">Start a goal from this</v-btn>
             </li>
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
@@ -408,6 +413,8 @@ function takeUp(id) {
 .goals__here { color: rgb(var(--v-theme-primary)); }
 .goals__row--done .goals__row-words { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .goals__written { white-space: pre-wrap; }
+.goals__from { align-self: flex-start; margin-top: 6px; }
+.goals__from-link { color: rgb(var(--v-theme-primary)); }
 .goals__count-of { white-space: nowrap; }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
 .goals__choice { display: flex; flex-direction: column; padding: 4px 0; }

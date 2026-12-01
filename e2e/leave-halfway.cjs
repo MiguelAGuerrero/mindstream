@@ -437,6 +437,46 @@ const FLOWS = {
     check(written.some((w) => /No dates\s+Booking is confusing/.test(w)), `what was written is not shown: ${JSON.stringify(written.slice(-3))}`);
   },
 
+  // Review gap 9: a finished goal's "what you'd do instead" starts a goal of its own; backing out starts nothing.
+  "a finished goal's changed aim starts a goal of its own, and backing out of that starts nothing": async (page) => {
+    await startGoal(page, "A page for my pottery classes");
+    const step = page.locator(".goals__step");
+    for (let i = 0; i < 120 && (await step.count()); i++) {
+      if (await step.getByRole("button", { name: "Begin" }).count()) {
+        await tap(page, step.getByRole("button", { name: "Begin" }));
+        continue;
+      }
+      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const isList = await step.getByText("One per line").count();
+      const area = step.locator("textarea").first();
+      if ((await area.count()) && !isList) await area.fill(/do instead/i.test(label) ? "A page for the summer course only" : `About ${label || "this"}`);
+      await tap(page, step.getByRole("button", { name: /^(Next|Go through them|Finish)$/ }));
+    }
+    await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
+    const from = page.getByRole("button", { name: "Start a goal from this" });
+    check((await from.count()) === 1, `expected one "Start a goal from this", saw ${await from.count()}`);
+    await tap(page, from);
+    const dialog = page.locator(".v-dialog");
+    check((await dialog.getByLabel("In a sentence").inputValue()) === "A page for the summer course only", "the new goal's aim was not filled in");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.goto(`${BASE}/goals`);
+    await page.locator(".goals__open").first().waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".goals__open").count()) === 1, `backing out of the wizard made a goal: ${JSON.stringify(await page.locator(".goals__open").allTextContents())}`);
+    await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
+    await tap(page, page.getByRole("button", { name: "Start a goal from this" }));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByText("Making something"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    for (let i = 0; i < 4 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
+    const kind = await page.locator(".goals__kind").textContent();
+    check(/from A page for my pottery classes/.test(kind), `the new goal does not say where it came from: ${JSON.stringify(kind)}`);
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
+  },
+
   "Start a goal left halfway makes nothing": async (page) => {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.getByRole("button", { name: "Start a goal" }));

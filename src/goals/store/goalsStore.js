@@ -72,7 +72,7 @@ export const useGoalsStore = defineStore("goals", () => {
    * person's own routine for this kind of goal, else a copy of the skeleton; its first step given the aim. What "done
    * enough" means and the limits are kept as the wizard's answers, offered when the run asks for them.
    */
-  function startGoal({ aim, kind, done = "", limit = "", fromGoal } = {}) {
+  function startGoal({ aim, kind, done = "", limit = "", fromGoal, cameFrom } = {}) {
     if (!ready.value || !runbook().ready) return LOADING;
     const skeleton = skeletonFor(kind);
     const words = String(aim ?? "").trim();
@@ -85,7 +85,7 @@ export const useGoalsStore = defineStore("goals", () => {
     const answers = {};
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
     if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
-    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers }, { ...e, makeId: () => id });
+    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom }, { ...e, makeId: () => id });
     put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
   }

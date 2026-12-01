@@ -161,3 +161,14 @@ describe("what is written at a step is kept with the goal", () => {
     expect(writtenSoFar({})).toEqual([]);
   });
 });
+
+// Review gap 9: "it can be a goal of its own" starts one, and the new goal remembers where it came from.
+describe("a goal started from what another gave", () => {
+  it("remembers the goal it came from, when that goal is there", () => {
+    const first = made();
+    const second = createGoal(first.goals, { aim: "A page for the summer course only", kind: "make", routineId: "R", cameFrom: first.id }, env());
+    expect(second.goals[second.id].cameFrom).toBe(first.id);
+    const third = createGoal(second.goals, { aim: "Another", kind: "make", routineId: "R", cameFrom: "nope" }, env());
+    expect(third.goals[third.id].cameFrom).toBeUndefined();
+  });
+});
