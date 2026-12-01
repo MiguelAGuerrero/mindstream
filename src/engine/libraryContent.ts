@@ -67,7 +67,7 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     sig([], ['aim', 'piece', 'next step', 'aim · revised', 'doubt · method', 'strength · method']), [
       'What do you want to end up with? Say it in a sentence. >aim',
       { call: 'way-shape' },
-      'Imagine {aim} is finished and it didn’t work out. What went wrong? >doubt · early',
+      'Imagine {aim} is finished and it didn’t work out. What went wrong? Add it to your early worries. >doubt · early',
       { call: 'way-rough' },
       { call: 'way-fresh' },
       { each: 'counterpoint · this', list: 'counterpoint · big', carry: ['draft'], steps: [{ call: 'goal-fix', with: { aim: '{counterpoint · this}' } }] },
@@ -134,7 +134,7 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   ]),
   def('way-guess', 'Guess first', 'Ask', 'Say what you expect before you look, and what would change your mind.', sig(['question'], ['hypothesis', 'question · crux']), [
     'Before you look anything up, write down what you expect to find about {question}. >hypothesis',
-    'What else could be true instead? Write at least one other answer. >hypothesis',
+    'What else could be true instead? Add at least one other answer under your first. >hypothesis',
     'If each one were right, what would you expect to see?',
     'What would you have to see to change your mind? >question · crux',
     'How sure are you: a hunch, leaning, pretty sure, near certain?',
@@ -237,8 +237,8 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   ]),
   def('way-try-on', 'Try it on', 'Decide', 'One option pictured as an ordinary week, and what you’d need to know.', sig(['option'], ['finding']), [
     'Picture choosing {option}. What would an ordinary week look like? >finding',
-    'What would you need to know or try to be sure? Find it out, or try it small, and note what you learn. >finding',
-    'Who has chosen {option}? What would they tell you? >finding',
+    'What would you need to know or try to be sure? Find it out, or try it small, and add what you learn under what you wrote. >finding',
+    'Who has chosen {option}? What would they tell you? Add it below. >finding',
   ]),
   def('way-choose', 'Choose', 'Decide', 'What matters first, then your call, its reason, and the next thing to do.', sig(['option', 'criterion', 'finding', 'counterpoint', 'doubt', 'assumption · load-bearing'], ['decision', 'next step']), [
     'With {criterion} first and {finding} beside you, which of {option} comes out ahead?',
@@ -252,7 +252,7 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     'Say what {aim} is and who it’s for, in one plain sentence a friend would get. >outline',
     'Name two or three things you’ve seen, heard or used that have something you want. What exactly? >source',
     'Set some limits: how much time, how big, what you’ll use and what you won’t. >criterion · limit',
-    'With {source} in mind, what are the three to five big parts, in order? It’s a guess you can change. >outline',
+    'With {source} in mind, what are the three to five big parts, in order? Add them under your sentence. It’s a guess you can change. >outline',
     'Which part are you least sure about? >doubt · early',
     'How will you know it’s done enough? Name one or two things it has to do. >criterion · done',
   ]),

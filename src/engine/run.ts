@@ -1585,7 +1585,11 @@ function givingItem(data: Data, run: RunState, frames: Frame[], v: ValueEntry): 
 export const valueStanding = (data: Data, run: RunState, frames: Frame[], v: ValueEntry): Standing =>
   // P-113: an input a call passed in is given from outside its level — for a routine calling itself too, whose call row is
   // also one of its own steps (below the place). It stands as any call's input does (its routine never gives the name).
-  isInputCopy(data, run, frames, v) && !givenIn(data, run, v.seq).has(nameKey(v.name)) ? 'unknown' : standingOf(data, run, frames, v.level, givingItem(data, run, frames, v));
+  // Goals (review gap 8): a routine that declares it takes a name holds what its call passed in from its first step — also
+  // when it gives the name back (its own giving step replaces the copy when the run reaches it).
+  isInputCopy(data, run, frames, v) && (!givenIn(data, run, v.seq).has(nameKey(v.name)) || !!view(data, run, v.seq)?.sig?.takes.some((t) => nameKey(t) === nameKey(v.name)))
+    ? 'unknown'
+    : standingOf(data, run, frames, v.level, givingItem(data, run, frames, v));
 /** P-110: a value is held only while the step that gives it is above the place (or is the place: its own field). */
 const isHeld = (data: Data, run: RunState, frames: Frame[], v: ValueEntry): boolean => valueStanding(data, run, frames, v) !== 'below';
 

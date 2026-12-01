@@ -95,7 +95,7 @@ describe("the plan, in plain words", () => {
     expect(plan.map((p) => p.text)).toEqual([
       "What do you want to end up with? Say it in a sentence.",
       "Shape it",
-      "Imagine your aim is finished and it didn’t work out. What went wrong?",
+      "Imagine your aim is finished and it didn’t work out. What went wrong? Add it to your early worries.",
       "Get a rough one out",
       "Look at it fresh",
       "For each of the big problems: Fix a part",
@@ -118,13 +118,13 @@ describe("a list asked in one way of working and gone through by its caller", ()
     return { d: s.data, runId: s.runId };
   }
   /** Walks on, answering every field with one line, until the field named `name` is in view. */
-  function walkTo(d, runId, name) {
+  function walkTo(d, runId, name, lists = true) {
     for (let guard = 0; guard < 400; guard++) {
       const v = goalStep(d, runId);
       if (v.field?.name === name && !v.canBegin) return d;
       if (v.canBegin) d = ok(d, { kind: "stepIn", runId }).data;
       else {
-        if (v.field) d = ok(d, { kind: "value", runId, name: v.field.name, text: `some ${v.field.name}`, item: v.step.itemId }).data;
+        if (v.field && (lists || !v.field.list)) d = ok(d, { kind: "value", runId, name: v.field.name, text: `some ${v.field.name}`, item: v.step.itemId }).data;
         d = ok(d, { kind: "next", runId }).data;
       }
     }
@@ -156,5 +156,40 @@ describe("a list asked in one way of working and gone through by its caller", ()
     expect(plan.filter((r) => r.here).map((r) => r.text)).toEqual(["For each of the big problems: Fix a part"]);
     expect(plan[0].done).toBe(true);
     expect(plan.at(-1).done).toBeFalsy();
+  });
+
+  // Review gap 8: a fix split into smaller fixes still works on the latest draft, one level down.
+  it("a smaller fix of a fix starts from the latest draft", () => {
+    let { d, runId } = startedFrom("goal-make");
+    d = walkTo(d, runId, "draft");
+    let v = goalStep(d, runId);
+    d = ok(d, { kind: "value", runId, name: "draft", text: "Rough take one", item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "counterpoint · big");
+    v = goalStep(d, runId);
+    d = ok(d, { kind: "value", runId, name: v.field.name, text: "No dates", items: ["No dates"], item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "counterpoint · sub");
+    v = goalStep(d, runId);
+    d = ok(d, { kind: "value", runId, name: v.field.name, text: "Add a calendar\nSay the season", items: ["Add a calendar", "Say the season"], item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "draft", false);
+    v = goalStep(d, runId);
+    expect(v.path).toContain("“Add a calendar”");
+    expect(v.step.text).toContain("on a copy of “Rough take one”");
+    expect(v.field.text).toBe("Rough take one");
+    // The second smaller fix starts from what the first one left; the fix above them, from what the second left.
+    d = ok(d, { kind: "value", runId, name: "draft", text: "Take two, with a calendar", item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "draft", false);
+    v = goalStep(d, runId);
+    expect(v.path).toContain("“Say the season”");
+    expect(v.step.text).toContain("on a copy of “Take two, with a calendar”");
+    d = ok(d, { kind: "value", runId, name: "draft", text: "Take three, with the season", item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "draft", false);
+    v = goalStep(d, runId);
+    expect(v.path).toEqual(["Make something", "“No dates”", "Fix a part", "Make it better"]);
+    expect(v.step.text).toContain("on a copy of “Take three, with the season”");
   });
 });
