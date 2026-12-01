@@ -67,7 +67,7 @@ The plan was "Change how this goes" (wizard 2) and checkpoints A and C. The simu
 
 **Later:** changing a goal's kind, or a finding-out part inside a making goal (Rosa); the plan showing the person's own pieces and how many are left (Priya, Tom); earlier answers offered to a new goal (Dev); a voice memo or photo as an answer (Maya; outputs are words and a link by decision).
 
-## After slice 6 (Revision 61)
+## After slice 6 (Revision 62)
 
 Re-recorded the same way, with the same answers (`goals-sim/screens-*-after-slice6.md`):
 

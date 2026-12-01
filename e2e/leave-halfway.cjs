@@ -199,13 +199,13 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Clear the garage");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.getByRole("button", { name: "Break down" }));
     await page.getByLabel("A smaller step").fill("Sort the boxes");
     await page.getByLabel("A smaller step").press("Enter");
     check(await page.locator(".srun-part-new__words", { hasText: "Sort the boxes" }).count(), "the typed step is not listed");
-    await tap(page, page.getByRole("button", { name: "Cancel decompose" }));
+    await tap(page, page.getByRole("button", { name: "Cancel break down" }));
     check(!(await page.locator(".srun-parts-new").count()), "Decompose did not close");
-    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.getByRole("button", { name: "Break down" }));
     await page.getByLabel("A smaller step").fill("Sweep");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Clear the garage/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
@@ -222,7 +222,7 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Plan the move");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.getByRole("button", { name: "Break down" }));
     await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });
     await page.waitForTimeout(1200);
@@ -570,7 +570,7 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Plan the move");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.getByRole("button", { name: "Break down" }));
     await tap(page, page.locator(".composer-sources__pick"));
     await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
@@ -579,7 +579,7 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), "still waiting after Stop waiting");
     // Asked again and answered: the routine runs at the step that asked.
     await tap(page, page.locator(".home-loops__row", { hasText: "Plan the move" }));
-    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await tap(page, page.getByRole("button", { name: "Break down" }));
     await tap(page, page.locator(".composer-sources__pick"));
     await tap(page, page.locator(".v-radio", { hasText: "Make a decision" }));
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
