@@ -22,12 +22,13 @@ const isHomeRoute = computed(() => route.name === "home");
 // icon is the only way back to the launcher, so nothing but the session's own
 // end/pause controls exits (that route's chrome reads the app-level focusUi).
 const { smAndDown } = useDisplay(); // a lower bar on phones (mobile-first)
-// On phones the ThinkPad screen has one thin bar of its own (ThinkPadAppBar),
-// carrying the way home, so the page gets the screen (Revision 32).
+// The ThinkPad screen has one thin bar of its own (ThinkPadAppBar), carrying
+// the way home, so the page gets the screen (Revision 32; on desktop too since
+// Revision 56).
 const showAppBar = computed(
   () =>
     !(route.name === "focus" && (focusUi.expanded || focusUi.sessionActive)) &&
-    !(route.name === "thinkpad" && smAndDown.value),
+    route.name !== "thinkpad",
 );
 const showPreloader = ref(true);
 
