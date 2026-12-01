@@ -1,0 +1,414 @@
+<title>Mindstream Quiet Pass</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: each proposal is a row — a live phone (left) beside its notes (right); stacks on phones. */
+:root {
+  --bg: #f6f8f7; --surface: #ffffff; --fg: #15201d; --muted: rgba(21,32,29,.64);
+  --line: rgba(21,32,29,.14); --accent: #0d7564; --accent-fg: #ffffff;
+  --wash: rgba(13,117,100,.12); --wash-strong: rgba(13,117,100,.24); --warn: #8a5a00;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1413; --surface: #161d1b; --fg: #e4ece9; --muted: rgba(228,236,233,.66);
+  --line: rgba(228,236,233,.16); --accent: #5cbdaa; --accent-fg: #10141b;
+  --wash: rgba(92,189,170,.14); --wash-strong: rgba(92,189,170,.3); --warn: #e0b45a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1413; --surface: #161d1b; --fg: #e4ece9; --muted: rgba(228,236,233,.66);
+  --line: rgba(228,236,233,.16); --accent: #5cbdaa; --accent-fg: #10141b;
+  --wash: rgba(92,189,170,.14); --wash-strong: rgba(92,189,170,.3); --warn: #e0b45a; color-scheme: dark }
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px }
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 56px }
+header h1 { font-size: 26px; font-weight: 600; margin: 0 0 8px; text-wrap: balance }
+header p { margin: 0; color: var(--muted); max-width: 62ch }
+.row { display: grid; grid-template-columns: 360px 1fr; gap: 40px; align-items: start }
+@media (max-width: 820px) { .row { grid-template-columns: 1fr } .phone { margin: 0 auto } }
+.notes { min-width: 0; display: grid; gap: 14px; max-width: 60ch }
+.notes h2 { margin: 0; font-size: 19px; font-weight: 600 }
+.notes .k { font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--accent) }
+.notes p, .notes li { margin: 0; color: var(--fg) }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px }
+.notes .muted { color: var(--muted) }
+.notes table { border-collapse: collapse; font-size: 14px; width: 100% }
+.notes td { border-top: 1px solid var(--line); padding: 6px 8px 6px 0; vertical-align: top }
+.notes td:first-child { color: var(--muted); white-space: nowrap; width: 1% }
+
+/* Phone frame */
+.phone { width: 360px; max-width: 100%; height: 700px; border: 1px solid var(--line); border-radius: 28px; background: var(--surface);
+  position: relative; overflow: hidden; display: flex; flex-direction: column }
+.bar { height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 10px; border-bottom: 1px solid var(--line); flex: none }
+.bar .t { flex: 1; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.screen { flex: 1; overflow: auto; position: relative }
+button { font: inherit; color: inherit; background: none; border: 1px solid transparent; cursor: pointer; border-radius: 10px }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.ib { width: 40px; height: 40px; display: inline-grid; place-items: center; font-size: 17px; border-radius: 12px }
+.ib:disabled { opacity: .35; cursor: default }
+.ib.on { border-color: var(--accent); color: var(--accent) }
+.pill { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 18px; font-size: 14px }
+.pill.on { border-color: var(--accent); color: var(--accent) }
+.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent) }
+.primary:disabled { opacity: .4 }
+.reset { position: absolute; right: 10px; bottom: 10px; font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; padding: 2px 10px; background: var(--surface); z-index: 5 }
+.toast { position: absolute; left: 12px; right: 12px; bottom: 12px; background: var(--fg); color: var(--bg); border-radius: 12px; padding: 10px 14px; font-size: 14px;
+  display: flex; justify-content: space-between; gap: 10px; z-index: 6 }
+.toast button { color: var(--bg); font-weight: 600; border: 0; padding: 0 }
+
+/* A. Span lens */
+.doc { padding: 20px 20px 200px; font-size: 16px; line-height: 1.75 }
+.doc h3 { font-size: 20px; margin: 0 0 14px; font-weight: 600 }
+.para { margin: 0 0 16px; border-radius: 6px }
+.para.sel { background: var(--wash) }
+.w { border-radius: 4px; padding: 1px 0; cursor: pointer; -webkit-tap-highlight-color: transparent }
+.w.in { background: var(--wash-strong) }
+.w.anchor { box-shadow: inset 0 -2px 0 var(--accent) }
+.w.mark { text-decoration: underline dotted var(--accent); text-underline-offset: 4px; text-decoration-thickness: 2px }
+.tagdot { font-size: 11px; color: var(--accent); vertical-align: super; font-weight: 600; margin-left: 1px }
+.lens { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 12px 14px; display: grid; gap: 10px }
+.lens .quote { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.scale { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden }
+.scale button { border-radius: 0; height: 36px; font-size: 13px; border-right: 1px solid var(--line) }
+.scale button:last-child { border-right: 0 }
+.scale button.on { color: var(--accent); background: var(--wash) }
+.edges { display: flex; justify-content: space-between; align-items: center }
+.edge { display: flex; align-items: center; gap: 2px; font-size: 18px; color: var(--muted) }
+.moves { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 8px }
+
+/* B. Decompose */
+.focus { padding: 18px }
+.trail { font-size: 13px; color: var(--muted); margin-bottom: 10px }
+.card { border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
+.card .step { font-size: 20px; font-weight: 600 }
+.acts { display: flex; justify-content: space-between; align-items: center }
+.kids { display: grid; gap: 2px; margin-left: 9px; border-left: 2px solid var(--line); padding-left: 12px }
+.kid { display: flex; align-items: center; gap: 8px; min-height: 40px }
+.kid .dot { width: 10px; height: 10px; border: 2px solid var(--muted); border-radius: 50%; flex: none }
+.kid .txt { flex: 1; min-width: 0 }
+.kid input { flex: 1; min-width: 0; border: 0; border-bottom: 1px solid var(--accent); background: transparent; color: var(--fg); font: inherit; font-size: 16px; padding: 6px 0 }
+.kid input::placeholder { color: var(--muted) }
+.kid .x { width: 32px; height: 32px; color: var(--muted) }
+.src { display: flex; gap: 4px }
+.decfoot { display: flex; justify-content: space-between; align-items: center }
+
+/* C. Synthesis board */
+.board { display: flex; flex-direction: column; height: 100% }
+.thesis { padding: 12px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 8px }
+.thesis input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 15px; background: transparent; color: var(--fg) }
+.thesis .flow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted) }
+.themes { flex: 1; overflow: auto; padding: 12px 14px; display: grid; gap: 12px; align-content: start }
+.theme { border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 6px }
+.theme.target { border-color: var(--accent); border-style: dashed }
+.theme .name { font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px }
+.theme .name input { border: 0; border-bottom: 1px solid var(--accent); background: transparent; color: var(--fg); font: inherit; font-weight: 600; flex: 1; min-width: 0 }
+.q { border-left: 3px solid var(--accent); padding: 4px 8px; font-size: 13px; border-radius: 0 6px 6px 0; cursor: pointer; text-align: left; width: 100% }
+.q.picked { background: var(--wash-strong) }
+.conn { font-size: 13px; font-style: italic; color: var(--muted); padding-left: 8px }
+.newtheme { border: 1px dashed var(--line); border-radius: 14px; height: 44px; color: var(--muted); font-size: 14px }
+.newtheme.target { border-color: var(--accent); color: var(--accent) }
+.tray { border-top: 1px solid var(--line); padding: 10px 0 12px; flex: none }
+.tray .lbl { font-size: 12px; color: var(--muted); padding: 0 14px 6px; display: flex; justify-content: space-between }
+.cards { display: flex; gap: 8px; overflow-x: auto; padding: 2px 14px; scroll-snap-type: x mandatory }
+.chip { flex: none; width: 150px; min-height: 76px; border: 1px solid var(--line); border-radius: 12px; padding: 8px; font-size: 12.5px; text-align: left; scroll-snap-align: start; position: relative; line-height: 1.4 }
+.chip.picked { border-color: var(--accent); background: var(--wash); transform: translateY(-3px) }
+.chip.used { color: var(--muted) }
+.chip .n { position: absolute; top: 4px; right: 6px; font-size: 11px; color: var(--accent); font-weight: 600 }
+.chip .tg { color: var(--accent); font-weight: 600 }
+.linkbar { position: absolute; left: 10px; right: 10px; bottom: 124px; background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 8px; display: flex; gap: 6px; align-items: center; z-index: 4 }
+.linkbar input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 14px }
+pre.text { margin: 0; padding: 14px; font-size: 13px; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; color: var(--fg) }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+.chip, .q { transition: transform .15s, background .15s }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Mindstream Quiet Pass</h1>
+    <p>Three proposals to try by tap. Each one replaces instruction text with a layout that shows how the thing works. The phones are live: tap, type and undo. These are mockups and change nothing in the app.</p>
+  </header>
+
+  <!-- A -->
+  <section class="row" aria-labelledby="a-h">
+    <div class="phone" id="A"></div>
+    <div class="notes">
+      <span class="k">A · ThinkPad, Reflect</span>
+      <h2 id="a-h">Pick a few words, not the whole paragraph</h2>
+      <p>The paragraph stays one block. A move anchors to the words you pick, which the model already supports (a thread opened on a sentence works today if you select it with code). The phone just can't reach it.</p>
+      <ul>
+        <li><b>First tap</b> picks the sentence under your finger.</li>
+        <li><b>Tap a word inside it</b> to narrow to that word. <b>Tap another word</b> to stretch the pick to it. Repeat to adjust.</li>
+        <li><b>Word · Phrase · Sentence · ¶</b> snap the pick to that unit. Phrases break at commas.</li>
+        <li><b>‹ ›</b> at each end move that edge by one word, for fine work without dragging.</li>
+        <li>Moves are four icons (? ! ⚑ ↗). Link, Needs source, Send and Hide move behind ⋯. Today's panel has ten labelled controls.</li>
+      </ul>
+      <table>
+        <tr><td>Ends</td><td>× or a tap outside clears the pick. A move made on a span ends the way moves end today (answer, set aside, remove).</td></tr>
+        <tr><td>Swipe</td><td>No dragging means Reflect's page swipe stays free.</td></tr>
+        <tr><td>Open</td><td>Can spans overlap (a question on a sentence, a flag on one word inside it)? The mockup allows it.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- B -->
+  <section class="row" aria-labelledby="b-h">
+    <div class="phone" id="B"></div>
+    <div class="notes">
+      <span class="k">B · Focus</span>
+      <h2 id="b-h">Decompose opens in the card, not in a dialog</h2>
+      <p>The step stays in view and its smaller steps grow beneath it on a tree line, so the screen shows what Decompose means: these become this step's own steps.</p>
+      <ul>
+        <li>Type a step, press Enter, and the next empty line appears. Nothing to read first.</li>
+        <li>The empty line carries two icons: get steps from a routine, or think it through in ThinkPad. They show only before you type, because that's when they're a choice.</li>
+        <li>✓ starts the first smaller step. × folds the list away.</li>
+      </ul>
+      <table>
+        <tr><td>Removed</td><td>Dialog title, field label, two lines of help, "Or get steps from", Cancel/Decompose text buttons.</td></tr>
+        <tr><td>Ends</td><td>× discards the unsaved lines. Leaving the screen keeps the draft lines on the card until × or ✓ (proposed; today a dialog loses them).</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- C -->
+  <section class="row" aria-labelledby="c-h">
+    <div class="phone" id="C"></div>
+    <div class="notes">
+      <span class="k">C · ThinkPad, Synthesize</span>
+      <h2 id="c-h">Synthesis shows your ideas and lets you group them</h2>
+      <p>Today Synthesize opens a blank page with a line of instructions. Here it opens on your material: the draft's paragraphs and marked spans sit in a tray at the bottom, and the space above is for themes, which build up to the thesis at the top.</p>
+      <ul>
+        <li><b>Tap a card, then a theme</b> to quote it there. <b>+ Theme</b> starts a new group with it. A card can serve several themes; the count shows how often it's used.</li>
+        <li><b>Tap two quotes</b> to connect them. You write one sentence saying how they connect, which keeps Revision 17 (a connection is a written thought, with no relation types).</li>
+        <li><b>The thesis</b> is the one field at the top. Resolve becomes active once you've written one. The arrow (draft → thesis) shows that it replaces the draft.</li>
+        <li>Cards still in the tray are what you haven't accounted for yet, so you can see the gaps.</li>
+      </ul>
+      <table>
+        <tr><td>Contract</td><td>The board is a view of the same thread text: a theme is a # heading, a quote is a snapshot quote. "Text" shows it. Nothing new crosses between tools.</td></tr>
+        <tr><td>Ends</td><td>Resolve (with Undo), or ← to leave, which keeps the board as a set-aside thread like today.</td></tr>
+        <tr><td>Open</td><td>Should the tray also show results from resolved threads, or only the draft?</td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstChild; };
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------- A. Span lens ---------- */
+(() => {
+  const root = document.getElementById("A");
+  const paras = [
+    "I have stalled at the same weight for a month. Sleep has been poor, maybe five hours a night, and I skipped deloads since spring. My diet is fine, I think.",
+    "A friend says I should switch programs entirely, but the program worked for a year.",
+  ].map((t) => t.split(" "));
+  const ICON = { question: "?", expand: "!", flag: "⚑", thread: "↗" };
+  let s = { p: null, a: 0, b: 0, anchor: null, unit: null, marks: [{ p: 1, a: 9, b: 15, kind: "question" }], toast: null };
+  const ends = (w, re) => re.test(w);
+  function unitRange(p, i, unit) {
+    const ws = paras[p];
+    if (unit === "word") return [i, i];
+    if (unit === "para") return [0, ws.length - 1];
+    const re = unit === "sentence" ? /[.?!]$/ : /[.?!,;:]$/;
+    let a = i; while (a > 0 && !ends(ws[a - 1], re)) a--;
+    let b = i; while (b < ws.length - 1 && !ends(ws[b], re)) b++;
+    return [a, b];
+  }
+  function tapWord(p, i) {
+    if (s.p !== p || (s.anchor === null && s.unit !== "range" && (i < s.a || i > s.b))) {
+      [s.a, s.b] = unitRange(p, i, "sentence"); s.p = p; s.anchor = null; s.unit = "sentence";
+    } else if (s.anchor === null) { s.a = s.b = s.anchor = i; s.unit = "word"; }
+    else { s.a = Math.min(s.anchor, i); s.b = Math.max(s.anchor, i); s.anchor = null; s.unit = "range"; }
+    render();
+  }
+  function snap(unit) {
+    const [a1] = unitRange(s.p, s.a, unit), [, b2] = unitRange(s.p, s.b, unit);
+    s.a = unit === "word" ? s.a : a1; s.b = unit === "word" ? s.a : b2; s.anchor = unit === "word" ? s.a : null; s.unit = unit; render();
+  }
+  function nudge(edge, d) {
+    const max = paras[s.p].length - 1;
+    if (edge === "a") s.a = Math.min(Math.max(0, s.a + d), s.b); else s.b = Math.max(Math.min(max, s.b + d), s.a);
+    s.anchor = null; s.unit = "range"; render();
+  }
+  function move(kind) {
+    s.marks.push({ p: s.p, a: s.a, b: s.b, kind });
+    const words = paras[s.p].slice(s.a, s.b + 1).join(" ");
+    s.toast = `${kind[0].toUpperCase() + kind.slice(1)} on “${words.length > 34 ? words.slice(0, 33) + "…" : words}”`;
+    s.p = null; render();
+  }
+  function render() {
+    const doc = paras.map((ws, p) => {
+      const html = ws.map((w, i) => {
+        const cls = ["w"];
+        if (s.p === p && i >= s.a && i <= s.b) cls.push("in");
+        if (s.p === p && s.anchor === i) cls.push("anchor");
+        const mk = s.marks.filter((m) => m.p === p && i >= m.a && i <= m.b);
+        if (mk.length) cls.push("mark");
+        const tail = s.marks.filter((m) => m.p === p && m.b === i).map((m) => `<span class="tagdot">${ICON[m.kind]}</span>`).join("");
+        return `<span class="${cls.join(" ")}" data-p="${p}" data-i="${i}">${esc(w)}</span>${tail}`;
+      }).join(" ");
+      return `<p class="para${s.p === p ? " sel" : ""}">${html}</p>`;
+    }).join("");
+    const lens = s.p === null ? "" : `
+      <div class="lens" role="toolbar" aria-label="Pick">
+        <div class="quote">“${esc(paras[s.p].slice(s.a, s.b + 1).join(" "))}”</div>
+        <div class="scale">${["word", "phrase", "sentence", "para"].map((u) => `<button data-u="${u}" class="${s.unit === u ? "on" : ""}">${u === "para" ? "¶" : u[0].toUpperCase() + u.slice(1)}</button>`).join("")}</div>
+        <div class="edges">
+          <div class="edge"><span aria-hidden="true">[</span><button class="ib" data-n="a,-1" aria-label="Start one word earlier">‹</button><button class="ib" data-n="a,1" aria-label="Start one word later">›</button></div>
+          <div class="edge"><button class="ib" data-n="b,-1" aria-label="End one word earlier">‹</button><button class="ib" data-n="b,1" aria-label="End one word later">›</button><span aria-hidden="true">]</span></div>
+        </div>
+        <div class="moves">
+          ${Object.entries(ICON).map(([k, v]) => `<button class="ib" data-m="${k}" aria-label="${k}" title="${k}">${v}</button>`).join("")}
+          <button class="ib" aria-label="More: Link, Needs source, Send, Hide" title="Link · Needs source · Send · Hide">⋯</button>
+          <button class="ib" data-x aria-label="Clear">×</button>
+        </div>
+      </div>`;
+    root.innerHTML = `
+      <div class="bar"><span class="ib" aria-hidden="true">←</span><span class="t">Should I change my training?</span><button class="pill">Synthesize</button></div>
+      <div class="screen"><div class="doc">${doc}</div></div>
+      ${lens}
+      ${s.toast ? `<div class="toast"><span>${esc(s.toast)}</span><button data-undo>Undo</button></div>` : ""}`;
+  }
+  root.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-p],[data-u],[data-n],[data-m],[data-x],[data-undo]");
+    if (!t) { if (!e.target.closest(".lens") && s.p !== null) { s.p = null; render(); } return; }
+    if (t.dataset.undo !== undefined) { s.marks.pop(); s.toast = null; render(); return; }
+    s.toast = null;
+    if (t.dataset.p) tapWord(+t.dataset.p, +t.dataset.i);
+    else if (t.dataset.u) snap(t.dataset.u);
+    else if (t.dataset.n) { const [e2, d] = t.dataset.n.split(","); nudge(e2, +d); }
+    else if (t.dataset.m) move(t.dataset.m);
+    else if (t.dataset.x !== undefined) { s.p = null; render(); }
+  });
+  s.p = 0; [s.a, s.b] = [10, 15]; s.unit = "phrase"; // at rest: "Sleep has been poor," picked
+  [s.a, s.b] = unitRange(0, 10, "phrase");
+  render();
+})();
+
+/* ---------- B. Decompose ---------- */
+(() => {
+  const root = document.getElementById("B");
+  const start = () => ({ open: true, kids: ["List what has to be packed", "Book the van"], started: false });
+  let s = start();
+  function render(focusInput) {
+    const kids = s.kids.map((k, i) => `<div class="kid"><span class="dot"></span><span class="txt">${esc(k)}</span><button class="ib x" data-del="${i}" aria-label="Remove">×</button></div>`).join("");
+    const body = s.started
+      ? `<div class="trail">Plan the move ›</div>
+         <div class="card"><div class="step">${esc(s.kids[0])}</div>
+         <div class="acts"><button class="ib" aria-label="Next">✓</button><button class="ib" aria-label="Decompose">⑂</button><button class="ib" aria-label="Pause">⏸</button><button class="ib" aria-label="More">⋯</button></div></div>
+         <p class="trail" style="margin-top:14px">Step 1 of ${s.kids.length} inside “Plan the move”.</p>`
+      : `<div class="trail">Move house</div>
+         <div class="card">
+           <div class="step">Plan the move</div>
+           ${s.open ? `
+             <div class="kids">${kids}
+               <div class="kid"><span class="dot"></span><input id="b-in" placeholder="${s.kids.length ? "" : "a smaller step"}" aria-label="New smaller step" autocomplete="off">
+                 <span class="src" id="b-src" ${s.kids.length ? "hidden" : ""}><button class="ib" aria-label="Steps from a routine" title="From a routine">≡</button><button class="ib" aria-label="Think it through in ThinkPad" title="Think it through">✎</button></span></div>
+             </div>
+             <div class="decfoot"><button class="ib" data-cancel aria-label="Fold away">×</button><button class="ib primary" data-go aria-label="Start first step" ${s.kids.length ? "" : "disabled"}>✓</button></div>`
+           : `<div class="acts"><button class="ib" aria-label="Next">✓</button><button class="ib on" data-open aria-label="Decompose" title="Decompose">⑂</button><button class="ib" aria-label="Pause">⏸</button><button class="ib" aria-label="More">⋯</button></div>`}
+         </div>`;
+    root.innerHTML = `<div class="bar"><span class="ib" aria-hidden="true">←</span><span class="t">Focus</span></div>
+      <div class="screen"><div class="focus">${body}</div></div><button class="reset" data-reset>reset</button>`;
+    const inp = root.querySelector("#b-in");
+    if (inp) {
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && inp.value.trim()) { s.kids.push(inp.value.trim()); render(true); } });
+      inp.addEventListener("input", () => { root.querySelector("#b-src").hidden = !!inp.value || s.kids.length > 0; });
+      if (focusInput) inp.focus();
+    }
+  }
+  root.addEventListener("click", (e) => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.del) { s.kids.splice(+t.dataset.del, 1); render(); }
+    else if (t.dataset.cancel !== undefined) { s = { open: false, kids: [], started: false }; render(); }
+    else if (t.dataset.open !== undefined) { s.open = true; render(true); }
+    else if (t.dataset.go !== undefined) { const v = root.querySelector("#b-in")?.value.trim(); if (v) s.kids.push(v); s.started = true; render(); }
+    else if (t.dataset.reset !== undefined) { s = start(); render(); }
+  });
+  render();
+})();
+
+/* ---------- C. Synthesis board ---------- */
+(() => {
+  const root = document.getElementById("C");
+  const material = [
+    { id: 1, text: "I have stalled at the same weight for a month." },
+    { id: 2, text: "Sleep has been poor, maybe five hours a night,", tag: "?" },
+    { id: 3, text: "and I skipped deloads since spring." },
+    { id: 4, text: "My diet is fine, I think.", tag: "⚑" },
+    { id: 5, text: "A friend says I should switch programs entirely," },
+    { id: 6, text: "but the program worked for a year." },
+  ];
+  const start = () => ({
+    themes: [{ name: "Recovery, not the program", quotes: [2, 3], conns: [] }, { name: "The program still works", quotes: [6], conns: [] }],
+    picked: null, pickedQ: null, linking: null, thesis: "", naming: null, view: "board", resolved: false,
+  });
+  let s = start();
+  const byId = (id) => material.find((m) => m.id === id);
+  const uses = (id) => s.themes.reduce((n, t) => n + t.quotes.filter((q) => q === id).length, 0);
+  const asText = () => s.themes.map((t) => `# ${t.name}\n` + t.quotes.map((q) => `> ${byId(q).text}`).join("\n") + t.conns.map((c) => `\n${c.text}`).join("")).join("\n\n") + (s.thesis ? `\n\nThesis: ${s.thesis}` : "");
+  function render() {
+    if (s.resolved) {
+      root.innerHTML = `<div class="bar"><span class="ib" aria-hidden="true">←</span><span class="t">Should I change my training?</span></div>
+        <div class="screen"><div class="doc"><h3>Should I change my training?</h3><p class="para">${esc(s.thesis)}</p>
+        <p class="trail">The draft and the board are kept in the Synthesis thread.</p></div></div>
+        <div class="toast"><span>Draft replaced by your thesis</span><button data-unresolve>Undo</button></div>`;
+      return;
+    }
+    const themes = s.themes.map((t, ti) => `
+      <div class="theme ${s.picked ? "target" : ""}" data-theme="${ti}">
+        <div class="name">${s.naming === ti ? `<input id="c-name" value="${esc(t.name)}" aria-label="Theme name" placeholder="name this theme">` : `<span aria-hidden="true">#</span>${esc(t.name)}`}</div>
+        ${t.quotes.map((q, qi) => `<button class="q ${s.pickedQ && s.pickedQ[0] === ti && s.pickedQ[1] === qi ? "picked" : ""}" data-q="${ti},${qi}">${esc(byId(q).text)}</button>`).join("")}
+        ${t.conns.map((c) => `<div class="conn">↔ ${esc(c.text)}</div>`).join("")}
+      </div>`).join("");
+    const board = `
+      <div class="board">
+        <div class="thesis">
+          <input id="c-thesis" placeholder="Thesis: what do these add up to?" value="${esc(s.thesis)}" aria-label="Thesis" autocomplete="off">
+          <div class="flow"><span>draft ▭▭ → thesis ▭</span><span style="flex:1"></span>
+            <button class="pill primary" data-resolve ${s.thesis.trim() ? "" : "disabled"}>Resolve</button></div>
+        </div>
+        <div class="themes">${themes}<button class="newtheme ${s.picked ? "target" : ""}" data-new>+ Theme</button></div>
+        <div class="tray">
+          <div class="lbl"><span>From the draft</span><span>${material.filter((m) => !uses(m.id)).length} not used yet</span></div>
+          <div class="cards">${material.map((m) => `<button class="chip ${s.picked === m.id ? "picked" : ""} ${uses(m.id) ? "used" : ""}" data-card="${m.id}">${m.tag ? `<span class="tg">${m.tag}</span> ` : ""}${esc(m.text)}${uses(m.id) ? `<span class="n">×${uses(m.id)}</span>` : ""}</button>`).join("")}</div>
+        </div>
+      </div>`;
+    root.innerHTML = `
+      <div class="bar"><span class="ib" aria-hidden="true">←</span><span class="t">Synthesis</span>
+        <button class="pill ${s.view === "text" ? "on" : ""}" data-view>${s.view === "text" ? "Board" : "Text"}</button></div>
+      <div class="screen">${s.view === "text" ? `<pre class="text">${esc(asText())}</pre>` : board}</div>
+      ${s.linking ? `<div class="linkbar"><span aria-hidden="true">↔</span><input id="c-link" placeholder="how do these connect?" aria-label="Connection"><button class="ib" data-linkok aria-label="Add connection">✓</button><button class="ib" data-linkx aria-label="Cancel">×</button></div>` : ""}`;
+    const th = root.querySelector("#c-thesis");
+    th?.addEventListener("input", () => { s.thesis = th.value; root.querySelector("[data-resolve]").disabled = !th.value.trim(); });
+    const nm = root.querySelector("#c-name");
+    if (nm) { nm.focus(); nm.select(); const done = () => { s.themes[s.naming].name = nm.value.trim() || "Untitled theme"; s.naming = null; render(); };
+      nm.addEventListener("keydown", (e) => e.key === "Enter" && done()); nm.addEventListener("blur", done); }
+    const lk = root.querySelector("#c-link");
+    if (lk) { lk.focus(); lk.addEventListener("keydown", (e) => e.key === "Enter" && addLink()); }
+  }
+  function addLink() {
+    const v = root.querySelector("#c-link")?.value.trim(); if (!v) return;
+    s.themes[s.linking.theme].conns.push({ text: v }); s.linking = null; s.pickedQ = null; render();
+  }
+  root.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-card],[data-theme],[data-new],[data-q],[data-view],[data-resolve],[data-unresolve],[data-linkok],[data-linkx]");
+    if (!t) return;
+    if (t.dataset.card) { const id = +t.dataset.card; s.picked = s.picked === id ? null : id; s.pickedQ = null; render(); return; }
+    if (t.dataset.q) {
+      const [ti, qi] = t.dataset.q.split(",").map(Number);
+      if (s.pickedQ && !(s.pickedQ[0] === ti && s.pickedQ[1] === qi)) { s.linking = { theme: ti }; render(); return; }
+      s.pickedQ = s.pickedQ ? null : [ti, qi]; s.picked = null; render(); return;
+    }
+    if (t.dataset.new !== undefined) { if (!s.picked) return; s.themes.push({ name: "", quotes: [s.picked], conns: [] }); s.naming = s.themes.length - 1; s.picked = null; render(); return; }
+    if (t.dataset.theme !== undefined && s.picked) { s.themes[+t.dataset.theme].quotes.push(s.picked); s.picked = null; render(); return; }
+    if (t.dataset.view !== undefined) { s.view = s.view === "text" ? "board" : "text"; render(); return; }
+    if (t.dataset.resolve !== undefined) { s.resolved = true; render(); return; }
+    if (t.dataset.unresolve !== undefined) { s.resolved = false; render(); return; }
+    if (t.dataset.linkok !== undefined) { addLink(); return; }
+    if (t.dataset.linkx !== undefined) { s.linking = null; s.pickedQ = null; render(); }
+  });
+  render();
+})();
+</script>
