@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 60 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 61 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -26,7 +26,7 @@ If this digest disagrees with those documents, they win, and this file should be
 A thinking workspace: a suite of independent tools that help one person process and refine their thoughts until they can answer a question, make a decision, or name the next small thing to do. Its bias is small actionable steps as the way to finish big, daunting things.
 
 - **ThinkPad** is a document. You free-write (Stream), freeze the draft (Reflect), drill a passage into its own blank sub-pad, converge it to one idea, and resolve that back up to replace the passage. It holds the context of your thinking.
-- **The Focus runner** is a stepper. One focus in view; decompose it into a smaller one; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
+- **The Focus runner** is a stepper. One focus in view; break it down into smaller ones; finish with a takeaway; park a context that is waiting on something. It is usable on its own, without ThinkPad.
 - **Workflows** is the routine library ("Routines" on screen since Revision 46), a tool with its own page (`/workflows`): routines kept in the runbook store, found, edited (Edit, then Save or Cancel) and started there. Asked for steps, it answers with a routine's steps: ThinkPad writes them as headings; Focus runs the routine itself at the step that asked.
 - **Goals** (`/goals`, Revisions 51 to 54 and 57 to 59): guided work toward something to make, find out or decide, one step at a time in plain words, on the shared routines and engine. A goal's run is the runbook's, marked `ownedBy` the goal and listed by Goals, not Focus. Design: `docs/goals-design.md`.
 - More tools may join.
@@ -161,7 +161,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 | ThinkPad | Going down | drill |
 | Runner | Top-level unit | context |
 | Runner | One unit of attention | focus |
-| Runner | Going down | decompose |
+| Runner | Going down | break down ("decompose" before Revision 61) |
 
 ## 8. Code conventions
 

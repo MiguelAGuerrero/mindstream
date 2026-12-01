@@ -140,7 +140,7 @@ const backTo = computed(() => handoff.routeBackFor(card.value?.handoffId));
 const composer = reactive({ open: false, mode: "drill", value: "" });
 const composerField = ref(null);
 const COPY = {
-  drill: { title: "Decompose this step", label: "What smaller steps does it take?", hint: "One step per line. They become this step's own steps, and you start on the first.", confirm: "Decompose", requireText: true },
+  drill: { title: "Break down this step", label: "What smaller steps does it take?", confirm: "Break down", requireText: true },
   new: { title: "New focus", label: "What do you want to focus on?", confirm: "Start", requireText: true },
   routine: { title: "New routine", label: "What is it called?", hint: "You add its steps next.", confirm: "Make it", requireText: true },
   pause: { title: "Pause", label: "Waiting on… (optional)", hint: "It stays on the queue, with this note, to pick up again.", confirm: "Pause", requireText: false },
