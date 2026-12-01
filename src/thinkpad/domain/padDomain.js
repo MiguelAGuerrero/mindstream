@@ -70,6 +70,8 @@ export {
   textWithLinks,
   startSynthesis,
   quoteInto,
+  writeSynthesisBoard,
+  setSynthesisThesis,
   synthesisToAcknowledge,
   addPendingSlot,
   applySlot,

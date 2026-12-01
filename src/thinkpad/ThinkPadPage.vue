@@ -9,6 +9,7 @@ import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
+import SynthesisBoard from "./components/SynthesisBoard.vue";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -63,6 +64,10 @@ function handlePickerNew() {
 }
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
+
+// A synthesis opens as a board of the draft's ideas (Revision 52); "Text" shows its text.
+const synthView = ref("board");
+const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
 
 // In Reflect, the moves of this level show as comment-style cards: beside the
 // page on desktop, in a bottom sheet on phones (which have no margin).
@@ -481,7 +486,7 @@ watch(
                       :color="surface.openItems.length ? 'warning' : 'primary'"
                       :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
-                      :disabled="!surface.canResolve"
+                      :disabled="!surface.canResolve && !padStore.synthesisThread?.thesisDraft?.trim()"
                       @click="surface.handleResolve()"
                     >
                       {{ surface.openItems.length ? `Resolve · ${surface.openItems.length} open` : "Resolve" }}
@@ -504,7 +509,18 @@ watch(
                   :class="{ 'thinkpad-page--expanded': sessionUi.padExpanded }"
                   @pointerdown.capture="welcome.handleThinkPadFocus"
                 >
+                  <SynthesisBoard
+                    v-if="showBoard"
+                    class="thinkpad-page__panel"
+                    :doc="reflect.displayThinkPad"
+                    :material="padStore.synthesisMaterial"
+                    :thesis="padStore.synthesisThread?.thesisDraft ?? ''"
+                    @write="(board) => padStore.writeSynthesisBoard({ board })"
+                    @thesis="(text) => padStore.setSynthesisThesis({ text })"
+                    @text="synthView = 'text'"
+                  />
                   <ThinkPadPanel
+                    v-else
                     :key="`${currentContext.id}:${surface.surfaceHead ?? 'root'}:${padStore.viewingDraftN ?? 'live'}`"
                     class="thinkpad-page__panel"
                     :think-pad="reflect.displayThinkPad"
@@ -619,6 +635,16 @@ watch(
                       >
                         <v-icon icon="mdi-format-list-numbered" size="14" />
                         <span>Routine</span>
+                      </button>
+                      <button
+                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        title="Show the synthesis as a board"
+                        @click="synthView = 'board'"
+                      >
+                        <v-icon icon="mdi-view-dashboard-outline" size="14" />
+                        <span>Board</span>
                       </button>
                       <button
                         v-if="padStore.isSynthesisSurface && !isDraftFrozen && padStore.quoteSources.length"

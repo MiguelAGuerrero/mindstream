@@ -242,7 +242,9 @@ export function useThinkPadSurface() {
 
   function handleResolve() {
     const head = padStore.surfaceHead;
-    if (typeof head !== "string" || !head || !canResolve.value) return;
+    // A synthesis board's thesis is its result (Revision 52), written before Resolve.
+    const thesis = (padStore.synthesisThread?.thesisDraft ?? "").trim();
+    if (typeof head !== "string" || !head || (!canResolve.value && !thesis)) return;
     // The open-item gate first: every move started here must be decided.
     if (openItems.value.length) {
       gateOpen.value = true;
@@ -256,6 +258,10 @@ export function useThinkPadSurface() {
       return;
     }
     synthesisAcknowledged.value = false;
+    if (thesis) {
+      padStore.resolveThreadIntoParent({ threadId: head, result: thesis });
+      return;
+    }
     // Not converged to one block: ask for the synthesized result.
     if (needsSynthesis.value) {
       resolveDialog.value = "";

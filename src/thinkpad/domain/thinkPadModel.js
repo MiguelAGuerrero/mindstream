@@ -23,6 +23,7 @@
 // the options object. Functions that build sub-entities forward `makeId` down.
 // ---------------------------------------------------------------------------
 
+import { boardText, boardItems } from "./synthesisBoard";
 import { INTENT_CLASSES, ANNOTATION_TAG_LIST } from "../moves";
 import { formTextFromSteps } from "./formFromSteps";
 import {
@@ -1743,6 +1744,71 @@ export function quoteInto(pad, { threadId, sourceIdeaId } = {}, { now, makeId } 
       draftN: history.length ? history.length - 1 : null, at: now,
     },
   }, { now });
+}
+
+/**
+ * Write a synthesis board back into its thread (Revision 52): the board's text
+ * replaces the thread's, quotes kept on the board keep their annotation (and
+ * its snapshot link), new quotes get one, and quotes taken off lose theirs.
+ * Same ref when the thread is not an open synthesis or nothing changed.
+ */
+export function writeSynthesisBoard(pad, { threadId, board } = {}, { now, makeId } = {}) {
+  if (!pad || !board) return pad;
+  const thread = findThreadById(pad, threadId);
+  if (!thread?.synthesis) return pad;
+  const doc = padForThread(pad, threadId);
+  if (!doc || doc.phase === "cultivate") return pad;
+  const level = thread.parentAnchor?.parentFrameId ?? null;
+  const sourceDoc = padForThread(pad, level);
+  const sources = new Map((ensureDocIdeas(sourceDoc ?? {}, { makeId }).ideas ?? []).map((i) => [i.id, i]));
+  const history = sourceDoc?.draftHistory ?? [];
+  let next = setPadText(pad, { padLocator: threadId, text: boardText(board) }, { now, makeId });
+  const written = padForThread(next, threadId);
+  const text = written.text ?? "";
+  const items = boardItems(board);
+  const kept = new Map((written.annotations ?? []).filter((a) => a?.link?.quote).map((a) => [a.id, a]));
+  const quotes = [];
+  let cursor = 0;
+  for (const it of items) {
+    const words = (it.text ?? "").trim();
+    if (!words) continue;
+    const at = text.indexOf(words, cursor);
+    if (at === -1) continue;
+    cursor = at + words.length;
+    if (it.kind !== "quote") continue;
+    const span = { selectionStart: at, selectionEnd: at + words.length, selectedText: words };
+    const old = it.annotationId ? kept.get(it.annotationId) : null;
+    if (old) {
+      const { lost: _lost, ...rest } = old;
+      quotes.push({ ...rest, ...span });
+      continue;
+    }
+    const source = sources.get(it.sourceId);
+    quotes.push({
+      id: makeId("ann"), ...span, stepId: null, createdAt: now,
+      link: {
+        kind: "passage", quote: true, padLocator: level, ideaId: source ? it.sourceId : null, snapshot: words,
+        draftN: history.length ? history.length - 1 : null, at: now,
+      },
+    });
+  }
+  const others = (written.annotations ?? []).filter((a) => !a?.link?.quote);
+  const annotations = [...others, ...quotes];
+  const same = annotations.length === (doc.annotations ?? []).length && next === pad
+    && annotations.every((a, i) => a === doc.annotations[i]);
+  if (same) return pad;
+  next = withPad(next, threadId, { ...written, annotations }, { now });
+  return next;
+}
+
+/** Keep the thesis being written on a synthesis board (a draft until Resolve). */
+export function setSynthesisThesis(pad, { threadId, text } = {}, { now } = {}) {
+  if (!pad) return pad;
+  const thread = findThreadById(pad, threadId);
+  if (!thread?.synthesis) return pad;
+  const value = typeof text === "string" ? text : "";
+  if ((thread.thesisDraft ?? "") === value) return pad;
+  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, thesisDraft: value })), { now });
 }
 
 /** The open items a synthesis would replace: everything open on its level but itself. */

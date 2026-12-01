@@ -120,6 +120,28 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 52: Synthesize opens a board; quote into a theme, write half a thesis, walk away.
+  "a synthesis board left halfway is kept, and can be set aside from Home": async (page) => {
+    await padWithThread(page, { write: "" });
+    await tap(page, page.getByRole("button", { name: "Back" }));
+    await page.waitForTimeout(600);
+    await tap(page, page.getByText("Synthesize").first());
+    await page.locator(".sboard__card").first().waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".sboard__card").first());
+    await tap(page, page.locator(".sboard__new"));
+    await page.getByLabel("Theme name").fill("Weight");
+    await page.getByLabel("Theme name").press("Enter");
+    await page.getByRole("textbox", { name: "Thesis" }).fill("Half a thesis");
+    await page.waitForTimeout(700);
+    check(await page.locator(".sboard__quote").count() === 1, "the quote is not on the board");
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+    check((await pickUp(page)).length > 0, "nothing on Home to pick the synthesis up from");
+    await tap(page, page.locator(".home-loops__row").first());
+    await page.locator(".sboard__quote").first().waitFor({ state: "visible", timeout: 8000 });
+    check(await page.getByRole("textbox", { name: "Thesis" }).inputValue() === "Half a thesis", "the thesis was not kept");
+  },
+
   "a thread can be set aside from inside it": async (page) => {
     await padWithThread(page);
     await tap(page, page.getByRole("button", { name: "Set aside" }));
