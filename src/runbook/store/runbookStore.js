@@ -56,6 +56,7 @@ import { importWorkflows as bringInWorkflows } from "../workflowImport";
 import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
+import { declareAll } from "../declare";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -210,7 +211,8 @@ export const useRunbookStore = defineStore("runbook", () => {
    * Changed data gets its sittings kept to the rule (sittings.js) on the way in.
    */
   function commit(next, nextWire = wire.value) {
-    if (next !== data.value) next = withSittings(next, new Date().toISOString(), settings.value.time);
+    // Revision 63: a routine always says what it takes and gives; one made or brought in without is given its reading.
+    if (next !== data.value) next = declareAll(withSittings(next, new Date().toISOString(), settings.value.time));
     if (next === data.value && nextWire === wire.value) return;
     data.value = next;
     wire.value = nextWire;
@@ -250,6 +252,8 @@ export const useRunbookStore = defineStore("runbook", () => {
           }
           // A sitting left open (the tab closed mid-work) is closed at its run's last touch.
           data.value = closeLeftOpen(data.value, new Date().toISOString());
+          // Revision 63, once for routines made before it: each is given what its steps read now (saved below).
+          data.value = declareAll(data.value);
           await writePending();
           ready.value = true;
           loadError.value = null;
@@ -907,7 +911,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     if (!r.ok) return { ok: false, reason: r.reason ?? "cannot" };
     if (r.data !== data.value) undo.value = null;
     commit(r.data);
-    say(`Editing ${q(data.value.routines[routineId]?.words)}`);
+    // (No notice: the screen says it is being edited, and a notice at the top covered the routine's title on a phone.)
     return { ok: true, routineId };
   }
 

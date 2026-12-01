@@ -486,7 +486,7 @@ const FLOWS = {
   },
 
   // Goals slice 3: a value chosen from the types, and what the routine takes and gives declared, in Edit.
-  "a routine's types and what it takes and gives, set in Edit and walked away from, are cancelled from Home": async (page) => {
+  "a routine's types and what it takes and gives (Takes and Gives rows), set in Edit and walked away from, are cancelled from Home": async (page) => {
     await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
     await rowMenu(page, "Rough it out", "Gives a value");
     await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^draft$/ }));
@@ -495,14 +495,14 @@ const FLOWS = {
     await rowMenu(page, "How did it feel?", "Gives a value");
     await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^feeling$/ }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
-    await page.locator(".rt-editor__sig", { hasText: "Gives {draft}, {feeling}" }).waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.getByRole("button", { name: "More" }));
-    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "What it takes and gives" }));
-    await tap(page, page.locator(".v-dialog").getByText("Say what it takes and gives"));
-    await tap(page, page.locator(".v-dialog").getByText("{feeling}").last());
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
-    await page.locator(".rt-editor__sig", { hasText: "Gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
-    check(await page.locator(".rt-editor__hint", { hasText: "Given, never read: {feeling}" }).count(), "the value nothing reads is not flagged");
+    // Revision 63: what it gives is a row of plain chips; both were added in the same tap ("Also give it back").
+    const gives = page.locator('[aria-label="Gives"]');
+    await gives.locator(".v-chip", { hasText: "latest draft" }).waitFor({ state: "visible", timeout: 8000 });
+    await gives.locator(".v-chip", { hasText: "how it felt" }).waitFor({ state: "visible", timeout: 8000 });
+    // Taken off the Gives row, a value nothing reads is flagged.
+    await tap(page, gives.locator(".v-chip", { hasText: "how it felt" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
+    await page.locator(".rt-editor__hint", { hasText: "Given, never read: how it felt" }).waitFor({ state: "visible", timeout: 8000 });
     // A sheet opened and left with Cancel changes nothing.
     await rowMenu(page, "Rough it out", "Rename its value");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
@@ -525,10 +525,11 @@ const FLOWS = {
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
     await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
-    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    // (Four: the step, the value it gives, that value in what the routine gives — Revision 63, "Also give it back" — and the For each.)
+    check((await pickUp(page)).some((r) => /Editing: 4 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
     await page.waitForTimeout(800);
-    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), "the draft did not survive a reload");
+    check((await pickUp(page)).some((r) => /Editing: 4 unsaved changes/.test(r)), "the draft did not survive a reload");
     // It opens where it is edited, with its Cancel there too.
     await tap(page, page.locator(".home-loops__row", { hasText: "Edit the photos" }));
     await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });

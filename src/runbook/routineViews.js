@@ -7,6 +7,8 @@
 import { callIO, isRef, outOf, openRuns, readRoutine } from "../engine/run";
 import { nameKey, namesIn } from "../engine/values";
 import { readTyped } from "../goals/vocabulary";
+import { chipLabel } from "../goals/phrases";
+import { declareAll } from "./declare";
 import { namesOffered, planView } from "../engine/runView";
 import { draftData, draftOf } from "../engine/draft";
 import { placesShown } from "../engine/places";
@@ -66,6 +68,12 @@ const uniq = (names) => {
 };
 const braces = (names) => names.map((n) => `{${n}}`).join(", ");
 
+/** A value as a chip: its name, its words, its type (when it is one), and what is wrong with it, if anything. */
+function chip(name, flag = "") {
+  const t = readTyped(name);
+  return { name, label: chipLabel(name), ...(t.known && { type: t.type }), ...(flag && { flag }) };
+}
+
 /** Goals slice 3: a signature in words — "Takes {aim} · gives {piece}". */
 function signatureWords(takes, gives) {
   if (!takes.length && !gives.length) return "Takes and gives nothing";
@@ -104,7 +112,8 @@ export function routineEditor(data, routineId) {
   const saved = readRoutine(data, routineId);
   if (!saved || saved.removedAt || !saved.named) return null;
   const d = draftOf(data, routineId);
-  const view = d ? draftData(data, routineId) : data;
+  // Revision 63: a routine always states what it takes and gives; one stored before that is read from its steps.
+  const view = declareAll(d ? draftData(data, routineId) : data);
   const pv = planView(view, { routineId });
   if (!pv) return null;
   const mine = (seq) => seq === routineId || readRoutine(view, seq)?.named === false;
@@ -122,15 +131,28 @@ export function routineEditor(data, routineId) {
   const read = new Set(ios.flatMap((x) => x.reads).map(nameKey));
   const unread = saidSig ? given.filter((n) => !read.has(nameKey(n)) && !saidSig.gives.some((g) => nameKey(g) === nameKey(n))) : [];
   const unreadKeys = new Set(unread.map(nameKey));
-  const rows = own_.map((r) => {
+  // A step reading a value the routine neither takes nor gets from a step before it (in run order; a For each's item is
+  // its own inside it).
+  const known = new Set((saidSig?.takes ?? io.asks).map(nameKey));
+  const needsOf = own_.map((r, i) => {
+    if (r.each) known.add(nameKey(r.each.item));
+    const needs = ios[i].reads.filter((n) => !known.has(nameKey(n)));
+    for (const g of ios[i].gives) known.add(nameKey(g));
+    return needs;
+  });
+  const rows = own_.map((r, rowAt) => {
     const seq = readRoutine(view, r.seq);
     const item = raw(r.seq, r.itemId);
     const block = r.each && r.ref ? readRoutine(view, r.ref) : null;
     const carry = block?.each?.carry ?? [];
     const carryOffers = block ? uniq(block.items.flatMap((i) => rowIO(view, i).gives)).filter((n) => nameKey(n) !== nameKey(block.each.item) && nameKey(n) !== nameKey(block.each.list)) : [];
-    const notes = [noteOf(r, r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null)];
+    const needs = needsOf[rowAt];
+    // (What it asks is said once: by the flag, when it is one the routine neither takes nor gives before it.)
+    const asks = (r.asks ?? []).filter((a) => !needs.some((n) => nameKey(n) === nameKey(a)));
+    const notes = [noteOf({ ...r, asks }, r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null)];
     if (r.gives && unreadKeys.has(nameKey(r.gives))) notes.push("given, never read");
     if (carry.length) notes.push(`carries ${braces(carry)}`);
+    if (needs.length) notes.push(`needs ${needs.map((n) => `“${n}”`).join(", ")}: nothing before it gives ${needs.length === 1 ? "it" : "them"}, and the routine doesn’t take ${needs.length === 1 ? "it" : "them"}`);
     const meta = r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null;
     const index = seq ? seq.items.findIndex((i) => i.id === r.itemId) : -1;
     const ref = r.ref ? readRoutine(view, r.ref) : null;
@@ -149,6 +171,7 @@ export function routineEditor(data, routineId) {
       note: notes.filter(Boolean).join(" · "),
       ...(r.gives && { typed: readTyped(r.gives) }),
       ...(block && { carry, carryOffers }),
+      ...(needs.length && { needs }),
     };
   });
   const routineRec = own(view.routines, routineId);
@@ -170,6 +193,9 @@ export function routineEditor(data, routineId) {
     callable: routineList(data).filter((r) => r.id !== routineId),
     fromWorkflow: typeof own(data.routines, routineId)?.workflow?.id === "string",
     signature: { declared: !!saidSig, takes: io.asks, gives: io.gives, words: signatureWords(io.asks, io.gives) },
+    // Revision 63: the Takes and Gives rows, as plain chips; a declared give no step gives is flagged.
+    takes: io.asks.map((name) => chip(name)),
+    gives: io.gives.map((name) => chip(name, given.some((g) => nameKey(g) === nameKey(name)) ? "" : "No step gives it")),
     signatureOffers: { takes: uniq([...(saidSig?.takes ?? []), ...undeclared.asks, ...given]), gives: uniq([...(saidSig?.gives ?? []), ...given]) },
     unread,
   };

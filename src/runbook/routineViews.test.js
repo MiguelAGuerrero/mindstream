@@ -4,6 +4,7 @@ import { editRoutine, readRoutine, runVerb } from "../engine/run";
 import { beginDraft, draftData, draftEdit } from "../engine/draft";
 import { emptyData } from "../engine/types";
 import { routineEditor, routineList } from "./routineViews";
+import { declareAll } from "./declare";
 import { withMeta } from "./routineMeta";
 
 function world() {
@@ -100,30 +101,47 @@ describe("the routine editor", () => {
 // Goals slice 3 (roadmap Revision 54): the editor shows what a routine takes and gives, lets it be declared, and flags
 // a value given that nothing reads.
 describe("what a routine takes and gives", () => {
-  it("reads it from its steps when none is declared, and offers the names it could declare", () => {
+  it("is always stated (Revision 63): one made before is read from its steps; shown as plain chips, a Takes row and a Gives row", () => {
     const { data, photos } = world();
     const ed = routineEditor(data, photos);
-    expect(ed.signature).toEqual({ declared: false, takes: [], gives: ["photos"], words: "Gives {photos}" });
-    expect(ed.signatureOffers).toEqual({ takes: ["photos"], gives: ["photos"] });
+    expect(ed.signature).toMatchObject({ declared: true, takes: [], gives: ["photos"] });
+    expect(ed.takes).toEqual([]);
+    expect(ed.gives).toEqual([{ name: "photos", label: "photos" }]);
     expect(ed.unread).toEqual([]);
   });
 
-  it("shows a declared one, and offers its names too", () => {
+  it("chips say a typed value in plain words, and offer the names it could add", () => {
     const { data, env, photos } = world();
-    let d = beginDraft(data, photos, env()).data;
-    d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: ["aim"], gives: ["piece"] } }, env()).data;
+    let d = beginDraft(declareAll(data), photos, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: ["aim"], gives: ["photos", "question · open"] } }, env()).data;
     const ed = routineEditor(d, photos);
-    expect(ed.signature).toEqual({ declared: true, takes: ["aim"], gives: ["piece"], words: "Takes {aim} · gives {piece}" });
-    expect(ed.signatureOffers).toEqual({ takes: ["aim", "photos"], gives: ["piece", "photos"] });
+    expect(ed.takes).toEqual([{ name: "aim", label: "aim", type: "aim" }]);
+    expect(ed.gives.map((c) => c.label)).toEqual(["photos", "open questions"]);
+    expect(ed.signatureOffers).toEqual({ takes: ["aim", "photos"], gives: ["photos", "question · open"] });
   });
 
-  it("with a declared signature, flags a value given that nothing reads and the routine does not give", () => {
+  it("flags a declared give that no step gives, on the Gives row", () => {
+    const { data, env, photos } = world();
+    let d = beginDraft(declareAll(data), photos, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: [], gives: ["photos", "piece"] } }, env()).data;
+    expect(routineEditor(d, photos).gives).toEqual([{ name: "photos", label: "photos" }, { name: "piece", label: "finished piece", type: "piece", flag: "No step gives it" }]);
+  });
+
+  it("flags a step that reads a value the routine neither takes nor gets from a step before it", () => {
+    const { data, env, photos } = world();
+    let d = beginDraft(declareAll(data), photos, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "addStep", text: "Frame {frame} for {photos}" } }, env()).data;
+    const row = routineEditor(d, photos).rows.find((r) => r.words === "Frame {frame} for {photos}");
+    expect(row.needs).toEqual(["frame"]);
+    expect(row.note).toBe("needs “frame”: nothing before it gives it, and the routine doesn’t take it");
+  });
+
+  it("flags a value given that nothing reads and the routine does not give back", () => {
     const { data, env, photos } = world();
     let d = beginDraft(data, photos, env()).data;
     d = draftEdit(d, photos, { seq: photos, edit: { kind: "addStep", text: "How did it feel?" } }, env()).data;
     const feel = readRoutine(draftData(d, photos), photos).items.at(-1).id;
     d = draftEdit(d, photos, { seq: photos, edit: { kind: "gives", item: feel, name: "feeling" } }, env()).data;
-    expect(routineEditor(d, photos).unread).toEqual([]);
     d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: [], gives: [] } }, env()).data;
     const ed = routineEditor(d, photos);
     expect(ed.unread).toEqual(["feeling"]);
