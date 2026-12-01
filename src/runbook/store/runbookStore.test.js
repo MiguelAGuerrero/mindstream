@@ -1,5 +1,6 @@
 // The runbook store over a real (fake-indexeddb) database: what is saved comes back after a reload, Undo is saved too,
 // unknown fields survive, a runbook-app backup is previewed then brought in or not, and two tabs see each other's work.
+import { declareAll } from "../declare";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
@@ -242,7 +243,7 @@ describe("importing a runbook-app backup", () => {
     ["b20-backup.json", "b20-expected.json"],
   ];
 
-  it.each(PAIRS)("%s: previewed, brought in exactly as the runbook app held it, the same after a reload, and undone", async (backup, expectedFile) => {
+  it.each(PAIRS)("%s: previewed, brought in exactly as the runbook app held it (each routine stating what it takes and gives), the same after a reload, and undone", async (backup, expectedFile) => {
     const expected = JSON.parse(fixture(expectedFile)).data;
     const a = await openPage();
     const shown = a.previewImport({ text: fixture(backup) });
@@ -253,7 +254,9 @@ describe("importing a runbook-app backup", () => {
     const did = a.bringIn();
     expect(did.ok).toBe(true);
     expect(a.importPreview).toBeNull();
-    const asHeld = { routines: {}, runs: {}, ...expected, version: 2 }; // a format-1 backup is read as format 2, its records unchanged
+    // A format-1 backup is read as format 2, its records unchanged — except that, since Revision 63, each routine also
+    // states what it takes and gives: what its steps read (declareAll), so it behaves exactly as it did.
+    const asHeld = declareAll({ routines: {}, runs: {}, ...expected, version: 2 });
     expect(asSaved(a.data)).toEqual(asHeld);
     await a.whenSaved();
 
@@ -390,7 +393,7 @@ describe("two tabs", () => {
     a.bringIn();
     await a.whenSaved();
     await b.refresh();
-    expect(b.data).toEqual(JSON.parse(fixture("p115-expected.json")).data);
+    expect(b.data).toEqual(declareAll(JSON.parse(fixture("p115-expected.json")).data));
   });
 });
 

@@ -7,6 +7,7 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { openLoopsForRunbook } from "../../runbook/openLoops";
 import { readRoutine, readRun } from "../../engine/run";
 import { goalStep } from "../goalView";
+import { changeTarget } from "../change";
 
 let opened = [];
 async function openPage() {
@@ -132,5 +133,20 @@ describe("a goal", () => {
     const second = await openPage();
     expect(second.goals.goals[r.id]).toMatchObject({ aim: "A song", runId: r.runId });
     expect(readRun(second.rb.data, r.runId)).toBeTruthy();
+  });
+
+  it("Change how this goes: made on the way of working, noted with the goal, and one Undo takes it back", async () => {
+    const { rb, goals } = await openPage();
+    const r = goals.startGoal({ aim: "A song", kind: "make" });
+    rb.stepIn({ runId: r.runId });
+    const target = changeTarget(rb.data, r.runId);
+    const shape = JSON.stringify(rb.data.routines[target.seq]);
+    const c = goals.changeHowItGoes({ id: r.id, target, change: { kind: "extra", text: "What would she hum along to?", type: "finding" }, why: "I always start from a tune" });
+    expect(c).toMatchObject({ ok: true, reach: "now" });
+    expect(rb.data.routines[target.seq].items[1]).toMatchObject({ text: "What would she hum along to?", out: "finding" });
+    expect(goals.goals[r.id].changes).toEqual([expect.objectContaining({ way: "Shape it", why: "I always start from a tune" })]);
+    expect(goals.goals[r.id].changes[0].what).toMatch(/^Ask something extra here, every time: “What would she hum along to\?”/);
+    rb.undoLast();
+    expect(JSON.stringify(rb.data.routines[target.seq])).toBe(shape);
   });
 });

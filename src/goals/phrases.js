@@ -137,3 +137,6 @@ export function stepParts(words, values = {}) {
 
 /** A step's words as one line, with no braces. */
 export const stepText = (words, values = {}) => stepParts(words, values).map((p) => p.text).join("");
+
+/** A value as a chip says it: its phrase without "your" or "the" ("open questions", "finished piece", "photos"). */
+export const chipLabel = (name) => phrase(name).replace(/^(your|the) /, "");

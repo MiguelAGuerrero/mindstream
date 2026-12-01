@@ -86,7 +86,7 @@ After the runs I read the stored data out of IndexedDB (`dump-*.json`) to check 
 ### 1.7 A sub-pursuit of a different kind from its parent (unwired; doc only for goals)
 
 - **Experience.** None on screen. A Make goal cannot hold a "Decide something" or a "Find something out". The nearest thing is that "Make it better" contains two steps shaped like a small decision ("two or three ways… choose one, and say why", `libraryContent.ts:273-274`).
-- **Evidence.** Read: a goal record has no parent or child field (`src/goals/goalModel.js:26-32`); the wizard offers three fixed kinds (`src/goals/starters.js:7-11`, `GoalsPage.vue:272`). The engine would allow a call to "Decide something" inside "Make something" (any named routine can be called; the Routines editor can add one), so this is **unwired** at the routine level. Nested goals whose output feeds the parent are **doc only** (roadmap Revision 62, `docs/PRODUCT_ASSESSMENT_AND_ROADMAP.md:50`).
+- **Evidence.** Read: a goal record has no parent or child field (`src/goals/goalModel.js:26-32`); the wizard offers three fixed kinds (`src/goals/starters.js:7-11`, `GoalsPage.vue:272`). The engine would allow a call to "Decide something" inside "Make something" (any named routine can be called; the Routines editor can add one), so this is **unwired** at the routine level. Nested goals whose output feeds the parent are **doc only** (roadmap Revision 66, `docs/PRODUCT_ASSESSMENT_AND_ROADMAP.md:50`).
 
 ---
 
@@ -176,7 +176,7 @@ Plainly: composition is something the shipped content does, not something the pe
 ## 7. Defects noticed in passing
 
 - **A done goal's plan shows the routine as it is now, not as it ran.** After I added a step in Routines, the finished goal's "The whole plan" listed it (`GoalsPage.vue:83`; the record's routine snapshot is unused). Seen.
-- **"Each of the option".** The Decide plan reads "For each of the option: Try it on" and "How does each of the option do…" (`wizard-plan-Deciding.png`; `src/goals/phrases.js:27`, the singular phrase is used where a plural is meant). Already noted in Revision 62; still present.
+- **"Each of the option".** The Decide plan reads "For each of the option: Try it on" and "How does each of the option do…" (`wizard-plan-Deciding.png`; `src/goals/phrases.js:27`, the singular phrase is used where a plural is meant). Already noted in Revision 66; still present.
 - **"Starts from: your aim" inside a fix**, where the aim is the problem being fixed, and "Starts from: your claim" in "Find the weak spots" where the thing is an option (`make-deep-stop.png`, `decide.log` screen 14). The phrase comes from the called routine's input name, not from what was passed.
 - **The done page keeps the last crumb** ("› What would you change?") above the aim (`decide-done.png`), and the "Done." notice covers the Goals back button until it times out.
 - **The goal's run is live in Focus and Routines.** With a goal open, `/focus` shows its run as "Make something 2 / 31" in the engine's notation with Next, Step in and End, and Routines lists "Make something · on the queue · Resume" (`focus-while-goal-open.png`, `routines-list.png`). Advancing or ending it there was not tested; ending it there would leave the goal open with an ended run, which Goals shows as the Done page with outputs never copied (`GoalsPage.vue:164` shows it for `view.ended`, but `finishGoal` runs only from `goOn`, `:117`). Read, not seen.

@@ -6,7 +6,7 @@
 // "routine". Pure.
 // ---------------------------------------------------------------------------
 import { library } from "../engine/library";
-import { bindingsOf, callIO, eachPlace, isRef, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
+import { bindingsOf, callInto, callIO, eachPlace, isRef, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
 import { runnerView } from "../engine/runView";
 import { nameKey } from "../engine/values";
 import { phrase, stepParts, stepText } from "./phrases";
@@ -55,8 +55,18 @@ export function goalStep(data, runId) {
     return s.words ? { text: s.words } : null;
   }).filter(Boolean);
   const path = crumbs.map((c) => c.text);
+  // What a name stands for here: inside a routine another passed a value to, the caller's name for it ("this problem",
+  // not the routine's own "your aim").
+  const j = frames.length - 1;
+  const into = j > 0 ? callInto(data, run, frames, j) : undefined;
+  const binds = bindingsOf(into);
+  const said = (name) => {
+    const b = binds.find((x) => nameKey(x.input) === nameKey(name));
+    return b && "name" in b ? phrase(b.name) : phrase(name);
+  };
   const giving = v.fields.find((f) => f.gives);
-  const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list, text: giving.text, items: giving.items ?? [] } : null;
+  // A list: one the run goes through, or a step marked as giving several (Goals slice 6).
+  const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list || item?.list === true, text: giving.text, items: giving.items ?? [] } : null;
   let step;
   let startsFrom = [];
   let endsWith = [];
@@ -72,21 +82,24 @@ export function goalStep(data, runId) {
   } else {
     const values = {};
     for (const p of v.step.parts) if (p.kind === "value") values[p.name] = [p.text];
-    const parts = stepParts(v.step.words, values);
-    step = { kind: v.step.kind === "wait" ? "wait" : "step", itemId: v.step.itemId, text: parts.map((p) => p.text).join(""), parts };
-    startsFrom = uniq(parts.filter((p) => p.kind !== "text" && (!field || nameKey(p.name) !== nameKey(field.name))).map((p) => phrase(p.name)));
+    const parts = stepParts(v.step.words, values).map((p) => (p.kind === "phrase" ? { ...p, text: said(p.name) } : p));
+    step = { kind: v.step.kind === "wait" ? "wait" : "step", itemId: v.step.itemId, text: parts.map((p) => p.text).join(""), parts, ...(v.waiting?.since && { since: v.waiting.since }) };
+    startsFrom = uniq(parts.filter((p) => p.kind !== "text" && (!field || nameKey(p.name) !== nameKey(field.name))).map((p) => said(p.name)));
     endsWith = field ? [phrase(field.name)] : [];
   }
+  // On the first step of a way of working, what it is for (its Begin screen is passed for the person).
+  const level = frames.length ? view(data, run, frames[j].seq) : undefined;
+  const first = level && level.items[0]?.id === item?.id;
+  const partAbout = first && level.named && j > 0 ? aboutOf(level.words) : "";
   return {
     runId,
     name: v.name,
+    partAbout,
     ended: v.status === "ended",
     path,
     crumbs,
-    // The step's place, for what the person writes there: where it is (each round of a list has its own) and which step.
+    // The step's place, for the record of what was answered there: where it is (each round of a list has its own) and which step.
     key: `${path.join(" › ")}|${step.itemId ?? ""}`,
-    // A question that gives no value still has somewhere to write: its notes are kept with the goal.
-    notes: step.kind === "step" && !field,
     step,
     startsFrom,
     endsWith,
@@ -98,13 +111,11 @@ export function goalStep(data, runId) {
   };
 }
 
-/**
- * The plan of a goal's routine, in plain words: each step, each way of working with what it is for, each list it goes
- * through. With the goal's run, each row also says whether it is `done` or where the run is (`here`).
- */
+/** The plan of a goal's routine, in plain words: each step, each way of working with what it is for, each list it goes through. */
 export function goalPlan(data, routineId, runId) {
   const s = readRoutine(data, routineId);
   if (!s) return [];
+  // With the goal's run, each row also says whether it is done or where the run is.
   const run = runId ? readRun(data, runId) : undefined;
   const top = run && !run.endedAt ? place(data, run)?.frames?.[0] : undefined;
   const hereAt = top && top.seq === routineId ? s.items.findIndex((i) => i.id === top.at) : -1;

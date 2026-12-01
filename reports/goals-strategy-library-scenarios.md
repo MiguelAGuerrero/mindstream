@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01. **Status:** findings and proposals. Nothing here is decided or built unless it says so.
 **Asked by Miguel:** run several pursuits through the library, see what people would ask at each point, and check how far the library connects one strategy to the next, so that it becomes a rich set of strategies a person can take and tune. Every operation is stated with what it takes in and what it gives back.
-**Basis:** roadmap Revision 62 (goals nest, and each sub-goal's output feeds its parent; routines correct themselves from their answers). The 30 shipped routines and their declared signatures, read from `src/engine/libraryContent.ts`. The type vocabulary in `src/goals/vocabulary.js`.
+**Basis:** roadmap Revision 66 (goals nest, and each sub-goal's output feeds its parent; routines correct themselves from their answers). The 30 shipped routines and their declared signatures, read from `src/engine/libraryContent.ts`. The type vocabulary in `src/goals/vocabulary.js`.
 
 ## How to read the operations
 
@@ -12,7 +12,7 @@ Each operation is written like this:
 
 The words in italics are types from the vocabulary: *question*, *doubt*, *finding*, *next step* and so on. A word after a dot is a qualifier: *question · open* means an open question. **Exists** means the routine ships today with that signature. **Proposed** means it is new in this report.
 
-The shape every scenario uses (Revision 62):
+The shape every scenario uses (Revision 66):
 
 1. A goal has an *aim*.
 2. **What's in the way?** (proposed) · takes *aim* → gives a list of things in the way, each written as a type the vocabulary already has. "I don't know what it costs" is a *question*. "I can't pick" is a *question* whose answers are *options*. "Something feels off" is a *feeling*.
@@ -97,7 +97,7 @@ Aim: *Work as a UX designer within a year.*
 | What's in the way? | "I don't know if I'd even like the job." | hypothesis · self | **Try it on** (exists) · takes *option* → gives *finding*; then **Try it small** (exists) · takes *hypothesis* → gives *experiment result*, *finding* (a weekend redesign of one screen) | *experiment result*, which nothing takes today |
 | The try | "It was fun, but slower than I thought." | experiment result | **Learn from a try** (proposed) · takes *experiment result*, *hypothesis* → gives *finding*, *doubt*, *next step* | This closes the dead end: a try feeds what comes next |
 | What's in the way? | "Bootcamp, degree or teach myself?" | question → options | **Decide something** (exists) | *decision* → **Map what it takes** (proposed) on the chosen path |
-| What's in the way? | "I need a portfolio." | aim (a sub-goal that makes something) | **Make something** (exists, as a sub-goal; it needs to take *aim* rather than ask for it, Revision 62) | *piece* (the portfolio) |
+| What's in the way? | "I need a portfolio." | aim (a sub-goal that makes something) | **Make something** (exists, as a sub-goal; it needs to take *aim* rather than ask for it, Revision 66) | *piece* (the portfolio) |
 | What's in the way? | "My partner is worried about money." | question needing another person | **Prepare a conversation** (proposed) · takes *aim*, *feeling*, *question* → gives *criterion* (what you need from it), *next step* (how you'll open), *question · crux* | Afterwards, **Ask someone** gives the *finding* (what was agreed), which may revise *criterion · limit* |
 | Months in | "I keep second-guessing whether to quit." | doubt about a *decision* | **Check the decision** (proposed) · takes *decision*, *question · crux* → gives *decision* (kept or revised), *next step* | Uses the *question · crux* that Decide something already gives and nothing reads today |
 
@@ -249,7 +249,7 @@ No new types are needed. Three new qualifiers are:
 
 *doubt · kept* reuses the existing qualifier *kept*.
 
-## 7. How the library corrects itself (Revision 62's "same inputs")
+## 7. How the library corrects itself (Revision 66's "same inputs")
 
 The scenarios suggest a concrete reading of "the inputs given to it change its structure for the same routine from then on, given the same inputs". It is proposed, and it is Miguel's to confirm.
 

@@ -1795,14 +1795,8 @@ export function valuesAtLevel(data: Data, run: RunState, frames: Frame[], j: num
  */
 export function readByEach(data: Data, run: RunState, frames: Frame[], key: string): boolean {
   let j = frames.length - 1;
-  for (;;) {
-    while (j > 0 && !view(data, run, frames[j].seq)?.named) j--;
-    if (routineBody(data, run, frames[j].seq).some((s) => !!s.each && nameKey(s.each.list) === key)) return true;
-    // Goals (review gap 2): a name this routine hands back to its caller is a list when the caller goes through it
-    // with a for each — the list is asked for in the way of working, and worked through one level up.
-    if (j === 0 || !callInto(data, run, frames, j) || !callIO(data, frames[j].seq).gives.some((g) => nameKey(g) === key)) return false;
-    j--;
-  }
+  while (j > 0 && !view(data, run, frames[j].seq)?.named) j--;
+  return routineBody(data, run, frames[j].seq).some((s) => !!s.each && nameKey(s.each.list) === key);
 }
 
 /**

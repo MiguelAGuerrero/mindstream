@@ -123,6 +123,18 @@ export function restoreGoal(goals, { id } = {}) {
   return put(goals, { ...without(g, "was", "removedAt"), status: g.was ?? "open" });
 }
 
+/**
+ * A change made to how the goal goes (Change how this goes): which way of working, what was changed, and why, in the
+ * person's words. Kept with the goal, so its record shows how the method changed while it was worked on.
+ */
+export function noteChange(goals, { id, way, what, why } = {}, { now }) {
+  const g = own(goals, id);
+  const w = String(what ?? "").trim();
+  if (!g || !w) return goals;
+  const note = { at: now, what: w, ...(String(way ?? "").trim() && { way: String(way).trim() }), ...(String(why ?? "").trim() && { why: String(why).trim().slice(0, MAX_WORDS) }) };
+  return put(goals, { ...g, changes: [...(Array.isArray(g.changes) ? g.changes : []), note] });
+}
+
 const ORDER = { open: 0, aside: 1, done: 2 };
 /** Goals' page: open goals, then set aside, then done, newest first in each; removed ones are left out. */
 export function goalsView(goals) {

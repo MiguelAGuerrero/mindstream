@@ -1,11 +1,11 @@
 # Goals: the strategy catalogue
 
-**Date:** 2026-12-01, reshaped the same day after Revision 63. **Status:** proposals. Nothing here is decided or built unless it is marked *shipped* or quoted as Miguel's decision.
+**Date:** 2026-12-01, reshaped the same day after Revision 67. **Status:** proposals. Nothing here is decided or built unless it is marked *shipped* or quoted as Miguel's decision.
 **Asked by Miguel:**
 - an exhaustive catalogue of strategies for every kind of thinking work, found by running personas through each kind;
 - every strategy's inputs and outputs stated;
-- every output feeding back into its parent (Revision 62);
-- the whole framed as production (Revision 63).
+- every output feeding back into its parent (Revision 66);
+- the whole framed as production (Revision 67).
 
 **Supersedes** the narrower first pass, `reports/goals-strategy-library-scenarios.md`. That report's type map (§1, the dead ends) still stands.
 
@@ -20,7 +20,7 @@ Four groups of modes were each worked through by a separate agent, with 5 to 7 p
 | [C](C-decide-and-organize.md) | Weighing decisions, prioritising, organising, constraints and resources, coordinating with others |
 | [D](D-execute-and-adapt.md) | Executing, getting unstuck, refinement, re-strategising, reviewing, finishing and waiting |
 
-The appendices were written before Revision 63. Where an appendix proposes a separate kind of goal (Plan it out, Get good at something, Answer a question), this file overrides it: those pursuits are productions under the one loop (§1).
+The appendices were written before Revision 67. Where an appendix proposes a separate kind of goal (Plan it out, Get good at something, Answer a question), this file overrides it: those pursuits are productions under the one loop (§1).
 
 - **Verified in the code:**
   - the shipped routines' signatures;
@@ -34,7 +34,7 @@ The appendices were written before Revision 63. Where an appendix proposes a sep
 
 ## 1. The frame: every goal is a production
 
-Miguel (Revision 63, and this session): learning a skill, organising a move or an event, and the like are productions under Make something. In trying to create the output, a person meets gaps in skill, knowledge, capability or feeling, and learns by closing them. Finding something out and deciding something stay as starts, because they too produce an artifact the parent uses: knowledge is "a requisite of understanding, of knowing what to do next and whether something is the right fit and whether you need to re-strategize or plan around", and a decision is likewise a product. "The general abstraction of production goes into goal achievement, which is the production either of a feeling, a physical object, or something else." The routine supplies the structure, and the structure supplies "obvious slots for the user to define for themselves how they want to go about doing something". The routine's job is "recursively break[ing] down your pursuits, offloading context and focusing on one thing at a time, with the invariance of each thing you're focusing on ultimately being relevant to what you want to do."
+Miguel (Revision 67, and this session): learning a skill, organising a move or an event, and the like are productions under Make something. In trying to create the output, a person meets gaps in skill, knowledge, capability or feeling, and learns by closing them. Finding something out and deciding something stay as starts, because they too produce an artifact the parent uses: knowledge is "a requisite of understanding, of knowing what to do next and whether something is the right fit and whether you need to re-strategize or plan around", and a decision is likewise a product. "The general abstraction of production goes into goal achievement, which is the production either of a feeling, a physical object, or something else." The routine supplies the structure, and the structure supplies "obvious slots for the user to define for themselves how they want to go about doing something". The routine's job is "recursively break[ing] down your pursuits, offloading context and focusing on one thing at a time, with the invariance of each thing you're focusing on ultimately being relevant to what you want to do."
 
 What follows from that:
 
@@ -352,7 +352,7 @@ A strategy's output is the input of strategies in other slots. These chains turn
 
 ## 6. How a routine corrects itself
 
-This refines Revision 62. "The inputs given to it change its structure for the same routine from then on, given the same inputs."
+This refines Revision 66. "The inputs given to it change its structure for the same routine from then on, given the same inputs."
 
 - **Same input = the same type, with its qualifier, at the same step.** A and D both found that the type alone is too coarse: dread and boredom are both `feeling`, and "don't know next" and "too big" both arrive at What's in the way?. With the qualifier (and Name the feeling as the single entry for feelings), the routine can learn something like "for this person, a feeling at this step is lost interest → Remember why". Matching by words would need judgement the app doesn't have.
 - **First time:** the person picks a strategy from the ones that take the type. The pick is remembered for that step of that routine and offered first next time.
@@ -368,7 +368,7 @@ Together with §3 rules 4 and 5, this is how the routine streamlines: a state ch
 
 ## 7. What is still open
 
-Settled this session, in Miguel's words: goals nest and every sub-goal's output feeds its parent (Revision 62); every goal is a production, and skills are learned through the making (Revision 63); Find something out and Decide something stay as starts, as productions of knowledge and of a decision (this session).
+Settled this session, in Miguel's words: goals nest and every sub-goal's output feeds its parent (Revision 66); every goal is a production, and skills are learned through the making (Revision 67); Find something out and Decide something stay as starts, as productions of knowledge and of a decision (this session).
 
 Defaults taken, for Miguel to confirm: §3 rules 4 and 5 (method changes apply to this goal at once and are offered to future goals; state changes carry forward, and a revised aim updates the parent in place).
 

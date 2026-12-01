@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   attachRun,
   createGoal,
+  noteChange,
   finishGoal,
   goalsView,
   noteStep,
@@ -97,6 +98,15 @@ describe("outputs: typed words and a link, a snapshot", () => {
     const g3 = recordOutput(g2, { id, type: "draft", words: "v2" }, env());
     expect(g3[id].outputs.map((o) => o.words)).toEqual(["v1", "v2"]);
     expect(g3[id].outputs[0]).toBe(g2[id].outputs[0]);
+  });
+});
+
+describe("changes made to how it goes", () => {
+  it("are kept with the goal: the way of working, what, and why", () => {
+    const { goals, id } = made();
+    const g2 = noteChange(goals, { id, way: "Shape it", what: "Skip it from now on", why: "I never sketch" }, env());
+    expect(g2[id].changes).toEqual([{ at: g2[id].changes[0].at, way: "Shape it", what: "Skip it from now on", why: "I never sketch" }]);
+    expect(noteChange(goals, { id, what: " " }, env())).toBe(goals);
   });
 });
 
