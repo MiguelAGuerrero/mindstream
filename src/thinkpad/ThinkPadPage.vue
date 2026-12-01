@@ -243,8 +243,8 @@ watch(
               v-if="welcome.showRecentPanel || (smAndDown && welcome.showQuestionPrompt)"
               class="thinkpad-welcome"
             >
-              <p v-if="welcome.recentItems.length" class="thinkpad-welcome__heading text-overline text-medium-emphasis">Pick up where you left off</p>
-              <p v-else class="thinkpad-welcome__empty text-body-2 text-medium-emphasis">No think-pads yet. Tap + to start one.</p>
+              <p v-if="welcome.recentItems.length" class="thinkpad-welcome__heading text-label-medium text-medium-emphasis">Pick up where you left off</p>
+              <p v-else class="thinkpad-welcome__empty text-body-medium text-medium-emphasis">No think-pads yet. Tap + to start one.</p>
               <div class="thinkpad-welcome__grid">
                 <button
                   v-for="item in welcome.recentItems"
@@ -259,15 +259,15 @@ watch(
                   </span>
                   <v-icon class="thinkpad-doc-card__icon" icon="mdi-file-document-outline" size="22" />
                   <span class="thinkpad-doc-card__caption">
-                    <span class="thinkpad-doc-card__title text-body-2">{{ item.title || 'Untitled' }}</span>
-                    <span v-if="item.updatedAt" class="thinkpad-doc-card__date text-caption text-disabled">
+                    <span class="thinkpad-doc-card__title text-body-medium">{{ item.title || 'Untitled' }}</span>
+                    <span v-if="item.updatedAt" class="thinkpad-doc-card__date text-body-small text-medium-emphasis">
                       {{ welcome.formatRelativeTime(item.updatedAt) }}
                     </span>
-                    <span v-if="item.whereLeft" class="thinkpad-doc-card__date text-caption text-disabled">
+                    <span v-if="item.whereLeft" class="thinkpad-doc-card__date text-body-small text-medium-emphasis">
                       In: {{ item.whereLeft }}
                     </span>
                     <!-- Phones: when and where on one line under the tile. -->
-                    <span v-if="item.updatedAt || item.whereLeft" class="thinkpad-doc-card__meta text-caption text-disabled">
+                    <span v-if="item.updatedAt || item.whereLeft" class="thinkpad-doc-card__meta text-body-small text-medium-emphasis">
                       {{ [item.updatedAt ? welcome.formatRelativeTime(item.updatedAt) : "", item.whereLeft ? `In: ${item.whereLeft}` : ""].filter(Boolean).join(" · ") }}
                     </span>
                   </span>
@@ -291,7 +291,7 @@ watch(
               />
               <v-dialog v-model="sessionUi.newPadDialogOpen" max-width="440">
                 <v-card class="thinkpad-new-dialog">
-                  <v-card-title class="text-subtitle-1 pt-4 thinkpad-new-dialog__title">What question are you trying to answer?</v-card-title>
+                  <v-card-title class="text-title-medium pt-4 thinkpad-new-dialog__title">What question are you trying to answer?</v-card-title>
                   <v-card-text class="pb-1">
                     <form @submit.prevent="sessionUi.newPadDialogOpen = false; welcome.submitQuestion()">
                       <v-textarea
@@ -323,7 +323,7 @@ watch(
               </v-dialog>
             </template>
             <div v-else class="thinkpad-prompt__inner">
-              <p class="thinkpad-prompt__eyebrow text-overline text-medium-emphasis">New think-pad</p>
+              <p class="thinkpad-prompt__eyebrow text-label-medium text-medium-emphasis">New think-pad</p>
               <h1 class="thinkpad-prompt__heading">What question are you trying to answer?</h1>
               <form class="thinkpad-prompt__form" @submit.prevent="welcome.submitQuestion">
                 <input
@@ -703,7 +703,7 @@ watch(
         <v-card rounded="lg">
           <v-card-title class="px-6 pt-6 pb-1">Quote a passage</v-card-title>
           <v-card-text class="px-6 py-3">
-            <p class="text-body-2 text-medium-emphasis mb-3">
+            <p class="text-body-medium text-medium-emphasis mb-3">
               The quote keeps the paragraph as it reads now. Quote it under more than one theme if it fits more than one.
               Start a line with # to name a theme.
             </p>
@@ -726,7 +726,7 @@ watch(
         <v-card rounded="lg">
           <v-card-title class="px-6 pt-6 pb-1">Replace the draft with your thesis?</v-card-title>
           <v-card-text class="px-6 py-3">
-            <p class="text-body-2 text-medium-emphasis mb-3">
+            <p class="text-body-medium text-medium-emphasis mb-3">
               The thesis will replace the draft. These are still open in it. You don't have to settle them:
               their work is kept and moves under the thesis, where you can still finish them.
             </p>
@@ -766,7 +766,7 @@ watch(
         <v-card rounded="lg">
           <v-card-title class="px-6 pt-6 pb-1">Synthesize your takeaway</v-card-title>
           <v-card-text class="px-6 py-3">
-            <p class="text-body-2 text-medium-emphasis mb-3">
+            <p class="text-body-medium text-medium-emphasis mb-3">
               {{ surface.resolveMove?.prompt ?? "Given what you now see, what's your call?" }}
             </p>
             <v-textarea
@@ -810,7 +810,7 @@ watch(
 
       <v-dialog v-model="surface.peekOpen" max-width="760">
         <v-card class="peek-card">
-          <v-card-title class="text-subtitle-1 d-flex align-center">
+          <v-card-title class="text-title-medium d-flex align-center">
             <v-icon icon="mdi-eye-outline" size="18" class="me-2" />
             <span class="text-truncate">Parent · {{ surface.peekTitle }}</span>
             <v-spacer />
@@ -1409,7 +1409,6 @@ watch(
 }
 
 .thinkpad-doc-card__date {
-  font-size: 0.7rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1489,7 +1488,6 @@ watch(
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.72rem;
   }
   .thinkpad-page-col {
     gap: 0;

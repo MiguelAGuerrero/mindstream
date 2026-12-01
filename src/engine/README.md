@@ -26,7 +26,7 @@ All state is one plain object, `Data` (`types.ts`): four collections of records 
   belongs to the level that gave it; a call's routine asks for what its words use and hands back only what it
   gives. A value is a list (one item, usually); For each collects one item per round, In any order joins its parts'.
   `ValueEntry` is the stored shape; names compare by `nameKey`.
-- **Declared signatures, open-place bindings and carried values** (Goals slice 1, roadmap Revision 50; tests in
+- **Declared signatures, open-place bindings and carried values** (Goals slice 1, roadmap Revision 51; tests in
   `signatures.test.ts`). All three are opt-in; a routine or block without them behaves exactly as before.
   - A named routine may hold `sig: { takes, gives }` (the Plan edit `signature`). Then `callIO` returns it instead of
     what its words show: a call copies in only what it takes, hands back only what it gives (including what came from

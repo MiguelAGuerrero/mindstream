@@ -157,7 +157,7 @@ function handleNavigateDraft(dir) {
       <v-card rounded="lg">
         <v-card-title class="px-6 pt-6 pb-1">These results overlap</v-card-title>
         <v-card-text class="px-6 py-3">
-          <p class="text-body-2 text-medium-emphasis mb-4">
+          <p class="text-body-medium text-medium-emphasis mb-4">
             They were drilled from overlapping text, so only one can replace it in the
             next draft. Keep one; the others leave this draft and their threads stay, so
             you can reopen them.

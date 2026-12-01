@@ -49,11 +49,11 @@ function pick(n) {
   >
     <v-card class="revision-history" :class="{ 'revision-history--sheet': smAndDown }" flat>
       <div class="revision-history__head">
-        <span class="text-subtitle-1 font-weight-medium">Revision history</span>
+        <span class="text-title-medium font-weight-medium">Revision history</span>
         <v-spacer />
         <v-btn icon="mdi-close" variant="text" size="small" aria-label="Close" @click="open = false" />
       </div>
-      <p v-if="!entries.length" class="revision-history__empty text-body-2 text-medium-emphasis">
+      <p v-if="!entries.length" class="revision-history__empty text-body-medium text-medium-emphasis">
         No drafts yet. Switch to Reflect to make the first one.
       </p>
       <ol class="revision-history__list">
@@ -68,9 +68,9 @@ function pick(n) {
               <span class="revision-history__draft">Draft {{ e.n + 1 }}</span>
               <span v-if="e.n === latestN" class="revision-history__current">current</span>
               <v-spacer />
-              <span v-if="e.at" class="text-caption text-disabled">{{ formatRelativeTime(e.at) }}</span>
+              <span v-if="e.at" class="text-body-small text-medium-emphasis">{{ formatRelativeTime(e.at) }}</span>
             </span>
-            <span class="revision-history__kind text-caption text-medium-emphasis">
+            <span class="revision-history__kind text-body-small text-medium-emphasis">
               <v-icon
                 :icon="e.kind === 'writing' ? 'mdi-pencil-outline' : e.kind === 'first' ? 'mdi-file-document-outline' : 'mdi-call-merge'"
                 size="13"

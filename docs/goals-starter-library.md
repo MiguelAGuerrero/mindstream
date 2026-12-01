@@ -1,12 +1,12 @@
 # Goals: the starter library and its checkpoints
 
-**Status:** proposed, 2026-11-30. Nothing is built. Companion to `docs/goals-design.md` (the tool) and roadmap Revision 50 (Miguel's decisions). The research behind it is in four reports:
+**Status:** proposed, 2026-11-30. Nothing is built. Companion to `docs/goals-design.md` (the tool) and roadmap Revision 51 (Miguel's decisions). The research behind it is in four reports:
 - `reports/goals-starters-research-inquiry.md`
 - `reports/goals-starters-research-argument.md`
 - `reports/goals-starters-research-making.md`
 - `reports/goals-starters-research-refining.md`
 
-**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Miguel agreed to its recommendations (Revision 50); they are applied here: three skeletons with a short recursion (§5), every output read, and the engine changes in §5.4.
+**Reviewed:** an independent review (`reports/goals-design-review.md`) found that the skeleton in §5 does not work on today's engine: a call hands back only what its routine's plain steps give, so what comes from an open place (the piece, the open questions) never reaches the goal above, and an open place gives its routine the parent's input, not the piece's own. Miguel agreed to its recommendations (Revision 51); they are applied here: three skeletons with a short recursion (§5), every output read, and the engine changes in §5.4.
 
 **How sure the grounding is.** The research agents could not open source pages: the session's network blocked them (Wikipedia, PubMed, DTIC, the Design Council, lizlerman.com and others). Every method below is grounded in search summaries of its sources, not in the sources read in full. The reports list the URLs to check. The prompts are ours: they put the methods into plain words and are meant to be tried, not treated as settled.
 
@@ -52,7 +52,7 @@ Miguel: "natural, intuitive, casual language that guides the user's thinking tow
 3. **Keep *data* and *experiment result* apart.** A tally is data; an experiment result is what a test you set up showed. The YouTube example called "11 of 30 sponsored" an experiment result; it is data (inquiry report, point 5). Fixed in `goals-design.md` §13.
 4. **Reading can give a *source*.** Following a claim back to where it started gives another source; reading starters give `{source}` as well as finding, quote and doubt (inquiry report, point 2).
 5. **Add *aim*** (decided with the review): what a goal sets out to do. Every skeleton takes it, and it was used everywhere without being a type.
-6. **Rename *impression* to *feeling*** (default taken, Revision 52): the review found *impression* would not be read as "how I feel", which is what Miguel described ("a feeling").
+6. **Rename *impression* to *feeling*** (default taken, Revision 53): the review found *impression* would not be read as "how I feel", which is what Miguel described ("a feeling").
 7. **Qualifiers come from the list, never typed.** A typed qualifier ("question · still open") silently breaks matching by name.
 8. **Common qualifiers.** The research kept reaching for the same few "type · word" pairs. They are offered as choices, not typed:
    - `question · sub`, `question · open`, `question · revised`, `question · crux` (what would change your mind)
@@ -99,7 +99,7 @@ Every type in `goals-design.md` §3 has at least one starter that gives it, exce
 
 ## 5. The skeletons
 
-Three starting routines, one per kind of goal: **Make something**, **Find something out**, **Decide something** (decided, Revision 50, after the review). Each is long at the top and recurses through a short routine, so the steps that only make sense once (imagining failure, asking whether it's still the right goal, changing your method) run once, and each piece below gets about five steps.
+Three starting routines, one per kind of goal: **Make something**, **Find something out**, **Decide something** (decided, Revision 51, after the review). Each is long at the top and recurses through a short routine, so the steps that only make sense once (imagining failure, asking whether it's still the right goal, changing your method) run once, and each piece below gets about five steps.
 
 Rules all three follow (from the review):
 
@@ -514,7 +514,7 @@ Changing ThinkPad's moves is a separate decision, recorded separately.
 
 ## 10. Open questions
 
-1. **Rename *impression* to *feeling*?** Default taken: yes (Revision 52).
-2. **Checkpoint A by default:** on, as a one-line offer that fades (default taken, Revision 52).
+1. **Rename *impression* to *feeling*?** Default taken: yes (Revision 53).
+2. **Checkpoint A by default:** on, as a one-line offer that fades (default taken, Revision 53).
 3. **ThinkPad's moves:** align them with these starters (§8)? Not yet decided.
 4. Grounding: accepted on search summaries for a first version (decided); the sources can be read in full later if the hosts are allowed.

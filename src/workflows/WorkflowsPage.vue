@@ -152,7 +152,7 @@ function remove() {
         <v-card-title class="px-6 pt-6 pb-1">New routine</v-card-title>
         <v-card-text class="px-6 py-3">
           <v-text-field v-model="naming.value" label="What is it called?" variant="outlined" hide-details autofocus @keydown.enter.prevent="naming.value.trim() && confirmNew()" />
-          <p class="text-caption text-medium-emphasis mt-2 mb-0">You add its steps next.</p>
+          <p class="text-body-small text-medium-emphasis mt-2 mb-0">You add its steps next.</p>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
           <v-spacer />

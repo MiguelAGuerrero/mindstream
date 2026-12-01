@@ -1,5 +1,5 @@
 /**
- * Goals slice 1 (roadmap Revision 50; docs/goals-design.md §12): what a goal's routines need from the engine.
+ * Goals slice 1 (roadmap Revision 51; docs/goals-design.md §12): what a goal's routines need from the engine.
  *
  * 1. A declared signature (`sig: { takes, gives }` on a named routine, opt-in): a call copies in exactly what it takes
  *    and hands back exactly what it gives — including what came from an open place (▤ {name}), which an inferred

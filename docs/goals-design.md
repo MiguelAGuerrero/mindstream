@@ -1,6 +1,6 @@
 # Goals: design and a worked example
 
-**Status:** proposed design, 2026-11-30, second draft. Nothing is built. The direction is roadmap Revision 50 (Miguel's decisions are quoted there). §10 separates what is decided from what is proposed here.
+**Status:** proposed design, 2026-11-30, second draft. Nothing is built. The direction is roadmap Revision 51 (Miguel's decisions are quoted there). §10 separates what is decided from what is proposed here.
 
 **What changed from the first draft** (`pursuits-design.md`, replaced by this file):
 - *Conventional words.* "Pursuit" was a working term. The unit is now a **goal**, a goal inside another is a **sub-goal**, and what a goal produces is its **output**. The tool is called **Goals** on screen (proposed).
@@ -170,9 +170,9 @@ Each change keeps its reason and the run and goal it came from. **Make it a rout
 
 ## 10. Decided, proposed, open
 
-**Decided by Miguel (Revision 50):** a tool on the shared routines; opinionated; relevance by interface; reflection applied to the routine; outputs by reference, not media; every call produces an output; the process is a routine with open places; its own structured view, not Focus; conventional words instead of "pursuit"; integration's outcomes are produced by the routine, not by the interface; a fixed vocabulary of creative types in families, like ThinkPad's moves.
+**Decided by Miguel (Revision 51):** a tool on the shared routines; opinionated; relevance by interface; reflection applied to the routine; outputs by reference, not media; every call produces an output; the process is a routine with open places; its own structured view, not Focus; conventional words instead of "pursuit"; integration's outcomes are produced by the routine, not by the interface; a fixed vocabulary of creative types in families, like ThinkPad's moves.
 
-**Also decided (Revision 50, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
+**Also decided (Revision 51, later):** starter routines for the types, general across disciplines, any of which the person can replace with their own at the output level; the skeleton (Pursue / Research a topic, and how it recurses) is the person's to change, and a changed one is never reset to the shipped one; the aim is concrete thinking, always producing something achievable, the context held by the app, one step at a time.
 
 **Also decided (after the review):** three skeletons (Make something, Find something out, Decide something), long at the top with a short recursion; every output read by a later step; open questions settled, chased or kept open on purpose; independent pieces by For each, dependent ones in order; declared signatures, opt-in, that calls honour; bindings on open places; *strength* and *aim* as types; sureness from a short list; grounding on search summaries accepted for a first version.
 
@@ -181,9 +181,9 @@ Each change keeps its reason and the run and goal it came from. **Make it a rout
 **Open:**
 
 1. The words: goal / sub-goal / output, and "Goals" as the tool's name?
-2. The type list: *impression* renamed *feeling* (default taken, Revision 52). Anything else missing or wrong?
+2. The type list: *impression* renamed *feeling* (default taken, Revision 53). Anything else missing or wrong?
 3. Types on the wire: do types stay inside Goals and routines (proposed), or does the message between tools carry them?
-4. Does this tool replace slice 8 (the creative-pursuit template)? Default taken: yes (Revision 52).
+4. Does this tool replace slice 8 (the creative-pursuit template)? Default taken: yes (Revision 53).
 5. A goal's first run: the fitness website (the stated pilot) or the YouTube research document (this example)?
 6. The screen: one step in view with the tree as a cue ("one level in view", identity rule 4), or the tree as the main view? "Focus one step at a time" suggests the first.
 
@@ -226,7 +226,7 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 
 ### Later slices
 
-2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 52): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
+2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 53): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
 3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read.
 4. **The starters ship**: the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use.
 5. **The Goals page**: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home.

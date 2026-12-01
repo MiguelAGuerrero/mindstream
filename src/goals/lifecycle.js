@@ -1,6 +1,6 @@
 // What a person can start in Goals, and what ends each thing. See CLAUDE.md.
 //
-// Slice 2 (roadmap Revision 52) has the goal record's pure reducers and no store yet; this manifest names the reducers,
+// Slice 2 (roadmap Revision 53) has the goal record's pure reducers and no store yet; this manifest names the reducers,
 // which the store's actions will be named after, and src/goals/goalModel.test.js checks it. When the store lands it
 // joins src/lifecycle.contract.test.js like the other tools.
 //
