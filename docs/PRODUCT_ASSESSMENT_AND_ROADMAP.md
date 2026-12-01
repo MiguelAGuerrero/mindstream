@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-01, Revision 54)
+**Date:** 2026-11-23 (last revised 2026-12-01, Revision 55)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,8 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 55 (2026-12-01): Goals is guided, not technical: wizards are its way of editing.** Miguel, after slice 3: "how do we hide these syntax to make it more approachable? … this is an application. It doesn't necessarily have to be demonstrated in the same constructs as the generalized routine", and then: "In this specific application, the lens we should have is more guided and structural thinking, and the technical aspects of developing the routine shouldn't be forefront. And in fact, we should have a wizard of sorts to help create a facade over the editing experience itself." **Decided:** Goals has no routine editor and shows none of the routine's notation (braces, typed names, takes and gives, open places, For each, carry); a person shapes the method by answering wizards, which make the engine's edits; values and steps read through a plain-words phrasebook. Routines' editor stays as the technical view. **Proposed** (`docs/goals-design.md` §14): four wizards (Start a goal; Change how this goes, the facade over editing; the checkpoints, which lead into it; Make it a way of working), the phrasebook in slice 4, and the slices re-cut around them. Nothing built.
 
 **Revision 54 (2026-12-01): Goals slice 3 built: the routine editor learns types and signatures; slices 1 to 3 land on `master`.** Miguel: "Slice 3 and push to master". **Built** (Routines' editor, `RoutineEditor.vue`, from `routineViews.routineEditor`, test first in `routineViews.test.js`):
 - *A value is chosen, not named.* "Gives a value…" shows the types by family (Ask, Find, Argue, Decide, Make, Notice) as chips, each with its meaning, a qualifier from the list ("Which one (optional)"), and the name later steps read ("{question · open}"). A name of its own is "Other words…"; a step whose words suggest a type ("How did it feel?" → feeling) has it chosen already.
