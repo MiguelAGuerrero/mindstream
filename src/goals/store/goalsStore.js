@@ -142,17 +142,19 @@ export const useGoalsStore = defineStore("goals", () => {
     if (!g || (g.status !== "open" && g.status !== "aside")) return { ok: false, reason: "cannot" };
     let next = goals.value;
     const raw = g.runId ? runbook().data.runs[g.runId] : undefined;
+    // What the run holds at its top level when it ends is what it gave; the record (which stops growing past its size
+    // limit) is only the fallback, for a run whose values are gone.
+    const held = (g.runId ? readRun(runbook().data, g.runId)?.values : undefined) ?? [];
     const record = readRecord(raw);
     const gives = readRoutine(runbook().data, g.routineId)?.sig?.gives ?? [];
-    if (record) {
-      for (const name of gives) {
-        if (!readTyped(name).known || nameKey(name) === "aim") continue;
-        const top = record.values.filter((v) => nameKey(v.name) === nameKey(name) && v.items.length).at(-1);
-        if (!top) continue;
-        const words = top.items.join("\n");
-        const where = URL.exec(words)?.[0];
-        next = recordReducer(next, { id, type: name, words, ...(where && { link: { name: where, where } }), runId: g.runId }, env());
-      }
+    for (const name of gives) {
+      if (!readTyped(name).known || nameKey(name) === "aim") continue;
+      const same = (v) => nameKey(v.name) === nameKey(name) && v.items?.length;
+      const top = held.filter((v) => v.level === 0 && same(v)).at(-1) ?? record?.values.filter(same).at(-1);
+      if (!top) continue;
+      const words = top.items.join("\n");
+      const where = URL.exec(words)?.[0];
+      next = recordReducer(next, { id, type: name, words, ...(where && { link: { name: where, where } }), runId: g.runId }, env());
     }
     next = finishReducer(next, { id }, env());
     put(next);

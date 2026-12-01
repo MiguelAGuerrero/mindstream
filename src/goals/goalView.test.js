@@ -80,3 +80,48 @@ describe("the plan, in plain words", () => {
     for (const p of plan) for (const t of [p.text, p.about ?? ""]) expect(t).not.toMatch(/[{}]|·/);
   });
 });
+
+// Review gap 2 (reports/goals-implementation-review.md §1.2): a list asked for inside one way of working and gone
+// through by the routine that called it must still be a list, or the breakdown never starts.
+describe("a list asked in one way of working and gone through by its caller", () => {
+  function startedFrom(libId) {
+    n = 0;
+    const c = copyFromLibrary(emptyData(), libId, env());
+    const s = ok(c.data, { kind: "start", routineId: c.routineId });
+    return { d: s.data, runId: s.runId };
+  }
+  /** Walks on, answering every field with one line, until the field named `name` is in view. */
+  function walkTo(d, runId, name) {
+    for (let guard = 0; guard < 400; guard++) {
+      const v = goalStep(d, runId);
+      if (v.field?.name === name && !v.canBegin) return d;
+      if (v.canBegin) d = ok(d, { kind: "stepIn", runId }).data;
+      else {
+        if (v.field) d = ok(d, { kind: "value", runId, name: v.field.name, text: `some ${v.field.name}`, item: v.step.itemId }).data;
+        d = ok(d, { kind: "next", runId }).data;
+      }
+    }
+    throw new Error(`never reached ${name}`);
+  }
+  it.each([
+    ["goal-make", "counterpoint · big"],
+    ["goal-decide", "option"],
+    ["goal-find", "source"],
+  ])("%s: “%s” is a list field", (libId, name) => {
+    let { d, runId } = startedFrom(libId);
+    d = walkTo(d, runId, name);
+    expect(goalStep(d, runId).field).toMatchObject({ name, list: true });
+  });
+
+  it("two big problems typed on two lines are two fixes, one at a time", () => {
+    let { d, runId } = startedFrom("goal-make");
+    d = walkTo(d, runId, "counterpoint · big");
+    const v = goalStep(d, runId);
+    d = ok(d, { kind: "value", runId, name: v.field.name, text: "No dates\nBooking is confusing", items: ["No dates", "Booking is confusing"], item: v.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    d = walkTo(d, runId, "criterion · expected");
+    expect(goalStep(d, runId).path).toContain("“No dates”");
+    expect(goalStep(d, runId).step.text).toContain("“No dates”");
+    expect(goalStep(d, runId).step.text).not.toContain("Booking");
+  });
+});

@@ -104,6 +104,28 @@ describe("a goal", () => {
     expect(goals.openLoops).toEqual([]);
   });
 
+  it("done after a long run: the outputs are still kept when the run's record was cut for size", async () => {
+    const { rb, goals } = await openPage();
+    const r = goals.startGoal({ aim: "Should I switch to nursing?", kind: "decide" });
+    const long = "x".repeat(1900);
+    for (let guard = 0; guard < 3000 && !readRun(rb.data, r.runId).endedAt; guard++) {
+      const v = goalStep(rb.data, r.runId);
+      if (v.canBegin) rb.stepIn({ runId: r.runId });
+      else {
+        if (v.field) {
+          const text = v.field.name === "decision" ? "Stay, and shadow a nurse first" : `${v.field.name} ${long}`;
+          const items = v.field.list ? [`one ${long}`, `two ${long}`] : undefined;
+          rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text, ...(items && { items }) });
+        }
+        rb.nextStep({ runId: r.runId });
+      }
+    }
+    expect(readRun(rb.data, r.runId).endedAt).toBeTruthy();
+    expect(rb.data.runs[r.runId].record.cut).toContain("values");
+    goals.finishGoal({ id: r.id });
+    expect(goals.goals[r.id].outputs.find((o) => o.type === "decision")).toMatchObject({ words: "Stay, and shadow a nurse first" });
+  });
+
   it("is kept: a goal started on one page is there on the next", async () => {
     const first = await openPage();
     const r = first.goals.startGoal({ aim: "A song", kind: "make" });
