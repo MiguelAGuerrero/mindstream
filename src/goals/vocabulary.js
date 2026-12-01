@@ -48,7 +48,7 @@ export const MEANINGS = Object.freeze({
 
 /** Qualifiers that may follow a type ("question · open"). Chosen, never typed: a typed one breaks matching by name. */
 export const QUALIFIERS = Object.freeze([
-  "sub", "open", "chase", "revised", "crux", "reconciled", "shared",
+  "sub", "open", "chase", "kept", "this", "revised", "crux", "reconciled", "shared",
   "done", "limit", "expected", "early", "load-bearing", "one-way", "method", "keep", "big", "small",
 ]);
 

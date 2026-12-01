@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-01, Revision 55)
+**Date:** 2026-11-23 (last revised 2026-12-01, Revision 56)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,13 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 56 (2026-12-01): Goals slice 4 built: the phrasebook, and the starters ship.** Miguel, on the Revision 55 questions: "Always allow the user to inspect the routine, but the application guides the iteration and recursion through templated and guided instructional thinking, so as to prime the user to think a certain way, and that certain way appealing to the overall philosophy of the app. Proceed with the folds." (Read as: inspecting the routine stays possible, through Routines; Goals guides through templated, instructional steps; go ahead with the next slices. The start of the message may have been cut off.) **Built:**
+- *The phrasebook* (`src/goals/phrases.js`, 12 tests): every type and qualifier reads as a plain phrase ("the open questions", "what “done enough” means", "this problem"), with a line for choosing it; a step's words read with what was given filled in (quoted) or the phrase for what it will be, as parts for a screen to draw. Qualifiers `this` and `kept` added to the vocabulary.
+- *The starters ship* (`src/engine/libraryContent.ts`): 31 routines in the engine's library, under Start a goal (Make something, Find something out, Decide something), Inside a goal (Fix a part, Look into it: each splits itself until the piece is small enough), Ask, Find, Argue, Decide, Make and Notice, written from `docs/goals-starter-library.md` in its plain voice. The library's notation gained a declared signature and a carry. Differences from the library doc are in its new §5.5 (ways are fixed calls rather than open places; a revised aim or question becomes a goal of its own; open questions split into chased and kept).
+- *Content checks* (`src/goals/starters.test.js`): every routine copies into an empty library with what it calls, declares what it takes and gives, uses only the vocabulary's names, leaves nothing it gives unread, and uses no word of the machinery; Make something, run through with two big problems, starts each fix from the latest draft and hands the goal the finished piece and nothing of the making.
+**Changed on purpose:** `boundary.test.ts` asserted that the library ships empty "until Mindstream supplies its own"; it now asserts that it ships Mindstream's own (`goal-…`, `way-…`) and refuses the runbook app's ids.
+**Checked:** `npm test` (1,627), `npm run typecheck:engine`, `npm run build`, `npm run test:e2e` (28). Nothing on screen yet: the library is read by the Goals page (slice 5). On the branch, not `master`.
 
 **Revision 55 (2026-12-01): Goals is guided, not technical: wizards are its way of editing.** Miguel, after slice 3: "how do we hide these syntax to make it more approachable? … this is an application. It doesn't necessarily have to be demonstrated in the same constructs as the generalized routine", and then: "In this specific application, the lens we should have is more guided and structural thinking, and the technical aspects of developing the routine shouldn't be forefront. And in fact, we should have a wizard of sorts to help create a facade over the editing experience itself." **Decided:** Goals has no routine editor and shows none of the routine's notation (braces, typed names, takes and gives, open places, For each, carry); a person shapes the method by answering wizards, which make the engine's edits; values and steps read through a plain-words phrasebook. Routines' editor stays as the technical view. **Proposed** (`docs/goals-design.md` §14): four wizards (Start a goal; Change how this goes, the facade over editing; the checkpoints, which lead into it; Make it a way of working), the phrasebook in slice 4, and the slices re-cut around them. Nothing built.
 

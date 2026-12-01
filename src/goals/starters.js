@@ -1,0 +1,14 @@
+// ---------------------------------------------------------------------------
+// Goals: the three skeletons a goal starts from (docs/goals-starter-library.md
+// §5; roadmap Revision 56). Their routines ship in the engine's library
+// (src/engine/libraryContent.ts) and are copied into the person's own when a
+// goal starts from one; after that the copy is theirs to change.
+// ---------------------------------------------------------------------------
+export const SKELETONS = Object.freeze([
+  { kind: "make", id: "goal-make", label: "Making something" },
+  { kind: "find", id: "goal-find", label: "Finding something out" },
+  { kind: "decide", id: "goal-decide", label: "Deciding something" },
+]);
+
+/** The skeleton a kind of goal starts from. */
+export const skeletonFor = (kind) => SKELETONS.find((s) => s.kind === kind);
