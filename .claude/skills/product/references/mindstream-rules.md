@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 56 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 57 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -115,7 +115,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **A level ends in a call or a sharper question.** A sharper question is a legitimate result.
 - **Open-item gate.** A level cannot resolve while moves started there are undecided. Each is addressed, accepted as a stated caveat, lifted to an ancestor, or parked. Built in ThinkPad.
 - **Steps declare what they produce:** text or an action. ThinkPad accepts a set of steps only if all produce text; the runner accepts any. A step may also carry `expects: "decide"` (written `"call"` before Revision 45; both are read) with `options`: a decision step, finished by choosing an output (Revision 8).
-- **A workflow is only its steps** (a routine since Revision 46: its steps, its gap line and its version). No workflow-level notes; notes belong to the run. The runner's card shows the current step only; a side panel is the fallback for the whole plan (Revision 8, settled by Miguel).
+- **A workflow is only its steps** (a routine since Revision 46: its steps, its gap line and its version). No workflow-level notes; notes belong to the run. A run shows as one outline: its name once, its steps indented by level, the step it is on opened in place as the card (Revision 57, replacing Revision 8's card-plus-side-panel; settled by Miguel). Breaking down your own focus makes its steps the run's own, one level.
 - **Mobile-first is a design constraint** (Revision 14). Every feature must work by touch on a phone; nothing hover-only or drag-only. "If it works on mobile, it works on desktop." The phone's small surface is what limits the feature set. Desktop stays supported.
 - **Freezing is a state of Reflect, not a move** (Revisions 14 and 15). The document is living; Reflect freezes it while you reflect. Entering Reflect records a draft version; leaving it applies waiting results first (then a short "Draft N is ready" notice; the study beat is retired, Revision 34) and returns to writing. Write more is removed. Supersedes the one-way stamp (lifecycle doc §6).
 - **Citations and links are supported** (Revisions 14 and 15). Attaching a link to a passage is a document action (not an open item); "this needs a source" is a move (an open item). Pasted URLs become links, stored as Markdown-style text.
