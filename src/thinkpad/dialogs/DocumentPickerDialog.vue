@@ -85,13 +85,13 @@ function truncatePreview(text, max = 280) {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <v-card rounded="lg" class="dialog-card">
-      <v-card-title class="text-subtitle-1 dialog-title">Open a document</v-card-title>
+      <v-card-title class="text-title-medium dialog-title">Open a document</v-card-title>
 
       <!-- Empty pool: a single, prominent call-to-action to create the first file. -->
       <div v-if="!items.length" class="dialog-empty-state">
         <v-icon size="40" class="dialog-empty-state__icon">mdi-file-document-plus-outline</v-icon>
-        <div class="text-body-1 mb-1">No documents yet</div>
-        <div class="text-body-2 text-disabled mb-4">
+        <div class="text-body-large mb-1">No documents yet</div>
+        <div class="text-body-medium text-medium-emphasis mb-4">
           Create your first think-pad to get started.
         </div>
         <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="emit('new')">
@@ -118,7 +118,7 @@ function truncatePreview(text, max = 280) {
             <!-- New tile: always first, survives filtering. -->
             <button type="button" class="doc-card doc-card--new" @click="emit('new')">
               <v-icon size="28">mdi-plus</v-icon>
-              <span class="text-body-2">New think-pad</span>
+              <span class="text-body-medium">New think-pad</span>
             </button>
 
             <button
@@ -140,7 +140,7 @@ function truncatePreview(text, max = 280) {
                 @click.stop="confirmId = item.id"
               />
               <span v-if="confirmId === item.id" class="doc-card__confirm" @click.stop>
-                <span class="text-body-2">Delete “{{ docTitle(item) }}”? This can't be undone.</span>
+                <span class="text-body-medium">Delete “{{ docTitle(item) }}”? This can't be undone.</span>
                 <span class="doc-card__confirm-actions">
                   <v-btn size="small" variant="text" @click.stop="confirmId = null">Keep</v-btn>
                   <v-btn size="small" variant="flat" color="error" @click.stop="confirmDelete(item.id)">Delete</v-btn>
@@ -153,17 +153,17 @@ function truncatePreview(text, max = 280) {
               </span>
 
               <span class="doc-card__caption">
-                <span class="doc-card__title text-body-2">{{ docTitle(item) }}</span>
+                <span class="doc-card__title text-body-medium">{{ docTitle(item) }}</span>
                 <span
                   v-if="item.createdAt"
-                  class="doc-card__date text-caption text-disabled"
+                  class="doc-card__date text-body-small text-medium-emphasis"
                 >
                   <span class="doc-card__created">Created </span>{{ formatRelativeTime(item.createdAt) }}
                 </span>
               </span>
             </button>
 
-            <div v-if="!filtered.length" class="doc-grid__empty text-body-2 text-disabled">
+            <div v-if="!filtered.length" class="doc-grid__empty text-body-medium text-medium-emphasis">
               No matches
             </div>
           </div>
@@ -274,10 +274,6 @@ function truncatePreview(text, max = 280) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.doc-card__date {
-  font-size: 0.7rem;
 }
 
 /* New tile: dashed, centered plus. */

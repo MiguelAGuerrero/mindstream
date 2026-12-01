@@ -1106,8 +1106,8 @@ defineExpose({ flushText, dismissSelection });
                 size="14"
               />
             </template>
-            <v-list-item-title class="text-body-2 text-truncate">{{ drill.title }}</v-list-item-title>
-            <v-list-item-subtitle class="text-caption">
+            <v-list-item-title class="text-body-medium text-truncate">{{ drill.title }}</v-list-item-title>
+            <v-list-item-subtitle class="text-body-small">
               {{ drill.disposition === "parked" && drill.status !== "resolved" ? "set aside" : THREAD_STATUS_LABEL[drill.status] ?? "" }}<template v-if="drill.caveats"> · {{ drill.caveats }} caveat{{ drill.caveats === 1 ? "" : "s" }}</template>
             </v-list-item-subtitle>
           </v-list-item>
@@ -1142,7 +1142,7 @@ defineExpose({ flushText, dismissSelection });
           </slot>
           <p
             v-if="currentStepTitle && !embedded"
-            class="thinkpad-panel__step-caption text-caption text-medium-emphasis text-truncate"
+            class="thinkpad-panel__step-caption text-body-small text-medium-emphasis text-truncate"
           >
             {{ currentStepTitle }}
           </p>

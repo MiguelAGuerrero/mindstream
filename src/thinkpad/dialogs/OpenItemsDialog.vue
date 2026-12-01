@@ -57,7 +57,7 @@ function dispose(item, kind, target = null) {
 
       <v-card-text class="d-flex flex-column ga-4">
         <section v-if="items.length" class="d-flex flex-column ga-3" aria-label="Open items">
-          <p class="text-overline text-medium-emphasis mb-0">Open · {{ items.length }}</p>
+          <p class="text-label-medium text-medium-emphasis mb-0">Open · {{ items.length }}</p>
           <div v-for="item in items" :key="item.id" class="gate-item">
             <div class="d-flex align-center ga-2 flex-wrap">
               <strong class="gate-item__text">{{ item.text || "Untitled move" }}</strong>
@@ -106,14 +106,14 @@ function dispose(item, kind, target = null) {
           </div>
         </section>
 
-        <p v-else class="text-body-2 mb-0">Every open item has a decision.</p>
+        <p v-else class="text-body-medium mb-0">Every open item has a decision.</p>
 
         <section v-if="decided.length" class="d-flex flex-column ga-2" aria-label="Decided items">
-          <p class="text-overline text-medium-emphasis mb-0">Decided · {{ decided.length }}</p>
+          <p class="text-label-medium text-medium-emphasis mb-0">Decided · {{ decided.length }}</p>
           <div v-for="item in decided" :key="item.id" class="gate-decided">
             <div class="flex-grow-1">
-              <div class="text-body-2">{{ item.text || "Untitled move" }}</div>
-              <div class="text-caption text-medium-emphasis">
+              <div class="text-body-medium">{{ item.text || "Untitled move" }}</div>
+              <div class="text-body-small text-medium-emphasis">
                 {{ decisionLabel(item) }}<span v-if="item.disposition?.note"> · “{{ item.disposition.note }}”</span>
               </div>
             </div>
@@ -123,7 +123,7 @@ function dispose(item, kind, target = null) {
       </v-card-text>
 
       <v-card-actions class="px-6 pb-4">
-        <span v-if="items.length" class="text-body-2 text-warning">{{ items.length }} still to decide</span>
+        <span v-if="items.length" class="text-body-medium text-warning">{{ items.length }} still to decide</span>
         <v-spacer />
         <v-btn variant="text" @click="open = false">Keep working</v-btn>
         <v-btn color="primary" variant="flat" :disabled="!canResolve" @click="emit('resolve')">Resolve</v-btn>

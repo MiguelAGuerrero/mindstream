@@ -56,7 +56,7 @@ function goHome() {
           <v-btn icon="mdi-brain" variant="text" title="Home" aria-label="Home" @click="goHome" />
         </div>
         <div class="ms-appbar-right">
-          <span class="text-subtitle-1 font-weight-medium">Mindstream</span>
+          <span class="text-title-medium font-weight-medium">Mindstream</span>
         </div>
         <!-- Home only: Import a runbook backup, Export a backup (slice 6; no app-wide settings page yet). -->
         <div v-if="isHomeRoute" class="ms-appbar-end">
