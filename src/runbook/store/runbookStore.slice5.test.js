@@ -206,7 +206,11 @@ describe("quiet time", () => {
     try {
       const b = await openPage();
       const s = b.data.runs[runId].sittings;
-      expect(s[0]).toMatchObject({ to: b.data.runs[runId].touchedAt, cut: true });
+      // Closed at the run's last touch, never before the sitting began: starting a run reads the clock for its touch
+      // and then for the sitting, so the two can be a millisecond apart (it failed CI that way, Revision 61).
+      const touched = b.data.runs[runId].touchedAt;
+      const to = Date.parse(touched) < Date.parse(s[0].from) ? s[0].from : touched;
+      expect(s[0]).toMatchObject({ to, cut: true });
     } finally {
       globalThis.Date = RealDate;
       Date.now = real;
