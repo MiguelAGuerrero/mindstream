@@ -52,7 +52,7 @@ Miguel: "natural, intuitive, casual language that guides the user's thinking tow
 3. **Keep *data* and *experiment result* apart.** A tally is data; an experiment result is what a test you set up showed. The YouTube example called "11 of 30 sponsored" an experiment result; it is data (inquiry report, point 5). Fixed in `goals-design.md` §13.
 4. **Reading can give a *source*.** Following a claim back to where it started gives another source; reading starters give `{source}` as well as finding, quote and doubt (inquiry report, point 2).
 5. **Add *aim*** (decided with the review): what a goal sets out to do. Every skeleton takes it, and it was used everywhere without being a type.
-6. **Rename *impression* to *feeling*** (proposed): the review found *impression* would not be read as "how I feel", which is what Miguel described ("a feeling").
+6. **Rename *impression* to *feeling*** (default taken, Revision 52): the review found *impression* would not be read as "how I feel", which is what Miguel described ("a feeling").
 7. **Qualifiers come from the list, never typed.** A typed qualifier ("question · still open") silently breaks matching by name.
 8. **Common qualifiers.** The research kept reaching for the same few "type · word" pairs. They are offered as choices, not typed:
    - `question · sub`, `question · open`, `question · revised`, `question · crux` (what would change your mind)
@@ -514,7 +514,7 @@ Changing ThinkPad's moves is a separate decision, recorded separately.
 
 ## 10. Open questions
 
-1. **Rename *impression* to *feeling*?** (Proposed: yes.)
-2. **Checkpoint A by default:** on, as a one-line offer that fades (proposed), or off until turned on?
+1. **Rename *impression* to *feeling*?** Default taken: yes (Revision 52).
+2. **Checkpoint A by default:** on, as a one-line offer that fades (default taken, Revision 52).
 3. **ThinkPad's moves:** align them with these starters (§8)? Not yet decided.
 4. Grounding: accepted on search summaries for a first version (decided); the sources can be read in full later if the hosts are allowed.

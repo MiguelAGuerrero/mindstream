@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-11-30, Revision 51)
+**Date:** 2026-11-23 (last revised 2026-12-01, Revision 52)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,13 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 52 (2026-12-01): Goals slice 2 built: Goals' domain, with no screen; and defaults taken.** Miguel: "Proceed with reasonable defaults". **Defaults taken** (each open to change): *Goals takes the place of the runbook merge's slice 8* (the creative-pursuit template): its skeletons are that template; *impression* is renamed *feeling*; *checkpoint A* ("a piece came back") is on, as a one-line offer that fades when skipped; *ThinkPad's moves are left as they are* (aligning them with the starters changes another tool, so it waits for a decision); *Goals' slices stay on the branch* (pushing `master` publishes the site, and these are slices of a new tool, not a finished phase). **Built** (`src/goals/`, pure, 27 tests):
+- *The vocabulary* (`vocabulary.js`): six families and 24 types (with *aim*, *strength* and *feeling*), each with a one-line meaning; qualifiers from a list ("question · open"; a typed one is not known); how sure a claim is, from "a hunch, leaning, pretty sure, near certain".
+- *Fit* (`fit.js`): what an open place has (what the routine takes, what the rows before it give) and needs (what the rows after it read and what the routine owes, that nothing else gives); how a routine fits it (what it lacks, what it falls short of); the person's routines for a place, fitting ones first.
+- *Earlier outputs* (`earlier.js`): what earlier runs gave under a type, newest first, with the routine it came from, read from the runs' records.
+- *The goal record* (`goalModel.js`): a goal's aim, kind (make, find, decide), routine and run; open, set aside (Take up as its Undo), done, or removed (never deleted; Restore); outputs recorded as typed words and a link, each a snapshot; Goals' list and Home's rows, each ending by Set aside from the row. `lifecycle.js` classifies every reducer; its own test checks it, until the store (slice 5) joins `src/lifecycle.contract.test.js`.
+**Checked:** `npm test` (1,606). The three helper modules (vocabulary, fit, earlier outputs) were written before their tests, against the project's test-first rule; their tests were written from the design afterwards, and one expectation in them was corrected (an open place's own unread name counts as something the routine asks). **Next:** slice 3, the routine editor learns types and signatures.
 
 **Revision 51 (2026-11-30): Goals slice 1 built: the engine carries a goal's inputs and outputs.** Miguel: "Proceed" (after agreeing to the review's recommendations, Revision 50). No product decision was made. **Built** (in `src/engine/run.ts`, test first, `src/engine/signatures.test.ts`, 21 tests; the ported tests unchanged), all opt-in, so Focus, Routines and every existing routine behave as before:
 - *Declared signatures.* A named routine may hold `sig: { takes, gives }` (Plan edit `signature`, one Undo; renamed with its values; kept by Copy). `callIO` returns it: a call copies in only what the routine takes, hands back only what it gives, including what came from an open place, and its steps read nothing from below that it does not take. A name both taken and given is handed back in place (replaced, not added to).

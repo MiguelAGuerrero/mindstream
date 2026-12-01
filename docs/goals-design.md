@@ -181,9 +181,9 @@ Each change keeps its reason and the run and goal it came from. **Make it a rout
 **Open:**
 
 1. The words: goal / sub-goal / output, and "Goals" as the tool's name?
-2. The type list: *impression* renamed *feeling* (proposed in the library). Anything else missing or wrong?
+2. The type list: *impression* renamed *feeling* (default taken, Revision 52). Anything else missing or wrong?
 3. Types on the wire: do types stay inside Goals and routines (proposed), or does the message between tools carry them?
-4. Does this tool replace slice 8 (the creative-pursuit template)?
+4. Does this tool replace slice 8 (the creative-pursuit template)? Default taken: yes (Revision 52).
 5. A goal's first run: the fitness website (the stated pilot) or the YouTube research document (this example)?
 6. The screen: one step in view with the tree as a cue ("one level in view", identity rule 4), or the tree as the main view? "Focus one step at a time" suggests the first.
 
@@ -226,7 +226,7 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 
 ### Later slices
 
-2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`.
+2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 52): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
 3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read.
 4. **The starters ship**: the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use.
 5. **The Goals page**: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home.
