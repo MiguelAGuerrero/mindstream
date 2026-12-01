@@ -373,10 +373,11 @@ const FLOWS = {
   // Goals slice 5: a goal started and walked away from; the wizard left halfway; a goal removed.
   "a goal started and walked away from is listed on Home, set aside there, and taken up again": async (page) => {
     await startGoal(page, "A song for my sister");
-    await page.getByRole("button", { name: "Begin" }).waitFor({ state: "visible", timeout: 8000 });
+    // (Goals slice 6: a way of working opens on its first step; there is no empty Begin screen.)
+    await page.locator(".goals__part", { hasText: "Shape it" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     let rows = await pickUp(page);
-    check(rows.length === 1 && /^At: Shape it/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
+    check(rows.length === 1 && /^At: Who is “A song for my sister” for/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
     await page.reload();
     await page.waitForTimeout(800);
     check((await pickUp(page)).length === 1, "the goal did not survive a reload");
@@ -385,9 +386,73 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "A song for my sister" }));
     await tap(page, page.getByRole("button", { name: "Take it up again" }));
-    await page.getByRole("button", { name: "Begin" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).length === 1, "the goal is not listed after Take up");
+  },
+
+  "a goal waiting on the world stays on Home as waiting, and It's happened goes on": async (page) => {
+    await startGoal(page, "A short story", "Making something", { done: "it reads aloud in five minutes", limit: "a weekend" });
+    const answer = async (text) => {
+      await page.locator(".goals__step textarea").first().fill(text);
+      await tap(page, page.locator(".goals__step").getByRole("button", { name: /^(Next|It’s happened)$/ }));
+    };
+    await answer("my brother\nthe last story he read me");
+    await answer("an opening\na turn\nan ending");
+    // What "done enough" means and the limits were answered in the wizard: used, not asked again.
+    await page.locator(".goals__about", { hasText: "Using what you said" }).first().waitFor({ state: "visible", timeout: 8000 });
+    await answer("it gets sentimental");
+    await answer("an hour tonight: the whole thing, badly");
+    await page.locator(".goals__waiting").waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.length === 1 && /^Waiting for: Your first go/.test(rows[0]), `expected a waiting row, saw ${JSON.stringify(rows)}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "A short story" }));
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "It’s happened" }));
+    await page.locator(".goals__step textarea").first().waitFor({ state: "visible", timeout: 8000 });
+    // Typed and walked away from: kept.
+    await page.locator(".goals__step textarea").first().fill("a voice memo, three minutes");
+    await page.waitForTimeout(900);
+    await page.reload();
+    await page.locator(".goals__step textarea").first().waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".goals__step textarea").first().inputValue()) === "a voice memo, three minutes", "what was typed was lost on a reload");
+  },
+
+  // Goals slice 6b: Change how this goes, left halfway and then kept; Undo takes it back.
+  "Change how this goes, left halfway, changes nothing; kept, the goal meets it next; Undo takes it back": async (page) => {
+    await startGoal(page, "A song for my sister");
+    const step = page.locator(".goals__step .goals__words");
+    const first = await step.innerText();
+    const open = async () => {
+      await tap(page, page.getByRole("button", { name: "More for this goal" }));
+      await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Change how this goes" }));
+    };
+    const dialog = page.locator(".v-dialog");
+    await open();
+    await tap(page, dialog.getByText("Ask something extra here, every time"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await dialog.getByLabel("The question").fill("What would she hum along to?");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    check((await step.innerText()) === first, "a change left halfway changed the step");
+    await open();
+    await tap(page, dialog.getByText("Ask something extra here, every time"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await dialog.getByLabel("The question").fill("What would she hum along to?");
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await dialog.locator(".goals__row--changed", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await page.locator(".goals__step textarea").first().fill("the lullaby");
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next" }));
+    await page.locator(".goals__step .goals__words", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
+    // Undo of a change: from the notice of the next change, here a skip.
+    await open();
+    await tap(page, dialog.getByText("Skip it from now on"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.locator(".goals__step .goals__words", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
 
   "Start a goal left halfway makes nothing": async (page) => {
@@ -919,7 +984,7 @@ async function newRoutine(page, name, steps) {
 }
 
 /** Goals: Start a goal through the wizard (aim, kind, the rest skipped), ending on the goal's first step. */
-async function startGoal(page, aim, kind = "Making something") {
+async function startGoal(page, aim, kind = "Making something", { done = "", limit = "" } = {}) {
   await page.goto(`${BASE}/goals`);
   await tap(page, page.getByRole("button", { name: "Start a goal" }));
   const dialog = page.locator(".v-dialog");
@@ -927,6 +992,14 @@ async function startGoal(page, aim, kind = "Making something") {
   await tap(page, dialog.getByRole("button", { name: "Next" }));
   await tap(page, dialog.getByText(kind));
   await tap(page, dialog.getByRole("button", { name: "Next" }));
+  if (done) {
+    await dialog.locator("textarea").first().fill(done);
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+  }
+  if (limit) {
+    await dialog.locator("input").first().fill(limit);
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+  }
   for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
   await tap(page, dialog.getByRole("button", { name: "Start" }));
   await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });

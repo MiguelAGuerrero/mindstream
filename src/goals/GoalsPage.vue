@@ -11,6 +11,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
+import { ANSWER_KINDS, CHANGES, changeTarget, previewChange, rowTarget } from "./change";
 import { goalsView } from "./goalModel";
 import { SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
@@ -98,6 +99,7 @@ watch(
     if (!loaded.value || !g?.runId || g.status !== "open") return;
     const run = readRun(rb.data, g.runId);
     if (run && !run.endedAt && run.status !== "running") rb.resumeRun({ runId: g.runId, putDown: true });
+    settle();
   },
   { immediate: true },
 );
@@ -108,14 +110,127 @@ function keepAnswer() {
   const items = v.field.list ? text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : undefined;
   rb.typeValue({ runId: v.runId, item: v.step.itemId, name: v.field.name, text, ...(items && { items }) });
 }
+// Kept as it is typed (Goals slice 6): Back or a reload loses nothing.
+let typing = null;
+watch(answer, () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    const v = view.value;
+    if (v?.field && answer.value.trim() !== (v.field.items.length ? v.field.items.join("\n") : v.field.text)) keepAnswer();
+  }, 600);
+});
+// What was used without asking again (the wizard's answers), said on the next screen.
+const used = ref([]);
+/**
+ * Goals slice 6: what keeps nothing is passed for the person — a way of working is begun (its first step says what it
+ * is for), a list is gone into, and a question the wizard already answered takes that answer.
+ */
+function settle() {
+  const usedNow = [];
+  for (let i = 0; i < 12; i++) {
+    const v = view.value;
+    if (!v || v.ended) break;
+    if (v.canBegin) rb.stepIn({ runId: v.runId });
+    else if (v.step.kind === "each") rb.nextStep({ runId: v.runId });
+    else if (v.field && !v.field.text && !v.field.items.length && goal.value?.answers?.[v.field.name]) {
+      const text = goal.value.answers[v.field.name];
+      rb.typeValue({ runId: v.runId, item: v.step.itemId, name: v.field.name, text });
+      rb.nextStep({ runId: v.runId });
+      usedNow.push(`${v.field.label}: “${text}”`);
+    } else break;
+  }
+  if (usedNow.length) used.value = usedNow;
+}
 function goOn() {
   const v = view.value;
   if (!v) return;
-  if (v.canBegin) return said(rb.stepIn({ runId: v.runId }));
-  keepAnswer();
-  said(rb.nextStep({ runId: v.runId }));
-  if (readRun(rb.data, v.runId)?.endedAt) said(goals.finishGoal({ id: goalId.value }), "Done. What it gave you is kept with the goal.");
+  clearTimeout(typing);
+  used.value = [];
+  if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
+  else {
+    keepAnswer();
+    said(rb.nextStep({ runId: v.runId }));
+  }
+  if (readRun(rb.data, v.runId)?.endedAt) return said(goals.finishGoal({ id: goalId.value }), "Done. What it gave you is kept with the goal.");
+  settle();
 }
+// ── Change how this goes (wizard 2, Goals slice 6b) ──
+const changing = reactive({ open: false, at: 0, target: null, picked: "", kind: "", text: "", lines: "", type: "finding", why: "" });
+const steps = computed(() => {
+  const needs = CHANGES.find((c) => c.kind === changing.kind)?.needs;
+  return [...(changing.fromPlan ? ["pick"] : []), "what", ...(needs ? ["detail"] : []), "preview"];
+});
+const changeAt = computed(() => steps.value[changing.at]);
+const planRows = computed(() => {
+  const g = goal.value;
+  if (!g || !loaded.value) return [];
+  return (rb.data.routines[g.routineId]?.items ?? []).map((i) => rowTarget(rb.data, g.routineId, i.id)).filter(Boolean);
+});
+/** From a step: that step. From a finished goal: a step of its plan, chosen first. */
+function startChange() {
+  const v = view.value;
+  const t = v && !v.ended && goal.value?.status === "open" ? changeTarget(rb.data, goal.value.runId) : null;
+  Object.assign(changing, { open: true, at: 0, target: t, fromPlan: !t, picked: "", kind: "", text: "", lines: "", type: "finding", why: "" });
+}
+watch(
+  () => changing.picked,
+  (i) => {
+    if (changing.fromPlan) changing.target = planRows.value[Number(i)] ?? null;
+  },
+);
+watch(
+  () => changing.kind,
+  (k) => {
+    if (k === "reword") changing.text = changing.target?.text ?? "";
+    if (k === "split") changing.lines = changing.target?.text ? `${changing.target.text}\n` : "";
+  },
+);
+const changeSpec = computed(() => ({ kind: changing.kind, text: changing.text, lines: changing.lines.split(/\r?\n/), type: changing.type }));
+let previewN = 0;
+const preview = computed(() => (changing.target && changing.kind && changeAt.value === "preview" ? previewChange(rb.data, changing.target, changeSpec.value, { now: new Date().toISOString(), id: () => `preview${++previewN}` }) : []));
+const canGoOnChange = computed(() => {
+  const at = changeAt.value;
+  if (at === "pick") return !!changing.target;
+  if (at === "what") return !!changing.kind;
+  if (at === "detail") return changing.kind === "split" ? changing.lines.split(/\r?\n/).filter((l) => l.trim()).length >= 2 : !!changing.text.trim();
+  return preview.value.length > 0;
+});
+const lastChange = ref(false);
+function keepChange() {
+  const r = goals.changeHowItGoes({ id: goalId.value, target: changing.target, change: changeSpec.value, why: changing.why });
+  if (!r?.ok) return said(r);
+  changing.open = false;
+  lastRemoved.value = null;
+  lastChange.value = true;
+  notice.value = r.said;
+  settle();
+}
+function undoChange() {
+  rb.undoLast();
+  lastChange.value = false;
+  notice.value = "";
+}
+/** What the finished goal's last step said you'd do differently. */
+const differently = computed(() => {
+  const run = goal.value?.runId && loaded.value ? rb.data.runs[goal.value.runId] : null;
+  return (run?.record?.values ?? []).filter((x) => x.name === "doubt · method" && Array.isArray(x.items)).flatMap((x) => x.items);
+});
+/** Look underneath: the way of working the step is in, else the goal's own routine. */
+const underneath = computed(() => {
+  const t = view.value && !view.value.ended && goal.value?.runId ? changeTarget(rb.data, goal.value.runId) : null;
+  return { name: "workflows", query: { id: t?.wayId ?? goal.value?.routineId, goal: goal.value?.id } };
+});
+
+/** Coming back after a while: the last thing written, and when. */
+const lastTime = computed(() => {
+  const run = goal.value?.runId && loaded.value ? rb.data.runs[goal.value.runId] : null;
+  const at = run?.touchedAt ? Date.parse(run.touchedAt) : NaN;
+  if (!run || !Number.isFinite(at) || Date.now() - at < 3 * 3600 * 1000) return "";
+  const last = (run.record?.values ?? []).filter((x) => Array.isArray(x.items) && x.items.length).at(-1);
+  const days = Math.round((Date.now() - at) / 86400000);
+  const when = days <= 0 ? "earlier today" : days === 1 ? "yesterday" : `${days} days ago`;
+  return last ? `Last time (${when}) you wrote: “${last.items.join(", ")}”` : `Last time: ${when}`;
+});
 function goBack() {
   if (view.value?.canBack) said(rb.backTo({ runId: view.value.runId }));
 }
@@ -124,6 +239,7 @@ const nextLabel = computed(() => {
   if (!v) return "Next";
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
+  if (v.step.kind === "wait") return "It’s happened";
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
@@ -170,6 +286,13 @@ function takeUp(id) {
             </li>
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
+          <template v-if="differently.length">
+            <h2 class="goals__label">You said you’d do differently</h2>
+            <ul class="goals__list">
+              <li v-for="(d, i) in differently" :key="i" class="goals__row">{{ d }}</li>
+            </ul>
+            <v-btn class="mt-3" color="primary" variant="flat" @click="startChange">Change how it goes next time</v-btn>
+          </template>
         </section>
 
         <template v-else-if="goal.status === 'aside'">
@@ -177,10 +300,14 @@ function takeUp(id) {
           <v-btn color="primary" variant="flat" @click="takeUp(goal.id)">Take it up again</v-btn>
         </template>
 
-        <section v-else-if="view" class="goals__step" aria-label="This step">
-          <p class="goals__words">{{ view.step.text }}</p>
+        <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
+        <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
+          <p v-if="view.partAbout" class="goals__part">{{ view.path.at(-1) }}: {{ view.partAbout }}</p>
+          <p v-for="u in used" :key="u" class="goals__about">Using what you said. {{ u }}</p>
+          <p class="goals__words"><span v-if="view.step.kind === 'wait'" class="goals__waiting">Waiting for: </span>{{ view.step.text }}</p>
           <p v-if="view.step.about" class="goals__about">{{ view.step.about }}</p>
-          <dl class="goals__io">
+          <p v-if="view.step.kind === 'wait'" class="goals__about">Do it outside the app, then come back. It stays on Home{{ view.step.since ? ` (waiting since ${new Date(view.step.since).toLocaleDateString()})` : "" }}.</p>
+          <dl v-if="view.step.kind !== 'wait'" class="goals__io">
             <template v-if="view.startsFrom.length">
               <dt>Starts from</dt>
               <dd>{{ view.startsFrom.join(", ") }}</dd>
@@ -216,6 +343,7 @@ function takeUp(id) {
               <span class="goals__row-words">{{ p.text }}</span>
               <span v-if="p.about" class="goals__row-note">{{ p.about }}</span>
             </li>
+            <li v-for="(c, i) in goal.changes ?? []" :key="`c${i}`" class="goals__row goals__row-note">Changed: {{ c.what }}<template v-if="c.why"> — {{ c.why }}</template></li>
           </ol>
           <!-- One primary action in view (Revision 56): the rest behind ⋯. -->
           <v-menu location="top end">
@@ -223,7 +351,8 @@ function takeUp(id) {
               <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
             </template>
             <v-list density="compact">
-              <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="{ name: 'workflows', query: { id: goal.routineId } }" />
+              <v-list-item v-if="goal.status !== 'removed'" title="Change how this goes…" @click="startChange" />
+              <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="underneath" />
               <v-list-item v-if="goal.status === 'open'" title="Set aside" @click="setAside(goal.id)" />
               <v-list-item v-if="goal.status !== 'removed'" title="Remove" @click="remove(goal.id)" />
             </v-list>
@@ -312,10 +441,75 @@ function takeUp(id) {
       </v-card>
     </v-dialog>
 
-    <v-snackbar :model-value="!!notice" :timeout="5000" location="top" @update:model-value="(v) => { if (!v) notice = ''; }">
+    <!-- Change how this goes: one question per screen; nothing changes until Keep. -->
+    <v-dialog v-model="changing.open" max-width="560" scrollable scrim="rgba(0,0,0,0.35)">
+      <v-card rounded="lg" variant="outlined" aria-label="Change how this goes">
+        <v-card-title class="px-6 pt-6 pb-0 text-wrap">Change how this goes</v-card-title>
+        <p class="px-6 goals__count">{{ changing.at + 1 }} of {{ steps.length }}</p>
+        <v-card-text class="px-6 py-3">
+          <template v-if="changeAt === 'pick'">
+            <p class="goals__q">Which part?</p>
+            <v-radio-group v-model="changing.picked" hide-details>
+              <v-radio v-for="(t, i) in planRows" :key="t.item" :value="String(i)" :label="t.text" />
+            </v-radio-group>
+          </template>
+          <template v-else-if="changeAt === 'what'">
+            <p class="goals__about mb-2">“{{ changing.target?.text }}”</p>
+            <p class="goals__q">What do you want to change?</p>
+            <v-radio-group v-model="changing.kind" hide-details>
+              <v-radio v-for="c in CHANGES" :key="c.kind" :value="c.kind" :label="c.label" />
+            </v-radio-group>
+          </template>
+          <template v-else-if="changeAt === 'detail'">
+            <template v-if="changing.kind === 'extra'">
+              <p class="goals__q">What should it ask, every time?</p>
+              <v-textarea v-model="changing.text" label="The question" variant="outlined" rows="2" auto-grow hide-details autofocus />
+              <p class="goals__q mt-4">What will the answer be?</p>
+              <v-radio-group v-model="changing.type" hide-details>
+                <v-radio v-for="k in ANSWER_KINDS" :key="k.type" :value="k.type" :label="k.label" />
+              </v-radio-group>
+            </template>
+            <template v-else-if="changing.kind === 'reword'">
+              <p class="goals__q">How should it say it?</p>
+              <v-textarea v-model="changing.text" label="In your words" variant="outlined" rows="2" auto-grow hide-details autofocus />
+            </template>
+            <template v-else-if="changing.kind === 'split'">
+              <p class="goals__q">What are the smaller steps? One per line.</p>
+              <v-textarea v-model="changing.lines" label="One per line" variant="outlined" rows="3" auto-grow hide-details autofocus />
+            </template>
+            <template v-else>
+              <p class="goals__q">What do you wait for first?</p>
+              <v-text-field v-model="changing.text" label="For example: a walk to think it over" variant="outlined" hide-details autofocus />
+            </template>
+          </template>
+          <template v-else>
+            <p class="goals__q">Here’s how “{{ changing.target?.way }}” will go.</p>
+            <ol class="goals__list">
+              <li v-for="(p, i) in preview" :key="i" class="goals__row" :class="{ 'goals__row--changed': p.changed }">
+                <span class="goals__row-words">{{ p.text }}</span>
+                <span v-if="p.here" class="goals__row-note">You’re here</span>
+                <span v-if="p.changed" class="goals__row-note">Changed</span>
+              </li>
+            </ol>
+            <p class="goals__about">{{ changing.kind === "wait" || changing.fromPlan ? "From the next time this comes up" : "From now on" }}, here and in every goal that uses “{{ changing.target?.way }}”.</p>
+            <v-text-field v-model="changing.why" label="Why? (you can skip this)" variant="outlined" hide-details class="mt-3" />
+          </template>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-btn variant="text" @click="changing.open = false">Cancel</v-btn>
+          <v-spacer />
+          <v-btn v-if="changing.at > 0" variant="text" @click="changing.at--">Back</v-btn>
+          <v-btn v-if="changeAt === 'preview'" color="primary" variant="flat" :disabled="!canGoOnChange" @click="keepChange">Keep</v-btn>
+          <v-btn v-else color="primary" variant="flat" :disabled="!canGoOnChange" @click="changing.at++">Next</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-snackbar :model-value="!!notice" :timeout="6000" location="top" @update:model-value="(v) => { if (!v) { notice = ''; lastChange = false; } }">
       {{ notice }}
       <template #actions>
         <v-btn v-if="lastRemoved" variant="text" color="primary" @click="undoRemove">Undo</v-btn>
+        <v-btn v-else-if="lastChange" variant="text" color="primary" @click="undoChange">Undo</v-btn>
       </template>
     </v-snackbar>
   </v-main>
@@ -354,6 +548,9 @@ function takeUp(id) {
 .goals__plan { flex: 1 0 100%; order: 3; }
 .goals__done { margin-top: 12px; }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
+.goals__part { margin: 0 0 8px; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.goals__waiting { color: rgb(var(--v-theme-primary)); }
+.goals__row--changed .goals__row-words { font-weight: 600; }
 .goals__choice { display: flex; flex-direction: column; padding: 4px 0; }
 .goals__choice span { font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 </style>

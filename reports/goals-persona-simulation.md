@@ -66,3 +66,15 @@ The plan was "Change how this goes" (wizard 2) and checkpoints A and C. The simu
 - "What would you do differently?" leads into it; checkpoint A ("a piece came back") and C ("I'm stuck") follow the same wizard.
 
 **Later:** changing a goal's kind, or a finding-out part inside a making goal (Rosa); the plan showing the person's own pieces and how many are left (Priya, Tom); earlier answers offered to a new goal (Dev); a voice memo or photo as an answer (Maya; outputs are words and a link by decision).
+
+## After slice 6 (Revision 60)
+
+Re-recorded the same way, with the same answers (`goals-sim/screens-*-after-slice6.md`):
+
+| Goal | Screens before → after | Screens that keep nothing | Waits |
+|---|---|---|---|
+| Make something | 47 → 26 (24 in the app: the wizard's two answers are used) | 17 → 0 | 2 |
+| Find something out | 124 → 51 | 73 → 0 | 1 |
+| Decide something | 36 → 27 | 10 → 0 | 3 |
+
+Addressed: findings 1 to 7 (6a), and the first five rows of the change table (6b: skip, ask extra, say differently, split, earlier, later, wait first). Not yet: "do this part a different way", checkpoints A and C, findings 8 to 10.
