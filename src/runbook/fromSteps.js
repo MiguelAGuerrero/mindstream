@@ -44,6 +44,20 @@ export function markDecisions(data, seq, steps, env) {
 export function stepsInto(data, seq, item, steps, env) {
   const list = cleanSteps(steps);
   if (!list.length) return refused(data, "empty");
+  // A focus (a one-step task) broken down becomes its steps, one level: the
+  // step is reworded to the first and the rest follow it, so the run's name is
+  // not repeated as a step above them (Revision 60).
+  const own = readRoutine(data, seq);
+  const only = own?.task && own.items.length === 1 && own.items[0].id === item && !own.items[0].ref ? own.items[0] : null;
+  if (only) {
+    let next = editRoutine(data, seq, { kind: "reword", item, text: list[0].prompt }, env());
+    if (!next.ok) return refused(data, next.reason ?? "cannot");
+    for (const s of list.slice(1)) {
+      next = editRoutine(next.data, seq, { kind: "addStep", text: s.prompt }, env());
+      if (!next.ok) return refused(data, next.reason ?? "cannot");
+    }
+    return { ok: true, data: markDecisions(next.data, seq, list, env), seq };
+  }
   const r = editRoutine(data, seq, { kind: "breakDown", item, steps: list.map((s) => s.prompt) }, env());
   if (!r.ok) return refused(data, r.reason ?? "cannot");
   const sub = readRoutine(r.data, seq)?.items.find((i) => i.id === item)?.ref;

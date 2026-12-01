@@ -18,7 +18,7 @@ import { asksOf } from "../runbook/asks";
 import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
-import RunTrail from "./components/RunTrail.vue";
+import RunOutline from "./components/RunOutline.vue";
 import RunCard from "./components/RunCard.vue";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
@@ -52,8 +52,8 @@ const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
 const showCard = computed(() => !!card.value);
-// A request waiting to be started is shown alone: never over another run's steps (Revision 56).
-const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0 && !handoff.pending.value);
+// The run is shown as one outline with the card inside it (Revision 60); expanded, the card alone.
+const showOutline = computed(() => !focusUi.expanded && !!trailSteps.value?.rows.length);
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -181,6 +181,43 @@ function handleDecomposeSource(kind) {
   decomposing.value = false;
   handleAskForSteps(kind);
 }
+// The card's props and listeners, the same inside the outline or alone.
+const cardKey = computed(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}:${card.value.each?.n ?? 0}` : ""));
+const cardProps = computed(() => ({
+  card: card.value,
+  expanded: focusUi.expanded,
+  asks: waitingAsks.value,
+  given: given.value,
+  backTo: backTo.value?.name ?? "",
+  canAsk: handoff.askOptions.value.length > 0,
+  decomposing: decomposing.value,
+  stepSources: { pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value },
+}));
+const cardOn = {
+  next: () => handleNext(),
+  back: () => said(rb.backTo({ runId: card.value.runId })),
+  "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
+  "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
+  decompose: () => { decomposing.value = true; },
+  "decompose-submit": (text) => handleDecomposeSubmit(text),
+  "decompose-cancel": () => { decomposing.value = false; },
+  "decompose-source": (kind) => handleDecomposeSource(kind),
+  pause: () => handlePause(),
+  end: () => { ending.value = true; },
+  send: () => { sendText.value = card.value.step.words; },
+  "toggle-expand": () => { focusUi.expanded = !focusUi.expanded; },
+  "dismiss-reason": () => rb.setPauseReason({ runId: card.value.runId, text: "" }),
+  "open-ask": (id) => handleOpenAsk(id),
+  "stop-ask": (id) => handleStopAsk(id),
+  ask: () => { asking.value = true; },
+  give: () => { giving.value = true; },
+  "remove-given": (id) => handleRemoveGiven(id),
+  "back-to-asker": () => backTo.value && router.push(backTo.value.route),
+  type: (e) => handleType(e),
+  choose: (o) => handleChoose(o),
+  "take-part": (part) => handleTakePart(part),
+};
+
 // Pause at once, with Undo on the notice; a note can be added on the paused run's card.
 function handlePause() {
   const c = card.value;
@@ -387,7 +424,6 @@ function handleUndo() {
       class="session-runner__stage"
       :class="{
         'session-runner__stage--railed': !isStackView && rows.length,
-        'session-runner__stage--paneled': showTrailPanel,
       }"
     >
       <ContextRail
@@ -398,17 +434,6 @@ function handleUndo() {
         @update-waiting-on="handleUpdateWaitingOn"
       />
 
-      <RunTrail
-        v-if="showTrailPanel"
-        :cards="trailCards"
-        :steps="trailSteps"
-        :can-save="handoff.canSaveSteps.value"
-        :can-edit="!!card?.editable"
-        @jump="handleJump"
-        @restart="handleRestart"
-        @edit="openRoutine(card.routineId)"
-        @save-workflow="handleSaveAsWorkflow"
-      />
 
       <div class="session-runner__main">
         <!-- Waits for load: the run it makes must not be put down by reading what is saved. -->
@@ -423,41 +448,29 @@ function handleUndo() {
 
         <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routines="openRoutine()" />
 
-        <Transition v-else-if="showCard" name="focus-pop" mode="out-in">
-          <RunCard
-            :key="`${card.runId}:${card.step.itemId}:${card.depth}:${card.each?.n ?? 0}`"
-            :card="card"
-            :expanded="focusUi.expanded"
-            :asks="waitingAsks"
-            :given="given"
-            :back-to="backTo?.name ?? ''"
-            :can-ask="handoff.askOptions.value.length > 0"
-            @next="handleNext"
-            @back="said(rb.backTo({ runId: card.runId }))"
-            @step-in="said(rb.stepIn({ runId: card.runId }))"
-            @step-out="said(rb.doneLevel({ runId: card.runId }))"
-            :decomposing="decomposing"
-            :step-sources="{ pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value }"
-            @decompose="decomposing = true"
-            @decompose-submit="handleDecomposeSubmit"
-            @decompose-cancel="decomposing = false"
-            @decompose-source="handleDecomposeSource"
+        <template v-else-if="showCard">
+          <!-- The run as one outline; the step it is on opens in place as the card (Revision 60). -->
+          <RunOutline
+            v-if="showOutline"
+            :name="trailSteps.name"
+            :rows="trailSteps.rows"
+            :can-save="handoff.canSaveSteps.value"
+            :can-edit="!!card?.editable"
+            @jump="handleJump"
+            @restart="handleRestart"
+            @edit="openRoutine(card.routineId)"
+            @save-workflow="handleSaveAsWorkflow"
             @pause="handlePause"
             @end="ending = true"
-            @send="sendText = card.step.words"
-            @toggle-expand="focusUi.expanded = !focusUi.expanded"
-            @dismiss-reason="rb.setPauseReason({ runId: card.runId, text: '' })"
-            @open-ask="handleOpenAsk"
-            @stop-ask="handleStopAsk"
-            @ask="asking = true"
-            @give="giving = true"
-            @remove-given="handleRemoveGiven"
-            @back-to-asker="backTo && router.push(backTo.route)"
-            @type="handleType"
-            @choose="handleChoose"
-            @take-part="handleTakePart"
-          />
-        </Transition>
+          >
+            <template #here>
+              <RunCard :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
+            </template>
+          </RunOutline>
+          <Transition v-else name="focus-pop" mode="out-in">
+            <RunCard :key="cardKey" v-bind="cardProps" v-on="cardOn" />
+          </Transition>
+        </template>
 
         <div v-else-if="loaded" class="session-runner__pick">
           <ContextBoard v-if="isStackView && rows.length" :columns="columns" @switch="handleSwitch" @new="openComposer('new')" @update-waiting-on="handleUpdateWaitingOn" />

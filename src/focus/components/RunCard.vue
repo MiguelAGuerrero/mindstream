@@ -34,6 +34,8 @@ const props = defineProps({
   canAsk: { type: Boolean, default: false },
   /** Decompose is open in the card (Revision 56): its smaller steps are typed under the step. */
   decomposing: { type: Boolean, default: false },
+  /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
+  inline: { type: Boolean, default: false },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
 });
@@ -104,8 +106,8 @@ function submitParts() {
   <div class="srun-wrap">
     <v-card class="srun-note" rounded="lg">
       <!-- trail + level controls -->
-      <div class="srun-top">
-        <div class="srun-trail" :title="c.trail">{{ c.trail }}</div>
+      <div v-if="!inline" class="srun-top">
+        <div v-if="!inline" class="srun-trail" :title="c.trail">{{ c.trail }}</div>
         <v-spacer />
         <v-btn icon="mdi-pause-circle-outline" size="small" variant="text" aria-label="Pause" title="Pause (it stays on the queue)" @click="emit('pause')" />
         <v-menu location="bottom end" offset="4">
@@ -257,10 +259,22 @@ function submitParts() {
 
       <div class="srun-moves" role="group" aria-label="Moves">
         <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
-        <v-btn v-if="c.moves.stepOut" size="small" variant="text" prepend-icon="mdi-arrow-up" :title="`Leave ${c.moves.stepOut.name}`" @click="emit('step-out')">Step out</v-btn>
+        <v-btn v-if="c.moves.stepOut" class="srun-finish" size="small" variant="text" prepend-icon="mdi-check-all" :title="`Finish ${c.moves.stepOut.name} here, even with steps left`" @click="emit('step-out')">Finish {{ c.moves.stepOut.name }}</v-btn>
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
         <v-btn v-if="c.canDecompose && !decomposing" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Decompose</v-btn>
         <v-btn v-if="backTo" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="emit('back-to-asker')">Back to {{ backTo }}</v-btn>
+        <v-spacer v-if="inline" />
+        <v-menu v-if="inline" location="bottom end" offset="4">
+            <template #activator="{ props: moreProps }">
+              <v-btn icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this step" title="More" v-bind="moreProps" />
+            </template>
+            <v-list density="compact" min-width="220">
+              <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
+              <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
+              <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
+              <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
+            </v-list>
+          </v-menu>
       </div>
 
       <div v-if="!decomposing" class="srun-resolve-row">
@@ -273,6 +287,17 @@ function submitParts() {
 </template>
 
 <style scoped>
+/* Long words stay inside the card: a waiting chip is cut short, never wider
+   than the screen (Revision 60). */
+.srun-wrap, .srun-note { min-width: 0; max-width: 100%; }
+.srun-ask { max-width: 100%; }
+.srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }
+.srun-ask__text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A long level name is cut, not pushed off the card. */
+.srun-finish { max-width: 100%; }
+.srun-finish :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* The card sits at the top, where the eye starts (Revision 56); it no longer
    floats in the middle of the screen. */
 .srun-wrap {
@@ -344,7 +369,7 @@ function submitParts() {
 }
 
 .srun-trail {
-  /* Hidden when the RunTrail panel is showing the same ancestors in full;
+  /* Hidden inside the run's outline, which names the levels;
      FocusRunnerPage's @container block owns that decision and hands the answer
      down as a custom property. The fallback keeps the trail visible in rail
      view and anywhere the variable was never declared. */
