@@ -26,14 +26,17 @@ const MAX_WORDS = 4000;
 export const STARTS_A_GOAL = Object.freeze(["aim · revised", "question · revised"]);
 
 /** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId, answers, cameFrom } = {}, { now, makeId }) {
+export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
   if (!words || !KINDS.includes(kind) || !routineId) return { goals, id: undefined };
   const id = makeId();
   const kept = answers && typeof answers === "object" && Object.keys(answers).length ? { answers: { ...answers } } : {};
   // A goal started from what another goal gave (its changed aim, a better question) remembers which one.
   const from = cameFrom && own(goals, cameFrom) ? { cameFrom } : {};
-  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from }), id };
+  // A goal worked out as part of another goal's step (Revision 66) remembers the goal, the step's place and its question:
+  // what it gives when done is offered there.
+  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }) } } : {};
+  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part }), id };
 }
 
 /** The run that carries the goal out. */
@@ -133,6 +136,32 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
   if (!g || !w) return goals;
   const note = { at: now, what: w, ...(String(way ?? "").trim() && { way: String(way).trim() }), ...(String(why ?? "").trim() && { why: String(why).trim().slice(0, MAX_WORDS) }) };
   return put(goals, { ...g, changes: [...(Array.isArray(g.changes) ? g.changes : []), note] });
+}
+
+/** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
+const PRODUCT = Object.freeze({ decide: ["decision"], find: ["claim", "piece"], make: ["piece"] });
+const gaveOf = (g) => {
+  if (g.status !== "done") return "";
+  for (const type of PRODUCT[g.kind] ?? []) {
+    const o = g.outputs.filter((x) => x.type === type && x.words).at(-1);
+    if (o) return o.words;
+  }
+  return g.outputs.filter((x) => x.words).at(-1)?.words ?? "";
+};
+
+/** The goals worked out as part of this goal's step (`key`: the step's place), oldest first; removed ones are left out. `gave`: what a finished one hands back. */
+export function partsAt(goals, parentId, key) {
+  return Object.values(goals ?? {})
+    .filter((g) => g.partOf?.goal === parentId && g.partOf.key === key && g.status !== "removed")
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+    .map((g) => ({ id: g.id, aim: g.aim, kind: g.kind, status: g.status, gave: gaveOf(g) }));
+}
+
+/** The goal this one is part of, with the question it is working out; null when it is a goal of its own (or its parent is gone). */
+export function partOfGoal(goals, id) {
+  const g = own(goals, id);
+  const parent = g?.partOf ? own(goals, g.partOf.goal) : undefined;
+  return parent && parent.status !== "removed" ? { goal: parent, ask: g.partOf.ask ?? "" } : null;
 }
 
 const ORDER = { open: 0, aside: 1, done: 2 };

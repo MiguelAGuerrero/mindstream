@@ -8,6 +8,8 @@ import {
   finishGoal,
   goalsView,
   noteStep,
+  partsAt,
+  partOfGoal,
   writtenSoFar,
   openLoopsForGoals,
   recordOutput,
@@ -180,5 +182,49 @@ describe("a goal started from what another gave", () => {
     expect(second.goals[second.id].cameFrom).toBe(first.id);
     const third = createGoal(second.goals, { aim: "Another", kind: "make", routineId: "R", cameFrom: "nope" }, env());
     expect(third.goals[third.id].cameFrom).toBeUndefined();
+  });
+});
+
+// Review gap 10, roadmap Revision 66: a goal may hold sub-goals of any kind, and each one's output feeds its parent.
+describe("a goal worked out as part of another goal's step", () => {
+  const parentAndChild = (kind = "decide") => {
+    const p = made(fresh(), { aim: "A page for my pottery classes", kind: "make", routineId: "R" });
+    const c = createGoal(p.goals, { aim: "Which booking tool?", kind, routineId: "R2", partOf: { goal: p.id, key: "Make something|s3", ask: "How will people book?" } }, env());
+    return { goals: c.goals, parent: p.id, child: c.id };
+  };
+  it("remembers the goal and the step it is part of, when that goal is there", () => {
+    const { goals, parent, child } = parentAndChild();
+    expect(goals[child].partOf).toEqual({ goal: parent, key: "Make something|s3", ask: "How will people book?" });
+    expect(partOfGoal(goals, child)).toMatchObject({ goal: goals[parent], ask: "How will people book?" });
+    const orphan = createGoal(goals, { aim: "x", kind: "find", routineId: "R", partOf: { goal: "nope", key: "k" } }, env());
+    expect(orphan.goals[orphan.id].partOf).toBeUndefined();
+    expect(partOfGoal(goals, parent)).toBeNull();
+  });
+  it("is listed at its parent's step while open, and gives its output there when done", () => {
+    let { goals, parent, child } = parentAndChild();
+    expect(partsAt(goals, parent, "Make something|s3")).toEqual([{ id: child, aim: "Which booking tool?", kind: "decide", status: "open", gave: "" }]);
+    expect(partsAt(goals, parent, "Make something|other")).toEqual([]);
+    goals = recordOutput(goals, { id: child, type: "next step", words: "Sign up for the free plan" }, env());
+    goals = recordOutput(goals, { id: child, type: "decision", words: "The calendar tool, because it is free" }, env());
+    goals = finishGoal(goals, { id: child }, env());
+    expect(partsAt(goals, parent, "Make something|s3")).toEqual([{ id: child, aim: "Which booking tool?", kind: "decide", status: "done", gave: "The calendar tool, because it is free" }]);
+  });
+  it("what it gives is what its kind produces: a claim for finding out, the piece for making; else the last thing kept", () => {
+    let f = parentAndChild("find");
+    f.goals = recordOutput(f.goals, { id: f.child, type: "claim", words: "Most people book by phone" }, env());
+    f.goals = recordOutput(f.goals, { id: f.child, type: "question · open", words: "And in summer?" }, env());
+    f.goals = finishGoal(f.goals, { id: f.child }, env());
+    expect(partsAt(f.goals, f.parent, "Make something|s3")[0].gave).toBe("Most people book by phone");
+    let m = parentAndChild("make");
+    m.goals = recordOutput(m.goals, { id: m.child, type: "next step", words: "Print it" }, env());
+    m.goals = finishGoal(m.goals, { id: m.child }, env());
+    expect(partsAt(m.goals, m.parent, "Make something|s3")[0].gave).toBe("Print it");
+  });
+  it("a removed part is no longer listed; a removed parent leaves the part a goal of its own", () => {
+    let { goals, parent, child } = parentAndChild();
+    expect(partsAt(removeGoal(goals, { id: child }, env()), parent, "Make something|s3")).toEqual([]);
+    goals = removeGoal(goals, { id: parent }, env());
+    expect(partOfGoal(goals, child)).toBeNull();
+    expect(goals[child].status).toBe("open");
   });
 });

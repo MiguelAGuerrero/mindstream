@@ -514,6 +514,55 @@ const FLOWS = {
     check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
   },
 
+  // Revision 66 (review gap 10): a step worked out as a goal of its own, of another kind; what it gives comes back.
+  "a step worked out as its own goal: backing out makes nothing, both goals can be ended from Home, and what it gives comes back to the step": async (page) => {
+    await startGoal(page, "A page for my pottery classes");
+    const step = page.locator(".goals__step");
+    const asked = (await step.locator(".goals__words").textContent()).trim();
+    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }));
+    const dialog = page.locator(".v-dialog");
+    check((await dialog.getByLabel("In a sentence").inputValue()) === asked, "the new goal's aim did not start from the step's question");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `backing out made a goal: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, step.getByRole("button", { name: "Work this out as its own goal" }));
+    await dialog.getByLabel("In a sentence").fill("Which booking tool?");
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByText("Deciding something"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    for (let i = 0; i < 4 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    const kinds = (await page.locator(".goals__kind").allTextContents()).join(" ");
+    check(/Part of A page for my pottery classes/.test(kinds), `the part does not say what it is part of: ${JSON.stringify(kinds)}`);
+    // Walk away with both open: each is on Home with its own way to end it.
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected both goals on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    check((await page.getByRole("button", { name: "Set aside" }).count()) === 2, "a goal on Home has no Set aside");
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "Which booking tool?" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    for (let i = 0; i < 80 && (await step.count()); i++) {
+      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const isList = await step.getByText(/one per line/i).count();
+      const area = step.locator("textarea").first();
+      if ((await area.count()) && !isList) await area.fill(/decision|call/i.test(label) ? "The calendar tool, it is free" : `About ${label || "this"}`);
+      await tap(page, step.getByRole("button", { name: /^(Next|It’s happened|Finish)$/ }));
+    }
+    await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: /^Back to/ }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    const parts = await step.locator(".goals__parts .goals__row").allTextContents();
+    check(parts.length === 1 && /Which booking tool\?/.test(parts[0]) && /Gave: The calendar tool/.test(parts[0]), `the step does not show what its part gave: ${JSON.stringify(parts)}`);
+    const field = await step.locator("textarea").first().inputValue();
+    check(/The calendar tool, it is free/.test(field), `what the part gave did not come back into the step: ${JSON.stringify(field)}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the parent alone on Home once its part is done, saw ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "Start a goal left halfway makes nothing": async (page) => {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.getByRole("button", { name: "Start a goal" }));

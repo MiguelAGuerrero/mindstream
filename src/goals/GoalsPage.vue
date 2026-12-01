@@ -12,7 +12,7 @@ import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, previewChange, rowTarget } from "./change";
-import { STARTS_A_GOAL, goalsView, writtenSoFar } from "./goalModel";
+import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
 import { readRun, routineNamed } from "../engine/run";
@@ -45,16 +45,23 @@ function said(r, ok = "") {
 }
 
 // ── Start a goal (wizard 1) ──
-const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "" });
+const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null });
 const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
 const questions = computed(() => ["aim", "kind", "done", "limit", ...(earlier.value.length ? ["from"] : []), "plan"]);
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
-  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "" });
+  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null });
 }
 // "It can be a goal of its own": Start a goal with what a finished goal gave as the aim. Leaving it changes nothing.
 function startFrom(g, output) {
-  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id });
+  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id, partOf: null });
+}
+// A step worked out as a goal of its own (Revision 66): Start a goal with the step's question as the aim, of any kind;
+// what it gives when done comes back to this step. Leaving the wizard changes nothing.
+function workOut() {
+  const v = view.value;
+  if (!v || !goal.value) return;
+  Object.assign(wizard, { open: true, at: 0, aim: answer.value.trim() || v.step.text, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: v.key, ask: v.step.text } });
 }
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
 function wizardNext() {
@@ -75,7 +82,7 @@ const fromMine = computed(() => {
   return !!(sk && routineNamed(rb.data, library().data.routines[sk.id]?.words ?? ""));
 });
 function beginGoal() {
-  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined }));
+  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
   router.push({ name: "goals", query: { goal: r.id } });
@@ -88,12 +95,16 @@ const showPlan = ref(false);
 const showWritten = ref(false);
 const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal.value.routineId, goal.value.runId) : []));
 const written = computed(() => writtenSoFar(goal.value));
-// The field starts with what was given, else the wizard's answer for it.
+// The goals worked out as part of this step, and the goal this one is part of.
+const parts = computed(() => (view.value && goal.value ? partsAt(goals.goals, goal.value.id, view.value.key) : []));
+const partOf = computed(() => (goal.value ? partOfGoal(goals.goals, goal.value.id) : null));
+// The field starts with what was given, else what a goal worked out for this step gave, else the wizard's answer for it.
 watch(
-  () => [view.value?.step.itemId, view.value?.field?.name],
+  () => [view.value?.step.itemId, view.value?.field?.name, view.value?.key, goalId.value],
   () => {
     const f = view.value?.field;
-    answer.value = f ? (f.items.length ? f.items.join("\n") : f.text || goal.value?.answers?.[f.name] || "") : "";
+    const gave = parts.value.filter((p) => p.gave).at(-1)?.gave;
+    answer.value = f ? (f.items.length ? f.items.join("\n") : f.text || gave || goal.value?.answers?.[f.name] || "") : "";
   },
   { immediate: true },
 );
@@ -284,8 +295,10 @@ function takeUp(id) {
         </nav>
         <h1 class="goals__aim">{{ goal.aim }}</h1>
         <p class="goals__kind">{{ KIND[goal.kind] }}<template v-if="goals.goals[goal.cameFrom]"> · from <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></template></p>
+        <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask">: {{ partOf.ask }}</template></p>
 
         <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What it gave you">
+          <v-btn v-if="partOf" color="primary" variant="flat" prepend-icon="mdi-arrow-left" class="mb-2" @click="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">Back to “{{ partOf.goal.aim }}”</v-btn>
           <h2 class="goals__label">What it gave you</h2>
           <ul class="goals__list">
             <li v-for="o in goal.outputs" :key="o.id" class="goals__row">
@@ -346,6 +359,16 @@ function takeUp(id) {
             auto-grow
             class="mt-2"
           />
+          <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
+          <ul v-if="parts.length" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
+            <li v-for="p in parts" :key="p.id" class="goals__row">
+              <button type="button" class="goals__open" @click="router.push({ name: 'goals', query: { goal: p.id } })">
+                <span class="goals__row-words">{{ p.aim }}</span>
+                <span class="goals__row-note">{{ p.status === "done" ? (p.gave ? `Gave: ${p.gave}` : "Done") : p.status === "aside" ? "Set aside" : "Being worked out" }}</span>
+              </button>
+            </li>
+          </ul>
+          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut">Work this out as its own goal</v-btn>
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
@@ -580,6 +603,8 @@ function takeUp(id) {
 .goals__written { white-space: pre-wrap; }
 .goals__count-of { white-space: nowrap; }
 .goals__from { align-self: flex-start; margin-top: 6px; }
+.goals__parts { margin-top: 8px; }
+.goals__workout { margin: 6px 0 0 -8px; }
 .goals__from-link { color: rgb(var(--v-theme-primary)); }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
 .goals__part { margin: 0 0 8px; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
