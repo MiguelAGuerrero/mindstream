@@ -390,6 +390,44 @@ const FLOWS = {
     check((await pickUp(page)).length === 1, "the goal is not listed after Take up");
   },
 
+  // Review gaps 2, 3 and 5: what is written at a step is held before Next and where a step gives nothing; a list
+  // asked in one way of working splits for the goal that goes through it.
+  "what is typed at a goal's step and not confirmed is still there after a reload": async (page) => {
+    await startGoal(page, "A page for my pottery classes");
+    await tap(page, page.getByRole("button", { name: "Begin" }));
+    const field = page.locator(".goals__step textarea").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Half a thought, not confirmed");
+    await page.waitForTimeout(700);
+    await page.reload();
+    await page.locator(".goals__step textarea").first().waitFor({ state: "visible", timeout: 8000 });
+    const kept = await page.locator(".goals__step textarea").first().inputValue();
+    check(kept === "Half a thought, not confirmed", `the typed text was lost: saw ${JSON.stringify(kept)}`);
+  },
+
+  "every question in a goal has somewhere to write, and two problems on two lines are two fixes": async (page) => {
+    await startGoal(page, "A page for my pottery classes");
+    const step = page.locator(".goals__step");
+    let split = false;
+    for (let i = 0; i < 80 && !split; i++) {
+      if (await step.getByRole("button", { name: "Begin" }).count()) {
+        await tap(page, step.getByRole("button", { name: "Begin" }));
+        continue;
+      }
+      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const area = step.locator("textarea").first();
+      if (!(await step.getByRole("button", { name: "Go through them" }).count())) {
+        check(await area.count(), `a question with nowhere to write: ${JSON.stringify(await step.locator(".goals__words").textContent())}`);
+        await area.fill(/big problems/i.test(label) ? "No dates\nBooking is confusing" : `About ${label || "this"}`);
+      }
+      await tap(page, step.getByRole("button", { name: /^(Next|Go through them)$/ }));
+      const crumbs = await page.locator(".goals__crumb").allTextContents();
+      split = crumbs.some((c) => /No dates/.test(c));
+      if (split) check(!crumbs.some((c) => /Booking/.test(c) && /No dates/.test(c)), `the two problems ran as one: ${JSON.stringify(crumbs)}`);
+    }
+    check(split, "never reached a fix for the first problem alone");
+  },
+
   "Start a goal left halfway makes nothing": async (page) => {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.getByRole("button", { name: "Start a goal" }));

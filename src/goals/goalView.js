@@ -79,6 +79,10 @@ export function goalStep(data, runId) {
     name: v.name,
     ended: v.status === "ended",
     path,
+    // The step's place, for what the person writes there: where it is (each round of a list has its own) and which step.
+    key: `${path.join(" › ")}|${step.itemId ?? ""}`,
+    // A question that gives no value still has somewhere to write: its notes are kept with the goal.
+    notes: step.kind === "step" && !field,
     step,
     startsFrom,
     endsWith,

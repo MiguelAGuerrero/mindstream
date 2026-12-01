@@ -6,6 +6,7 @@ import {
   createGoal,
   finishGoal,
   goalsView,
+  noteStep,
   openLoopsForGoals,
   recordOutput,
   removeGoal,
@@ -120,3 +121,30 @@ describe("listed: Goals' page and Home's Pick up", () => {
 });
 
 // The lifecycle manifest is checked against the store by src/lifecycle.contract.test.js (slice 5).
+
+// Review gaps 3 and 5 (reports/goals-implementation-review.md §1.3, §1.6): what a person writes at a step is held by
+// the goal, whether or not the step gives a value, and before they press Next.
+describe("what is written at a step is kept with the goal", () => {
+  it("keeps a note under the step's place, and replaces it when written again", () => {
+    let { goals, id } = made();
+    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have" });
+    expect(goals[id].notes).toEqual({ "Make something|s1": "every question I have" });
+    goals = noteStep(goals, { id, key: "Make something|s1", text: "every question I have, and one more" });
+    expect(goals[id].notes).toEqual({ "Make something|s1": "every question I have, and one more" });
+  });
+  it("an emptied note is taken out; the same goals back when nothing changes", () => {
+    let { goals, id } = made();
+    expect(noteStep(goals, { id, key: "k", text: "  " })).toBe(goals);
+    goals = noteStep(goals, { id, key: "k", text: "kept" });
+    expect(noteStep(goals, { id, key: "k", text: "kept" })).toBe(goals);
+    goals = noteStep(goals, { id, key: "k", text: "" });
+    expect(goals[id].notes).toBeUndefined();
+  });
+  it("refuses a goal that is not there, a removed one, or no place", () => {
+    let { goals, id } = made();
+    expect(noteStep(goals, { id: "nope", key: "k", text: "x" })).toBe(goals);
+    expect(noteStep(goals, { id, key: "", text: "x" })).toBe(goals);
+    goals = removeGoal(goals, { id }, env());
+    expect(noteStep(goals, { id, key: "k", text: "x" })).toBe(goals);
+  });
+});

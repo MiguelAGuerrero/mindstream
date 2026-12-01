@@ -52,6 +52,26 @@ export function recordOutput(goals, { id, type, words, link, runId } = {}, { now
   return put(goals, { ...g, outputs: [...g.outputs, output] });
 }
 
+/**
+ * What the person wrote at a step, kept with the goal under the step's place (`key`: where it is, and which step): the
+ * note of a step that gives no value, or an answer not yet confirmed with Next. Written again, it replaces what was
+ * there; emptied, it is taken out. Additive: a goal without `notes` reads as having none.
+ */
+export function noteStep(goals, { id, key, text } = {}) {
+  const g = own(goals, id);
+  const k = String(key ?? "");
+  if (!g || g.status === "removed" || !k) return goals;
+  const words = String(text ?? "").slice(0, MAX_WORDS);
+  const had = g.notes?.[k];
+  if (!words.trim()) {
+    if (had === undefined) return goals;
+    const rest = without(g.notes, k);
+    return put(goals, Object.keys(rest).length ? { ...g, notes: rest } : without(g, "notes"));
+  }
+  if (had === words) return goals;
+  return put(goals, { ...g, notes: { ...g.notes, [k]: words } });
+}
+
 /** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */
 export function setAsideGoal(goals, { id } = {}, { now }) {
   const g = own(goals, id);

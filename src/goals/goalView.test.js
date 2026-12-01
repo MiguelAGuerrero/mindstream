@@ -56,6 +56,31 @@ describe("one step, in plain words", () => {
     for (const t of shown) expect(t).not.toMatch(/[{}]|·/);
   });
 
+  it("every step has its own place, and a question that gives nothing has notes", () => {
+    let { d, runId } = started();
+    const first = goalStep(d, runId);
+    expect(first.key).toBe(`Make something|${first.step.itemId}`);
+    expect(first.notes).toBe(false);
+    d = ok(d, { kind: "value", runId, name: "aim", text: "a song", item: first.step.itemId }).data;
+    d = ok(d, { kind: "next", runId }).data;
+    expect(goalStep(d, runId).notes).toBe(false); // a way of working to begin, not a question
+    d = ok(d, { kind: "stepIn", runId }).data;
+    for (let guard = 0; guard < 60; guard++) {
+      const v = goalStep(d, runId);
+      if (v.step.kind === "step" && !v.field) break;
+      if (v.canBegin) d = ok(d, { kind: "stepIn", runId }).data;
+      else {
+        if (v.field) d = ok(d, { kind: "value", runId, name: v.field.name, text: "x", item: v.step.itemId }).data;
+        d = ok(d, { kind: "next", runId }).data;
+      }
+    }
+    const bare = goalStep(d, runId);
+    expect(bare.step.kind).toBe("step");
+    expect(bare.field).toBeNull();
+    expect(bare.notes).toBe(true);
+    expect(bare.key).toContain(bare.step.itemId);
+  });
+
   it("is null for a run that is not there", () => {
     expect(goalStep(emptyData(), "nope")).toBeNull();
   });

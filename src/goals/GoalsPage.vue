@@ -6,7 +6,7 @@
 //   list    /goals            open goals, set aside, done; Start a goal
 //   wizard  (over the list)   Start a goal: one question per screen
 //   goal    /goals?goal=<id>  where the goal stands: one step
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
@@ -81,15 +81,44 @@ const view = computed(() => (goal.value?.runId && loaded.value ? goalStep(rb.dat
 const answer = ref("");
 const showPlan = ref(false);
 const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal.value.routineId) : []));
-// The field starts with what was given, else the wizard's answer for it.
+// The field starts with what was given, else what was written here before (kept with the goal), else the wizard's
+// answer for it. A question that gives nothing has its notes, kept the same way.
+let opened = "";
+let writingAt = null;
+let writeTimer = null;
 watch(
-  () => [view.value?.step.itemId, view.value?.field?.name],
+  () => [view.value?.key, view.value?.field?.name, goalId.value],
   () => {
-    const f = view.value?.field;
-    answer.value = f ? (f.items.length ? f.items.join("\n") : f.text || goal.value?.answers?.[f.name] || "") : "";
+    flushWritten();
+    const v = view.value;
+    const f = v?.field;
+    const written = (v && goal.value?.notes?.[v.key]) || "";
+    const given = f ? (f.items.length ? f.items.join("\n") : f.text) : "";
+    opened = given || written || (f && goal.value?.answers?.[f.name]) || "";
+    answer.value = opened;
+    writingAt = v && goal.value ? { id: goal.value.id, key: v.key } : null;
   },
   { immediate: true },
 );
+// What is written is kept as it is written (a moment after the last key), so leaving or reloading loses nothing.
+function flushWritten() {
+  clearTimeout(writeTimer);
+  writeTimer = null;
+  if (writingAt && answer.value !== opened) {
+    goals.noteStep({ id: writingAt.id, key: writingAt.key, text: answer.value });
+    opened = answer.value;
+  }
+}
+watch(answer, () => {
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(flushWritten, 400);
+});
+const onHidden = () => document.visibilityState === "hidden" && flushWritten();
+onMounted(() => document.addEventListener("visibilitychange", onHidden));
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", onHidden);
+  flushWritten();
+});
 // Opening a goal takes its run up (the one running put down).
 watch(
   () => [loaded.value, goal.value?.runId],
@@ -112,11 +141,13 @@ function goOn() {
   const v = view.value;
   if (!v) return;
   if (v.canBegin) return said(rb.stepIn({ runId: v.runId }));
+  flushWritten();
   keepAnswer();
   said(rb.nextStep({ runId: v.runId }));
   if (readRun(rb.data, v.runId)?.endedAt) said(goals.finishGoal({ id: goalId.value }), "Done. What it gave you is kept with the goal.");
 }
 function goBack() {
+  flushWritten();
   if (view.value?.canBack) said(rb.backTo({ runId: view.value.runId }));
 }
 const nextLabel = computed(() => {
@@ -191,11 +222,11 @@ function takeUp(id) {
             </template>
           </dl>
           <v-textarea
-            v-if="view.field && !view.canBegin"
+            v-if="(view.field || view.notes) && !view.canBegin"
             v-model="answer"
-            :label="view.field.label"
-            :hint="view.field.list ? 'One per line. Leave it empty if there are none.' : ''"
-            :persistent-hint="view.field.list"
+            :label="view.field ? view.field.label : 'Your notes'"
+            :hint="view.field?.list ? 'One per line. Leave it empty if there are none.' : ''"
+            :persistent-hint="!!view.field?.list"
             variant="outlined"
             rows="2"
             auto-grow

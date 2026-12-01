@@ -13,7 +13,7 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
-import { createGoal, finishGoal as finishReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { createGoal, finishGoal as finishReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
@@ -127,6 +127,12 @@ export const useGoalsStore = defineStore("goals", () => {
     put(next);
     return { ok: true };
   }
+  /** What the person wrote at a step, kept with the goal (a note, or an answer not yet confirmed). Leaves nothing open. */
+  function noteStep({ id, key, text } = {}) {
+    if (!ready.value) return LOADING;
+    put(noteReducer(goals.value, { id, key, text }));
+    return { ok: true };
+  }
   /** An output kept with the goal: a type, words and/or a link. */
   function recordOutput({ id, type, words, link, runId } = {}) {
     if (!ready.value) return LOADING;
@@ -170,7 +176,7 @@ export const useGoalsStore = defineStore("goals", () => {
     }),
   );
 
-  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, finishGoal };
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, noteStep, finishGoal };
 });
 
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));
