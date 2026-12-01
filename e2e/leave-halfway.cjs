@@ -170,6 +170,30 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 52: Decompose opens in the card; typed lines left behind change nothing.
+  "Decompose started in the card and walked away from leaves the step as it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Clear the garage");
+    await field.press("Enter");
+    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await page.getByLabel("A smaller step").fill("Sort the boxes");
+    await page.getByLabel("A smaller step").press("Enter");
+    check(await page.locator(".srun-part-new__words", { hasText: "Sort the boxes" }).count(), "the typed step is not listed");
+    await tap(page, page.getByRole("button", { name: "Cancel decompose" }));
+    check(!(await page.locator(".srun-parts-new").count()), "Decompose did not close");
+    await tap(page, page.getByRole("button", { name: "Decompose" }));
+    await page.getByLabel("A smaller step").fill("Sweep");
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Clear the garage/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Clear the garage" }));
+    await page.locator(".srun-focus", { hasText: "Clear the garage" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-parts-new").count()), "Decompose is still open after coming back");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked ThinkPad for steps stops waiting when its context is ended": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();
@@ -177,7 +201,7 @@ const FLOWS = {
     await field.fill("Plan the move");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Decompose" }));
-    await tap(page, page.locator(".composer-sources .v-btn").nth(1)); // think it through elsewhere
+    await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });
     await page.waitForTimeout(1200);
     await goHome(page);
@@ -202,10 +226,11 @@ const FLOWS = {
     await page.waitForTimeout(800);
     await tap(page, page.locator(".home-loops__row", { hasText: "Pack for the trip" }));
     await page.locator(".srun-focus", { hasText: "Charger" }).waitFor({ state: "visible", timeout: 8000 });
-    // Paused with a note, it is on the queue with it.
+    // Paused at once (Revision 52), then a note added on its card, it is on the queue with it.
     await tap(page, page.getByRole("button", { name: "Pause" }));
-    await page.locator(".v-dialog textarea").first().fill("the shop opens");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Pause" }));
+    await tap(page, page.getByRole("button", { name: "Add a note" }));
+    await page.getByLabel("What it waits on").fill("the shop opens");
+    await page.waitForTimeout(500);
     await goHome(page);
     check((await pickUp(page)).some((r) => /Paused: the shop opens/.test(r)), `expected the paused run, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Pack for the trip" }));
@@ -376,7 +401,7 @@ const FLOWS = {
     await field.fill("Plan the move");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Decompose" }));
-    await tap(page, page.locator(".composer-sources .v-btn", { hasText: "A routine" }));
+    await tap(page, page.locator(".composer-sources__pick"));
     await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).some((r) => /Waiting on Routines/.test(r)), `expected a Waiting on Routines row, saw ${JSON.stringify(await pickUp(page))}`);
@@ -385,7 +410,7 @@ const FLOWS = {
     // Asked again and answered: the routine runs at the step that asked.
     await tap(page, page.locator(".home-loops__row", { hasText: "Plan the move" }));
     await tap(page, page.getByRole("button", { name: "Decompose" }));
-    await tap(page, page.locator(".composer-sources .v-btn", { hasText: "A routine" }));
+    await tap(page, page.locator(".composer-sources__pick"));
     await tap(page, page.locator(".v-radio", { hasText: "Make a decision" }));
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: /^Start/ }));
@@ -503,7 +528,8 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Focus on this" }));
     await tap(page, page.getByRole("button", { name: "Start focus" }));
     await page.locator(".srun-focus").waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.getByRole("button", { name: "Keep words or a link" }));
+    await tap(page, page.getByRole("button", { name: "More for this step" }));
+    await tap(page, page.getByRole("menuitem", { name: "Keep words or a link" }).or(page.locator(".v-list-item", { hasText: "Keep words or a link" })));
     await page.locator(".v-dialog textarea").first().fill("Weigh in on Mondays only.");
     await page.getByLabel("Where: a link, or a place in words").fill("https://example.com/plan");
     await page.getByLabel("Link name (optional)").fill("The plan");
@@ -747,7 +773,8 @@ async function newFocus(page, words, { from = "focus" } = {}) {
 
 /** On a run's card: Ask…, then one of the tools' verbs. */
 async function askFromStep(page, label) {
-  await tap(page, page.getByRole("button", { name: "Ask…" }));
+  await tap(page, page.getByRole("button", { name: "More for this step" }));
+  await tap(page, page.locator(".v-list-item", { hasText: "Ask…" }));
   await tap(page, page.locator(".ask-sheet__option", { hasText: label }));
 }
 

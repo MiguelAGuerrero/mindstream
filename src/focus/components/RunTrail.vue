@@ -24,33 +24,22 @@ const emit = defineEmits(["jump", "save-workflow", "restart", "edit"]);
 // would open scrolled away from the one thing you're working on.
 const list = ref(null);
 function pinToCurrent() {
-  const el = list.value;
-  if (el) el.scrollTop = el.scrollHeight;
+  list.value?.querySelector?.(".ctx-steps__row--current")?.scrollIntoView?.({ block: "nearest" });
 }
 onMounted(pinToCurrent);
-watch(() => props.cards.at(-1)?.title, pinToCurrent, { flush: "post" });
+watch(() => props.steps?.rows.findIndex((r) => r.here), pinToCurrent, { flush: "post" });
 </script>
 
 <template>
   <aside class="ctx-trail" aria-label="Focus stack">
-    <ol v-if="props.cards.length" ref="list" class="ctx-trail__list">
-      <li
-        v-for="card in props.cards"
-        :key="card.id"
-        class="ctx-trail__row"
-        :class="{ 'ctx-trail__row--current': card.isActive }"
-        :aria-current="card.isActive ? 'true' : undefined"
-        :title="card.title"
-      >
-        <span class="ctx-trail__title">{{ card.title }}</span>
-      </li>
-    </ol>
+    <!-- The levels are not listed again here: the card names them, and the
+         steps below are indented by level (Revision 52). -->
 
     <section v-if="props.steps?.rows.length" class="ctx-steps" aria-label="Plan steps">
       <p class="ctx-steps__label">
         STEPS · {{ props.steps.rows.filter((r) => r.done).length }} / {{ props.steps.rows.length }}
       </p>
-      <ol class="ctx-steps__list">
+      <ol ref="list" class="ctx-steps__list">
         <li
           v-for="row in props.steps.rows"
           :key="row.key"
@@ -75,15 +64,16 @@ watch(() => props.cards.at(-1)?.title, pinToCurrent, { flush: "post" });
           </button>
         </li>
       </ol>
-      <v-btn size="small" variant="text" prepend-icon="mdi-restart" class="ctx-steps__save" @click="emit('restart')">
-        Start over
-      </v-btn>
-      <v-btn v-if="props.canEdit" size="small" variant="text" prepend-icon="mdi-pencil-outline" class="ctx-steps__save" @click="emit('edit')">
-        Edit routine
-      </v-btn>
-      <v-btn v-if="props.canSave" size="small" variant="text" prepend-icon="mdi-content-save-outline" class="ctx-steps__save" @click="emit('save-workflow')">
-        Keep as a routine
-      </v-btn>
+      <v-menu location="top start" offset="4">
+        <template #activator="{ props: moreProps }">
+          <v-btn size="small" variant="text" prepend-icon="mdi-dots-horizontal" class="ctx-steps__save" aria-label="More for this run" v-bind="moreProps">Run</v-btn>
+        </template>
+        <v-list density="compact" min-width="200">
+          <v-list-item prepend-icon="mdi-restart" title="Start over" @click="emit('restart')" />
+          <v-list-item v-if="props.canEdit" prepend-icon="mdi-pencil-outline" title="Edit routine" @click="emit('edit')" />
+          <v-list-item v-if="props.canSave" prepend-icon="mdi-content-save-outline" title="Keep as a routine" @click="emit('save-workflow')" />
+        </v-list>
+      </v-menu>
     </section>
   </aside>
 </template>
@@ -209,10 +199,11 @@ watch(() => props.cards.at(-1)?.title, pinToCurrent, { flush: "post" });
 
 .ctx-steps__step {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   width: 100%;
   min-width: 0;
+  min-height: 40px; /* a thumb can hit it (Revision 52) */
   padding: 4px 4px 4px 0;
   border: 0;
   border-radius: 4px;

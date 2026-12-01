@@ -1,4 +1,5 @@
 <script setup>
+import PauseNote from "./PauseNote.vue";
 // Left rail of isolated contexts. Each is its own problem (a drillable focus
 // stack); click one to switch to it. Stopped contexts show an editable optional
 // reason. Presentational only: props in, events out.
@@ -53,14 +54,8 @@ const cards = computed(() =>
         <div v-if="!c.resolved && c.depth > 1" class="ctx-card__current">↳ {{ c.current }}</div>
         <div v-if="c.resolved && c.result" class="ctx-card__result">{{ c.result }}</div>
         <div v-if="c.parked" class="ctx-card__stopped" @click.stop>
-          <v-text-field
-            :model-value="c.waitingOn"
-            label="Reason (optional)"
-            variant="outlined"
-            density="compact"
-            hide-details
-            @update:model-value="emit('update-waiting-on', { id: c.id, reason: $event })"
-          />
+          <PauseNote :text="c.waitingOn" @update="emit('update-waiting-on', { id: c.id, reason: $event })" />
+
         </div>
       </button>
     </div>

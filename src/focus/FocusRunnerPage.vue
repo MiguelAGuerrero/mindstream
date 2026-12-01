@@ -52,7 +52,8 @@ const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
 const showCard = computed(() => !!card.value);
-const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0);
+// A request waiting to be started is shown alone: never over another run's steps (Revision 52).
+const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0 && !handoff.pending.value);
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -167,6 +168,23 @@ function confirmComposer() {
     }
   }
   composer.open = false;
+}
+// Decompose opens in the card (Revision 52); the lines typed there become the step's own steps.
+const decomposing = ref(false);
+watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
+function handleDecomposeSubmit(text) {
+  const c = card.value;
+  if (c) said(rb.decompose({ seq: c.step.seq, item: c.step.itemId, steps: stepsFromText(text) }));
+  decomposing.value = false;
+}
+function handleDecomposeSource(kind) {
+  decomposing.value = false;
+  handleAskForSteps(kind);
+}
+// Pause at once, with Undo on the notice; a note can be added on the paused run's card.
+function handlePause() {
+  const c = card.value;
+  if (c) said(rb.pauseRun({ runId: c.runId }));
 }
 const showStepSources = computed(() => composer.mode === "drill" && (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value));
 
@@ -418,8 +436,13 @@ function handleUndo() {
             @back="said(rb.backTo({ runId: card.runId }))"
             @step-in="said(rb.stepIn({ runId: card.runId }))"
             @step-out="said(rb.doneLevel({ runId: card.runId }))"
-            @decompose="openComposer('drill')"
-            @pause="openComposer('pause')"
+            :decomposing="decomposing"
+            :step-sources="{ pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value }"
+            @decompose="decomposing = true"
+            @decompose-submit="handleDecomposeSubmit"
+            @decompose-cancel="decomposing = false"
+            @decompose-source="handleDecomposeSource"
+            @pause="handlePause"
             @end="ending = true"
             @send="sendText = card.step.words"
             @toggle-expand="focusUi.expanded = !focusUi.expanded"
@@ -503,7 +526,7 @@ function handleUndo() {
     <v-dialog v-model="ending" max-width="420" scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined" class="focus-composer-card">
         <v-card-title class="px-6 pt-6 pb-1">End this run?</v-card-title>
-        <v-card-text class="px-6 py-3">It ends where it stands and leaves the queue. This can't be undone; Pause keeps it instead.</v-card-text>
+        <v-card-text class="px-6 py-3">It can't be undone.</v-card-text>
         <v-card-actions class="px-6 pb-5">
           <v-spacer />
           <v-btn variant="text" @click="ending = false">Keep it</v-btn>
