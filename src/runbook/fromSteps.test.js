@@ -11,7 +11,7 @@ function counterEnv() {
 }
 
 describe("steps into a step (Decompose)", () => {
-  // Revision 57 (Miguel): a focus broken down becomes its steps, one level — the
+  // Revision 60 (Miguel): a focus broken down becomes its steps, one level — the
   // run's name is not repeated as a step above them.
   it("a focus broken down: its steps become the run's own, at the first; a decision gives a value with its options", () => {
     const env = counterEnv();

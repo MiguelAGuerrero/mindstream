@@ -25,6 +25,7 @@
 11. Lifecycle
 12. Slices
 13. Worked example: a research document on fitness advice on YouTube
+14. Guided, not technical: wizards over the routine
 
 ---
 
@@ -228,10 +229,85 @@ Revised after the review: the engine comes first, because no skeleton can run wi
 
 2. **Goals' domain, no screen** (`src/goals/`): the type vocabulary; `fits(place, routine)`; values across runs by type; the goal record (create, output, set aside, remove) as pure reducers; `lifecycle.js`. **Built** (Revision 53): `vocabulary.js`, `fit.js`, `earlier.js`, `goalModel.js`, `lifecycle.js`, 27 tests.
 3. **The routine editor learns types and signatures**: choosing a type when a step gives a value; declaring takes and gives; flagging a value given and never read. **Built** (Revision 54), with Carry from round to round on a For each.
-4. **The starters ship**: the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use.
-5. **The Goals page**: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home.
-6. **Refining during the work**: Change this step without pausing; checkpoints A and C; reasons kept with changes.
-7. **Reuse**: earlier outputs offered by type; Make it a routine.
+4. **The starters ship**, with the phrasebook (§14.4): the three skeletons, their short recursions and the starters (`goals-starter-library.md`) in the engine's shipped library, copied into your own on first use. **Built** (Revision 58): the phrasebook (`src/goals/phrases.js`), 30 routines in the engine's library, and the content checks.
+5. **The Goals page**, with wizard 1, Start a goal (§14.2), in plain words throughout: one step in view, with what it takes and owes and where you are; the tree a tap away; outputs with links; Home's row; checkpoint D (stopping for now); a resting wait on Home. **Built** (Revision 59).
+6. **Refining during the work**: wizard 2, Change how this goes (§14.2), the facade over editing, making its edits without pausing the run; checkpoints A and C; reasons kept with changes.
+7. **Reuse**: earlier outputs offered by type; wizard 4, Make it a way of working.
+
+---
+
+## 14. Guided, not technical: wizards over the routine
+
+Miguel (Revision 57): "In this specific application, the lens we should have is more guided and structural thinking, and the technical aspects of developing the routine shouldn't be forefront. And in fact, we should have a wizard of sorts to help create a facade over the editing experience itself."
+
+So Goals has no routine editor. Everything a person does to the method underneath, they do by answering a short wizard; the wizard makes the engine edits. Routines' editor (slice 3) stays where it is, as the place to inspect or build a routine by hand, and is never needed to use Goals.
+
+### 14.1 Two layers
+
+| Underneath (kept, never shown in Goals) | What the person sees |
+|---|---|
+| Typed values (`question · open`), signatures, open places, For each, carries | Plain phrases from a phrasebook (14.4): "open questions", "starts from what you're making, ends with the finished piece" |
+| A Plan edit (`addStep`, `breakDown`, `signature`…) | An answer to a wizard question, a preview of the step as it will read, and Undo |
+| A routine for an open place, chosen by fit | "How do you want to do this?" with the ways that suit it first, each in a line |
+| `{name}` in a step's words | The value itself, filled in ("Look into **Is fitness advice sound?**"), or "your question" before there is one; when writing, a tap on "+ your question" |
+
+### 14.2 The wizards (proposed)
+
+Each is a stepper: one question per screen, "2 of 4", every question skippable, Back and Cancel always there, leaving halfway changes nothing (CLAUDE.md; refining report §7).
+
+**1. Start a goal** (creates the goal, its routine and its run)
+1. What do you want to end up with? → the aim
+2. Which is closest? *Making something · Finding something out · Deciding something* → which skeleton
+3. How will you know it's done enough? → `criterion · done`
+4. How much time or effort will you give it? → `criterion · limit`
+5. Have you done something like this before? *Start from how I did "Fitness advice on YouTube" · Start fresh* → the routine: the person's own copy of a skeleton, or one they already have
+6. Here's the plan, in plain words (each step, and what it starts from and ends with). *Looks right · Change something* (→ wizard 2)
+
+**2. Change how this goes** (the facade over editing; from any step, and from every checkpoint)
+1. What do you want to change?
+   - *Ask something extra here, every time* → `addStep` after this step; "Does later work use the answer?" → *Yes, it's…* (a type, in plain words) → `gives`
+   - *Say this step differently* → `reword`
+   - *Split it into smaller steps* → `breakDown`
+   - *Skip it from now on* → `remove`
+   - *Do this part a different way* → another routine in its open place, the ones that suit it first; or *Describe my own way in a few steps* → a new routine whose signature is set from the place, so it always fits
+   - *Do it once for each of several things* → `addEach` over a list the wizard asks for
+   - *Move it earlier or later* → `move`
+2. Here's how it will read (the step, or the few steps around it, after the change). *Keep · Back*
+3. Why? (one line, optional) → kept with the change and the goal it came from (§8)
+4. Done: "Changed. Every goal that uses this way gets it from now on." with Undo
+
+**3. Checkpoints** (A, C, D, E in `goals-starter-library.md` §7) are short wizards whose answers lead into wizard 2 where they change the method ("Anything you'd do differently on the next one?" → *Yes* → wizard 2, step 1).
+
+**4. Make it a way of working** (at the end of a goal; §8's Make it a routine)
+1. Which of these would be different next time? (the goal's own words, as ticks: "beginners at home", "fitness website")
+2. What would you call them in general? (a type chosen in plain words: "who it's for" → `aim`)
+3. What would you call this way of working? → a routine with those as what it starts from
+
+What a wizard never asks: a name in braces, "takes", "gives", "signature", "routine", "slot", "for each", "carry". Signatures are set by the wizards (a new way is made to fit its place); carries are set by the skeletons (each fix starts from the latest draft).
+
+### 14.3 What this changes
+
+- **Slice 5** (the Goals page) includes wizard 1 and the one-step view in plain words. **Slice 6** is wizard 2 and the checkpoints. **Slice 7** includes wizard 4. Slice 4 (the starters ship) is unchanged.
+- **The phrasebook** (14.4) comes first, in slice 4, because the starters' steps and every wizard read through it.
+- **Routines' editor is unchanged** by this: it is the technical view, and Goals never sends a person there (an "Open in Routines" link may sit at the very end of a menu; open question).
+
+### 14.4 The phrasebook (proposed; to review)
+
+A table in `src/goals/phrases.js`, with tests: for each type and each qualifier, a plain phrase in the forms the screens need ("your …", "the …", plural, and the line shown when choosing). Examples:
+
+| Name underneath | Choosing it | In a sentence | Plural |
+|---|---|---|---|
+| `question` | "A question you want answered" | "your question" | "your questions" |
+| `question · open` | "Something still unanswered" | "the open question" | "the open questions" |
+| `question · sub` | "A smaller question" | "the smaller question" | "the smaller questions" |
+| `finding` | "Something you found out" | "what you found" | "what you found" |
+| `counterpoint` | "Something that cuts against it" | "the counterpoint" | "the counterpoints" |
+| `criterion · done` | "What 'done enough' means" | "what 'done enough' means" | — |
+| `criterion · limit` | "How much time or effort" | "your limits" | — |
+| `doubt · method` | "Something you'd do differently" | "what you'd do differently" | — |
+| `draft` | "A version in progress" | "the latest draft" | "the drafts" |
+| `piece` | "The finished thing" | "the finished piece" | — |
+| `strength` | "Something that's working" | "what's working" | "what's working" |
 
 ---
 

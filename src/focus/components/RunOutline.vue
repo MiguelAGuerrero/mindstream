@@ -1,5 +1,5 @@
 <script setup>
-// The run as one outline (Revision 57, replacing the separate trail of Revision 8):
+// The run as one outline (Revision 60, replacing the separate trail of Revision 8):
 // the run's name once, as a heading with how many of its steps are done; its
 // steps below, indented by level; and the step the run is on opened in place
 // as the card (the slot). Tapping another step jumps there (with Undo). Start

@@ -1,20 +1,19 @@
 // What a person can start in Goals, and what ends each thing. See CLAUDE.md.
+// The store is src/goals/store/goalsStore.js (slice 5, roadmap Revision 59); its rows are openLoopsForGoals
+// (goalModel.js). src/lifecycle.contract.test.js checks this file against the store.
 //
-// Slice 2 (roadmap Revision 53) has the goal record's pure reducers and no store yet; this manifest names the reducers,
-// which the store's actions will be named after, and src/goals/goalModel.test.js checks it. When the store lands it
-// joins src/lifecycle.contract.test.js like the other tools.
-//
-//   a goal         ends by Done (finishGoal: it gave its output), Set aside (kept, with Take up as its Undo), or
-//                  Remove (never deleted; Restore brings it back as it was). Home lists open goals with Set aside.
+//   a goal         ends by Done (finishGoal: its run ended, its outputs kept), Set aside (kept, its run put down; Take up
+//                  is its Undo), or Remove (never deleted; its open run is listed as a run of its own again, in Focus,
+//                  where End is; Restore brings the goal back). Home lists open goals, each with Set aside.
 //   a goal set aside  ends by Take up, Done, or Remove; it is listed on Goals' page, not as unfinished.
-//   a removed goal ends by Restore (its Undo). It is listed nowhere.
+//   a removed goal ends by Restore (its Undo). It is listed nowhere; its run, if open, is Focus's.
 export default {
   store: "goals",
   starts: [
-    { what: "a goal", start: ["createGoal", "takeUpGoal", "restoreGoal"], ends: ["finishGoal", "setAsideGoal", "removeGoal"] },
+    { what: "a goal", start: ["startGoal", "takeUpGoal", "restoreGoal"], ends: ["finishGoal", "setAsideGoal", "removeGoal"] },
     { what: "a goal set aside", start: ["setAsideGoal"], ends: ["takeUpGoal", "finishGoal", "removeGoal"] },
     { what: "a removed goal", start: ["removeGoal"], ends: ["restoreGoal"] },
   ],
-  // attachRun and recordOutput change an open goal and leave nothing open; the rest read.
-  other: ["attachRun", "recordOutput", "goalsView", "openLoopsForGoals"],
+  // recordOutput keeps an output with an open goal and leaves nothing open; the rest read.
+  other: ["hydrate", "whenSaved", "recordOutput"],
 };

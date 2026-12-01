@@ -34,7 +34,7 @@ const props = defineProps({
   canAsk: { type: Boolean, default: false },
   /** Decompose is open in the card (Revision 56): its smaller steps are typed under the step. */
   decomposing: { type: Boolean, default: false },
-  /** Shown inside the run's outline (Revision 57): the outline names the levels, so no trail here. */
+  /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
@@ -288,7 +288,7 @@ function submitParts() {
 
 <style scoped>
 /* Long words stay inside the card: a waiting chip is cut short, never wider
-   than the screen (Revision 57). */
+   than the screen (Revision 60). */
 .srun-wrap, .srun-note { min-width: 0; max-width: 100%; }
 .srun-ask { max-width: 100%; }
 .srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }

@@ -370,6 +370,56 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Goals slice 5: a goal started and walked away from; the wizard left halfway; a goal removed.
+  "a goal started and walked away from is listed on Home, set aside there, and taken up again": async (page) => {
+    await startGoal(page, "A song for my sister");
+    await page.getByRole("button", { name: "Begin" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    let rows = await pickUp(page);
+    check(rows.length === 1 && /^At: Shape it/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).length === 1, "the goal did not survive a reload");
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "A song for my sister" }));
+    await tap(page, page.getByRole("button", { name: "Take it up again" }));
+    await page.getByRole("button", { name: "Begin" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, "the goal is not listed after Take up");
+  },
+
+  "Start a goal left halfway makes nothing": async (page) => {
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.getByRole("button", { name: "Start a goal" }));
+    await page.locator(".v-dialog").getByLabel("In a sentence").fill("Half a thought");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Next" }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
+    check(!(await page.locator(".goals__open").count()), "a goal was made");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows after a cancelled wizard: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "a goal removed hands its steps back to Focus, where they can be ended, and Undo brings it back": async (page) => {
+    await startGoal(page, "Should I learn the cello?", "Deciding something");
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `after Undo, expected the goal's row, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Should I learn the cello?" }));
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.length === 1 && !/^At:/.test(rows[0]), `expected its run as a Focus row, saw ${JSON.stringify(rows)}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Decide something" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   // Goals slice 3: a value chosen from the types, and what the routine takes and gives declared, in Edit.
   "a routine's types and what it takes and gives, set in Edit and walked away from, are cancelled from Home": async (page) => {
     await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
@@ -866,6 +916,20 @@ async function newRoutine(page, name, steps) {
     await add.press("Enter");
     await page.waitForTimeout(250);
   }
+}
+
+/** Goals: Start a goal through the wizard (aim, kind, the rest skipped), ending on the goal's first step. */
+async function startGoal(page, aim, kind = "Making something") {
+  await page.goto(`${BASE}/goals`);
+  await tap(page, page.getByRole("button", { name: "Start a goal" }));
+  const dialog = page.locator(".v-dialog");
+  await dialog.getByLabel("In a sentence").fill(aim);
+  await tap(page, dialog.getByRole("button", { name: "Next" }));
+  await tap(page, dialog.getByText(kind));
+  await tap(page, dialog.getByRole("button", { name: "Next" }));
+  for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
+  await tap(page, dialog.getByRole("button", { name: "Start" }));
+  await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
 }
 
 /** In the routine editor: a row's ⋯ menu, then one of its items. */

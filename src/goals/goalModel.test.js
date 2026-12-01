@@ -13,8 +13,6 @@ import {
   setAsideGoal,
   takeUpGoal,
 } from "./goalModel";
-import manifest from "./lifecycle";
-import * as model from "./goalModel";
 
 let n = 0;
 let t = 0;
@@ -36,6 +34,11 @@ describe("a goal is made, found again, and ended", () => {
     const g = fresh();
     expect(createGoal(g, { aim: "  ", kind: "make", routineId: "R" }, env()).goals).toBe(g);
     expect(createGoal(g, { aim: "A song", kind: "dance", routineId: "R" }, env()).goals).toBe(g);
+  });
+
+  it("keeps the wizard's answers, by name", () => {
+    const { goals, id } = createGoal(fresh(), { aim: "A song", kind: "make", routineId: "M", answers: { "criterion · done": "it plays end to end" } }, env());
+    expect(goals[id].answers).toEqual({ "criterion · done": "it plays end to end" });
   });
 
   it("keeps the run it is carried out in", () => {
@@ -116,19 +119,4 @@ describe("listed: Goals' page and Home's Pick up", () => {
   });
 });
 
-describe("the lifecycle manifest (CLAUDE.md, rule 2)", () => {
-  const reducers = Object.keys(model).filter((k) => typeof model[k] === "function");
-
-  it("classifies every reducer: it starts something, ends something, or neither", () => {
-    const named = new Set([...manifest.starts.flatMap((s) => [...s.start, ...s.ends]), ...manifest.other]);
-    for (const r of reducers) expect(named.has(r), `${r} is not in src/goals/lifecycle.js`).toBe(true);
-  });
-
-  it("gives everything that can be started at least one ending, and every name is a real reducer", () => {
-    for (const s of manifest.starts) {
-      expect(s.ends.length, `"${s.what}" has no way to end it`).toBeGreaterThan(0);
-      for (const name of [...s.start, ...s.ends]) expect(reducers, `${name} in "${s.what}"`).toContain(name);
-    }
-    for (const name of manifest.other) expect(reducers).toContain(name);
-  });
-});
+// The lifecycle manifest is checked against the store by src/lifecycle.contract.test.js (slice 5).

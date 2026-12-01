@@ -22,12 +22,13 @@ const without = (goal, ...keys) => {
 };
 const MAX_WORDS = 4000;
 
-/** A new goal, open. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId } = {}, { now, makeId }) {
+/** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
+export function createGoal(goals, { aim, kind, routineId, answers } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
   if (!words || !KINDS.includes(kind) || !routineId) return { goals, id: undefined };
   const id = makeId();
-  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [] }), id };
+  const kept = answers && typeof answers === "object" && Object.keys(answers).length ? { answers: { ...answers } } : {};
+  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept }), id };
 }
 
 /** The run that carries the goal out. */

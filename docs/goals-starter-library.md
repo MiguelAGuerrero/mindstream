@@ -197,6 +197,17 @@ The review checked these against `src/engine/run.ts`; I checked the first agains
 3. **A carried value.** A For each round clears what was given inside it (`foreach.test.ts:187`), so round 2 cannot see round 1's draft. A routine may mark a name as carried in a For each: each round starts with the value the last round left, and the loop hands the last one back. (A running total, in other words.)
 4. **Confirm the inference** that an edit to a routine mid-run reaches calls entered after it, with a test.
 
+### 5.5 As shipped (Revision 58)
+
+The skeletons and starters ship in the engine's library (`src/engine/libraryContent.ts`, ids `goal-…` and `way-…`) and are copied into the person's own routines when a goal starts from one; `src/goals/starters.test.js` checks that every one copies, declares what it takes and gives, uses only names from the vocabulary, leaves nothing it gives unread, and uses no word of the machinery; and runs Make something through to the finished piece. Where they differ from §5.1 to §5.3:
+
+- **Ways are fixed calls, not open places.** Each skeleton calls its starters by name (Shape it, Get a rough one out…). "Do this part a different way" (Revision 57, wizard 2) swaps one call for another, and the result can always be inspected in Routines. No step asks "how will you do this?" while the work is going.
+- **A different aim or question becomes a goal of its own.** "Is this still what you want to make?" gives `aim · revised` (and Find something out, `question · revised`) back to the goal, rather than running the skeleton again inside itself; the engine cannot branch, and a new goal is the plainer reading. Goals offers to start it (slice 5).
+- **Open questions are split in two steps:** which you'll chase now (`question · chase`, each looked into), and which you'll leave open and say so (`question · kept`, into the write-up).
+- **The piece at hand in a loop is `… · this`** ("this problem", "this question"), a qualifier added for it, as is `kept`.
+- **Decide something tries each option on** with a new starter, *Try it on* (an ordinary week, what you'd need to know, who has chosen it).
+- **Fix a part** asks what the fix should leave you with first, splits a fix that is more than one sitting, then makes it with *Make it better*; *Look into it* splits a question until one look will do, then *Find and read* and *Put findings together*.
+
 ## 6. The starters, by family
 
 Each starter: what it takes and gives, its steps, and what it is grounded in. Types in braces.

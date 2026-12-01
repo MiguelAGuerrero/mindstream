@@ -34,7 +34,8 @@ import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, ref, shallowRef } from "vue";
 import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
-import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
+import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, routineNamed, runVerb } from "../../engine/run";
+import { copyFromLibrary, library } from "../../engine/library";
 import { noticeFor, runnerView } from "../../engine/runView";
 import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, saveDraft as engineSaveDraft } from "../../engine/draft";
 import { whatChanged } from "../../engine/said";
@@ -525,6 +526,65 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, routineId: r.routineId };
   }
 
+  // ── Goals (slice 5): a goal's run, and the tool that lists it ──
+
+  /**
+   * A goal's run: from the person's routine `routineId`; else their own routine of the library routine `libId`'s name
+   * (so what they changed in it carries on); else a copy of that library routine. The run is started (the one running
+   * put down), marked as listed by `owner` (an opaque id: `ownedBy`, so Home lists it there and not as a Focus run),
+   * and its first step given `aim` and passed, in one write. No Undo (it is started; the goal ends it). Answers
+   * { ok, routineId, runId, copied }.
+   */
+  function startGoalRun({ routineId, libId, owner, aim } = {}) {
+    if (!ready.value) return LOADING;
+    const env = makeEnv();
+    let d = data.value;
+    let rid = routineId && readRoutine(d, routineId)?.named && !readRoutine(d, routineId).removedAt ? routineId : null;
+    let copied = false;
+    if (!rid && libId) {
+      const name = readRoutine(library().data, libId)?.words;
+      const mine = name ? routineNamed(d, name) : null;
+      if (mine) rid = mine.id;
+      else {
+        const c = copyFromLibrary(d, libId, env);
+        if (!c.ok) return { ok: false, reason: c.reason ?? "cannot" };
+        d = c.data;
+        rid = c.routineId;
+        copied = true;
+      }
+    }
+    if (!rid) return { ok: false, reason: "gone" };
+    const started = runVerb(putDownRunning(d, null, env), { kind: "start", routineId: rid }, env);
+    if (!started.ok) return { ok: false, reason: started.reason ?? "cannot" };
+    const runId = started.runId;
+    d = started.data;
+    d = withRun(d, { ...d.runs[runId], ...(owner && { ownedBy: owner }) });
+    const words = String(aim ?? "").trim();
+    const first = place(d, readRun(d, runId))?.item;
+    if (words && first) {
+      const given = runVerb(d, { kind: "value", runId, name: "aim", text: words, item: first.id }, env);
+      if (given.ok) {
+        const on = runVerb(given.data, { kind: "next", runId }, env);
+        d = on.ok ? on.data : given.data;
+      }
+    }
+    commit(d);
+    undo.value = null;
+    say(`Started ${q(readRoutine(d, rid)?.words)}`);
+    return { ok: true, routineId: rid, runId, copied };
+  }
+
+  /** The tool that lists a run (`ownedBy`): set, or cleared (null) so it is listed as a run of its own again. */
+  function setRunOwner({ runId, owner = null } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = data.value.runs[runId];
+    if (!raw) return { ok: false, reason: "gone" };
+    if ((raw.ownedBy ?? null) === owner) return { ok: true, changed: false };
+    const { ownedBy: _o, ...rest } = raw;
+    commit(withRun(data.value, owner ? { ...rest, ownedBy: owner } : rest));
+    return { ok: true, changed: true };
+  }
+
   // ── what ties a run to other tools (Focus's side of a request) ──
 
   /** Patches the run's `focus` field (a field the engine keeps and does not read), copy-on-write. */
@@ -998,6 +1058,8 @@ export const useRunbookStore = defineStore("runbook", () => {
   }
 
   return {
+    startGoalRun,
+    setRunOwner,
     data,
     ready,
     loadError,

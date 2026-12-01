@@ -27,9 +27,9 @@ export default {
   starts: [
     // A run ends by Done at the top level, End (the whole run, where it stands), Next off its last step, a task's Done or
     // Remove, or Start over (Restart: that attempt is ended and the run begins again from its first step).
-    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
+    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
-    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
+    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways.
     { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
@@ -61,5 +61,5 @@ export default {
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
   // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup"],
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner"],
 };

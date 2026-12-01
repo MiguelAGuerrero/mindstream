@@ -52,7 +52,7 @@ const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
 const showCard = computed(() => !!card.value);
-// The run is shown as one outline with the card inside it (Revision 57); expanded, the card alone.
+// The run is shown as one outline with the card inside it (Revision 60); expanded, the card alone.
 const showOutline = computed(() => !focusUi.expanded && !!trailSteps.value?.rows.length);
 
 /** A refusal said in words, on the notice line. */
@@ -449,7 +449,7 @@ function handleUndo() {
         <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routines="openRoutine()" />
 
         <template v-else-if="showCard">
-          <!-- The run as one outline; the step it is on opens in place as the card (Revision 57). -->
+          <!-- The run as one outline; the step it is on opens in place as the card (Revision 60). -->
           <RunOutline
             v-if="showOutline"
             :name="trailSteps.name"

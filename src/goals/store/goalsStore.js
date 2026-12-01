@@ -1,0 +1,174 @@
+// ---------------------------------------------------------------------------
+// Goals' store (slice 5; docs/goals-design.md §11, §14). The goal records,
+// kept in the runbook's database as one meta record (`goals`), beside the
+// routines and runs they use. A goal's run is the runbook's (Goals is a view on
+// the same engine, as Focus and Routines are: roadmap Revision 43); this store
+// starts it, puts it down when the goal is set aside, and hands it back to
+// Focus's list when the goal is removed, so it is never left with no ending.
+// ---------------------------------------------------------------------------
+import { acceptHMRUpdate, defineStore } from "pinia";
+import { computed, ref, shallowRef } from "vue";
+import { loadMeta, writeChanges } from "../../runbook/persistence/runbookDb";
+import { useRunbookStore } from "../../runbook/store/runbookStore";
+import { readRecord } from "../../engine/record";
+import { readRoutine, readRun } from "../../engine/run";
+import { nameKey } from "../../engine/values";
+import { createGoal, finishGoal as finishReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { skeletonFor } from "../starters";
+import { readTyped } from "../vocabulary";
+import { goalStep } from "../goalView";
+
+const KEY = "goals";
+const LOADING = { ok: false, reason: "loading" };
+const env = () => ({ now: new Date().toISOString(), makeId: () => `goal_${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}` });
+const URL = /https?:\/\/\S+/;
+
+export const useGoalsStore = defineStore("goals", () => {
+  const goals = shallowRef({});
+  const ready = ref(false);
+  const loadError = ref(null);
+  const saveError = ref(null);
+  let loading = null;
+  let chain = Promise.resolve();
+
+  /** Reads the goals once (true when ready). */
+  function hydrate() {
+    if (!loading)
+      loading = loadMeta(KEY).then(
+        (m) => {
+          goals.value = m && m.goals && typeof m.goals === "object" ? m.goals : {};
+          ready.value = true;
+          return true;
+        },
+        (e) => {
+          loadError.value = e;
+          loading = null;
+          return false;
+        },
+      );
+    return loading;
+  }
+  /** Resolves when every write so far has been saved. */
+  const whenSaved = () => chain;
+
+  function put(next) {
+    if (next === goals.value) return false;
+    goals.value = next;
+    const snapshot = next;
+    chain = chain.then(() => writeChanges({}, [{ key: KEY, goals: snapshot }])).catch((e) => {
+      saveError.value = e;
+    });
+    return true;
+  }
+  const runbook = () => useRunbookStore();
+  const goalOf = (id) => (Object.prototype.hasOwnProperty.call(goals.value, id) ? goals.value[id] : undefined);
+  const runOpen = (g) => {
+    const run = g?.runId ? readRun(runbook().data, g.runId) : undefined;
+    return run && !run.endedAt ? run : undefined;
+  };
+
+  /**
+   * A new goal (wizard 1, Start a goal): its run started from `fromGoal`'s routine (how you did it before), else the
+   * person's own routine for this kind of goal, else a copy of the skeleton; its first step given the aim. What "done
+   * enough" means and the limits are kept as the wizard's answers, offered when the run asks for them.
+   */
+  function startGoal({ aim, kind, done = "", limit = "", fromGoal } = {}) {
+    if (!ready.value || !runbook().ready) return LOADING;
+    const skeleton = skeletonFor(kind);
+    const words = String(aim ?? "").trim();
+    if (!skeleton || !words) return { ok: false, reason: words ? "cannot" : "empty" };
+    const e = env();
+    const id = e.makeId();
+    const from = fromGoal ? goalOf(fromGoal) : undefined;
+    const run = runbook().startGoalRun({ routineId: from?.routineId, libId: skeleton.id, owner: id, aim: words });
+    if (!run.ok) return run;
+    const answers = {};
+    if (String(done).trim()) answers["criterion · done"] = String(done).trim();
+    if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
+    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers }, { ...e, makeId: () => id });
+    put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
+    return { ok: true, id, runId: run.runId, routineId: run.routineId };
+  }
+
+  /** Set aside: kept, its run put down; taken up again with Take up. */
+  function setAsideGoal({ id } = {}) {
+    if (!ready.value) return LOADING;
+    const g = goalOf(id);
+    const next = asideReducer(goals.value, { id }, env());
+    if (next === goals.value) return { ok: false, reason: "cannot" };
+    const run = runOpen(g);
+    if (run && run.status === "running") runbook().leaveRun({ runId: run.id });
+    put(next);
+    return { ok: true };
+  }
+  /** Taken up again (the Undo of Set aside). */
+  function takeUpGoal({ id } = {}) {
+    if (!ready.value) return LOADING;
+    return { ok: put(takeUpReducer(goals.value, { id })) };
+  }
+  /** Removed: never deleted; its run, if open, is listed as a run of its own again (in Focus, where End is). */
+  function removeGoal({ id } = {}) {
+    if (!ready.value) return LOADING;
+    const g = goalOf(id);
+    const next = removeReducer(goals.value, { id }, env());
+    if (next === goals.value) return { ok: false, reason: "cannot" };
+    const run = runOpen(g);
+    if (run) runbook().setRunOwner({ runId: run.id, owner: null });
+    put(next);
+    return { ok: true };
+  }
+  /** Brought back as it was (the Undo of Remove); its run, if still open, is the goal's again. */
+  function restoreGoal({ id } = {}) {
+    if (!ready.value) return LOADING;
+    const next = restoreReducer(goals.value, { id });
+    if (next === goals.value) return { ok: false, reason: "cannot" };
+    const run = runOpen(goalOf(id));
+    if (run) runbook().setRunOwner({ runId: run.id, owner: id });
+    put(next);
+    return { ok: true };
+  }
+  /** An output kept with the goal: a type, words and/or a link. */
+  function recordOutput({ id, type, words, link, runId } = {}) {
+    if (!ready.value) return LOADING;
+    return { ok: put(recordReducer(goals.value, { id, type, words, link, runId }, env())) };
+  }
+  /**
+   * Done: the goal's run has ended; what its routine gives back is kept as the goal's outputs (each a type, its words,
+   * and a link when the words hold one), and the goal is done.
+   */
+  function finishGoal({ id } = {}) {
+    if (!ready.value) return LOADING;
+    const g = goalOf(id);
+    if (!g || (g.status !== "open" && g.status !== "aside")) return { ok: false, reason: "cannot" };
+    let next = goals.value;
+    const raw = g.runId ? runbook().data.runs[g.runId] : undefined;
+    const record = readRecord(raw);
+    const gives = readRoutine(runbook().data, g.routineId)?.sig?.gives ?? [];
+    if (record) {
+      for (const name of gives) {
+        if (!readTyped(name).known || nameKey(name) === "aim") continue;
+        const top = record.values.filter((v) => nameKey(v.name) === nameKey(name) && v.items.length).at(-1);
+        if (!top) continue;
+        const words = top.items.join("\n");
+        const where = URL.exec(words)?.[0];
+        next = recordReducer(next, { id, type: name, words, ...(where && { link: { name: where, where } }), runId: g.runId }, env());
+      }
+    }
+    next = finishReducer(next, { id }, env());
+    put(next);
+    return { ok: true };
+  }
+
+  /** Home's rows: each open goal, where it is, ending by Set aside from the row (Undo: Take up). */
+  const openLoops = computed(() =>
+    openLoopsForGoals(goals.value).map((l) => {
+      const g = goalOf(l.place.goal);
+      const at = g?.runId ? goalStep(runbook().data, g.runId) : null;
+      return { ...l, next: at && !at.ended ? `At: ${at.step.text}` : "Ready to finish" };
+    }),
+  );
+
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, finishGoal };
+});
+
+if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));

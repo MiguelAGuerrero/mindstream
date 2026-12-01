@@ -46,7 +46,7 @@ export function stepsInto(data, seq, item, steps, env) {
   if (!list.length) return refused(data, "empty");
   // A focus (a one-step task) broken down becomes its steps, one level: the
   // step is reworded to the first and the rest follow it, so the run's name is
-  // not repeated as a step above them (Revision 57).
+  // not repeated as a step above them (Revision 60).
   const own = readRoutine(data, seq);
   const only = own?.task && own.items.length === 1 && own.items[0].id === item && !own.items[0].ref ? own.items[0] : null;
   if (only) {
