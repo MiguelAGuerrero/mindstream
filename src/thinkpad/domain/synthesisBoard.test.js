@@ -1,4 +1,4 @@
-// The synthesis board (Revision 52): a view of the synthesis thread's text.
+// The synthesis board (Revision 56): a view of the synthesis thread's text.
 import { describe, expect, it } from "vitest";
 import {
   createPad, setPadText, padForThread, enterReflect, startSynthesis, quoteInto,

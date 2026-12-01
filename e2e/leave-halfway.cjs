@@ -104,7 +104,7 @@ const FLOWS = {
     check((await pickUp(page)).length === 0, "the row came back after a reload");
   },
 
-  // Revision 52: a move on a few words inside a paragraph, then walk away.
+  // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });
     await tap(page, page.getByRole("button", { name: "Back" }));
@@ -120,7 +120,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 52: Synthesize opens a board; quote into a theme, write half a thesis, walk away.
+  // Revision 56: Synthesize opens a board; quote into a theme, write half a thesis, walk away.
   "a synthesis board left halfway is kept, and can be set aside from Home": async (page) => {
     await padWithThread(page, { write: "" });
     await tap(page, page.getByRole("button", { name: "Back" }));
@@ -192,7 +192,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 52: Decompose opens in the card; typed lines left behind change nothing.
+  // Revision 56: Decompose opens in the card; typed lines left behind change nothing.
   "Decompose started in the card and walked away from leaves the step as it was": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();
@@ -248,7 +248,7 @@ const FLOWS = {
     await page.waitForTimeout(800);
     await tap(page, page.locator(".home-loops__row", { hasText: "Pack for the trip" }));
     await page.locator(".srun-focus", { hasText: "Charger" }).waitFor({ state: "visible", timeout: 8000 });
-    // Paused at once (Revision 52), then a note added on its card, it is on the queue with it.
+    // Paused at once (Revision 56), then a note added on its card, it is on the queue with it.
     await tap(page, page.getByRole("button", { name: "Pause" }));
     await tap(page, page.getByRole("button", { name: "Add a note" }));
     await page.getByLabel("What it waits on").fill("the shop opens");
@@ -370,9 +370,40 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Goals slice 3: a value chosen from the types, and what the routine takes and gives declared, in Edit.
+  "a routine's types and what it takes and gives, set in Edit and walked away from, are cancelled from Home": async (page) => {
+    await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
+    await rowMenu(page, "Rough it out", "Gives a value");
+    await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^draft$/ }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await page.locator(".rt-row", { hasText: "gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
+    await rowMenu(page, "How did it feel?", "Gives a value");
+    await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^feeling$/ }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await page.locator(".rt-editor__sig", { hasText: "Gives {draft}, {feeling}" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "More" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "What it takes and gives" }));
+    await tap(page, page.locator(".v-dialog").getByText("Say what it takes and gives"));
+    await tap(page, page.locator(".v-dialog").getByText("{feeling}").last());
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await page.locator(".rt-editor__sig", { hasText: "Gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".rt-editor__hint", { hasText: "Given, never read: {feeling}" }).count(), "the value nothing reads is not flagged");
+    // A sheet opened and left with Cancel changes nothing.
+    await rowMenu(page, "Rough it out", "Rename its value");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
+    await page.locator(".rt-row", { hasText: "gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Editing: \d+ unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Cancel edit" }));
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft is still listed after Cancel edit");
+  },
+
   "an edit that adds a For each, walked away from, is listed on Home and cancelled there": async (page) => {
     await newRoutine(page, "Edit the photos", ["List the photos"]);
     await rowMenu(page, "List the photos", "Gives a value");
+    // (Goals slice 3: a value is chosen from the types; a name of its own is "Other words…".)
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Other words…" }));
+    await page.locator(".v-dialog").getByLabel("Other words").fill("photos");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
     await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
     await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
@@ -795,7 +826,7 @@ async function newFocus(page, words, { from = "focus" } = {}) {
   await page.locator(".srun-focus", { hasText: words }).waitFor({ state: "visible", timeout: 8000 });
 }
 
-/** In a thread: ⋯, then Focus on this (Revision 52). */
+/** In a thread: ⋯, then Focus on this (Revision 56). */
 async function focusOnThis(page) {
   await tap(page, page.getByRole("button", { name: "More for this thread" }));
   await tap(page, page.locator(".v-list-item", { hasText: "Focus on this" }));

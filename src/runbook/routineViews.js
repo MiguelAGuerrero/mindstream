@@ -4,7 +4,9 @@
 // picker and the routine editor draw. They read through the engine's own
 // selectors (`planView`, places) and routineMeta.js, and never write.
 // ---------------------------------------------------------------------------
-import { openRuns, readRoutine } from "../engine/run";
+import { callIO, isRef, outOf, openRuns, readRoutine } from "../engine/run";
+import { nameKey, namesIn } from "../engine/values";
+import { readTyped } from "../goals/vocabulary";
 import { namesOffered, planView } from "../engine/runView";
 import { draftData, draftOf } from "../engine/draft";
 import { placesShown } from "../engine/places";
@@ -57,6 +59,42 @@ function noteOf(r, meta) {
   return bits.join(" · ");
 }
 
+const uniq = (names) => {
+  const out = [];
+  for (const n of names) if (n && !out.some((o) => nameKey(o) === nameKey(n))) out.push(n);
+  return out;
+};
+const braces = (names) => names.map((n) => `{${n}}`).join(", ");
+
+/** Goals slice 3: a signature in words — "Takes {aim} · gives {piece}". */
+function signatureWords(takes, gives) {
+  if (!takes.length && !gives.length) return "Takes and gives nothing";
+  const parts = [];
+  if (takes.length) parts.push(`Takes ${braces(takes)}`);
+  if (gives.length) parts.push(`${parts.length ? "gives" : "Gives"} ${braces(gives)}`);
+  return parts.join(" · ");
+}
+
+/** What a routine's own row gives (a step its name; a call what its routine gives) and reads (its words' names, a call's inputs, a For each's list, an open place's value). */
+function rowIO(view, item, r) {
+  if (!item) return { gives: [], reads: [] };
+  if (isRef(item)) {
+    const t = readRoutine(view, item.ref);
+    if (t?.named && !t.removedAt) {
+      const io = callIO(view, item.ref);
+      const withs = Array.isArray(item.with) ? item.with : [];
+      const reads = io.asks.flatMap((input) => {
+        const b = withs.find((w) => w && nameKey(w.input) === nameKey(input));
+        return !b ? [input] : b.name ? [b.name] : [];
+      });
+      return { gives: io.gives, reads };
+    }
+    return { gives: [], reads: r?.each ? [r.each.list] : [] };
+  }
+  const o = outOf(item);
+  return { gives: o ? [o] : [], reads: namesIn(item.text ?? item.wait ?? "").map((x) => x.name) };
+}
+
 /**
  * The routine editor: the routine as its draft reads (Edit) or as saved, row by row (`planView`), and which rows can be
  * edited in it — the routine's own rows and those of its own smaller sequences (a step broken down, a For each, an In
@@ -74,9 +112,25 @@ export function routineEditor(data, routineId) {
   // Rows of another routine it calls are that routine's: shown by the call's row only, edited in that routine.
   const calls = new Set(pv.rows.filter((r) => r.kind === "routine" && r.ref && readRoutine(view, r.ref)?.named).map((r) => r.path.join("/")));
   const insideCall = (r) => r.path.some((_, i) => i < r.path.length - 1 && calls.has(r.path.slice(0, i + 1).join("/")));
-  const rows = pv.rows.filter((r) => !insideCall(r)).map((r) => {
+  const own_ = pv.rows.filter((r) => !insideCall(r));
+  // Goals slice 3: what it takes and gives — declared, or read from its steps — and what it gives that nothing reads.
+  const saidSig = readRoutine(view, routineId)?.sig;
+  const io = callIO(view, routineId);
+  const undeclared = saidSig ? callIO({ ...view, routines: { ...view.routines, [routineId]: { ...own(view.routines, routineId), sig: undefined } } }, routineId) : io;
+  const ios = own_.map((r) => rowIO(view, raw(r.seq, r.itemId), r));
+  const given = uniq(ios.flatMap((x) => x.gives));
+  const read = new Set(ios.flatMap((x) => x.reads).map(nameKey));
+  const unread = saidSig ? given.filter((n) => !read.has(nameKey(n)) && !saidSig.gives.some((g) => nameKey(g) === nameKey(n))) : [];
+  const unreadKeys = new Set(unread.map(nameKey));
+  const rows = own_.map((r) => {
     const seq = readRoutine(view, r.seq);
     const item = raw(r.seq, r.itemId);
+    const block = r.each && r.ref ? readRoutine(view, r.ref) : null;
+    const carry = block?.each?.carry ?? [];
+    const carryOffers = block ? uniq(block.items.flatMap((i) => rowIO(view, i).gives)).filter((n) => nameKey(n) !== nameKey(block.each.item) && nameKey(n) !== nameKey(block.each.list)) : [];
+    const notes = [noteOf(r, r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null)];
+    if (r.gives && unreadKeys.has(nameKey(r.gives))) notes.push("given, never read");
+    if (carry.length) notes.push(`carries ${braces(carry)}`);
     const meta = r.kind === "step" && !r.ref ? shownItemMeta(data, routineId, item) : null;
     const index = seq ? seq.items.findIndex((i) => i.id === r.itemId) : -1;
     const ref = r.ref ? readRoutine(view, r.ref) : null;
@@ -92,7 +146,9 @@ export function routineEditor(data, routineId) {
       meta,
       // Only a plain step gives a value; a step with a value can offer choices.
       canGive: r.kind === "step" && !r.ref && !r.slot,
-      note: noteOf(r, meta),
+      note: notes.filter(Boolean).join(" · "),
+      ...(r.gives && { typed: readTyped(r.gives) }),
+      ...(block && { carry, carryOffers }),
     };
   });
   const routineRec = own(view.routines, routineId);
@@ -113,5 +169,8 @@ export function routineEditor(data, routineId) {
     // Other named routines it could call (not itself; the engine refuses a routine that would call itself).
     callable: routineList(data).filter((r) => r.id !== routineId),
     fromWorkflow: typeof own(data.routines, routineId)?.workflow?.id === "string",
+    signature: { declared: !!saidSig, takes: io.asks, gives: io.gives, words: signatureWords(io.asks, io.gives) },
+    signatureOffers: { takes: uniq([...(saidSig?.takes ?? []), ...undeclared.asks, ...given]), gives: uniq([...(saidSig?.gives ?? []), ...given]) },
+    unread,
   };
 }

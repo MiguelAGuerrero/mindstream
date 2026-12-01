@@ -16,10 +16,17 @@
 //   In any order parts taken up in any order
 //   Repeat       from here, until done or a number of rounds
 //   Places       a name and a link (or plain words) the routine refers to
+//   takes/gives  what the routine takes and gives, read from its steps or
+//                declared (Goals slice 3); a value given that nothing reads is
+//                flagged when it is declared
+//   carry        a For each carries a value from round to round
+// A value a step gives is chosen from the vocabulary of types (src/goals/
+// vocabulary.js), with other words as a last resort.
 // Its gap line, a step's choices and its action mark are the routine's meta
 // (src/runbook/routineMeta.js), kept in the same draft.
 import { computed, reactive, ref } from "vue";
 import { itemNameFor, suggestName } from "../../engine/values";
+import { allTypes, FAMILIES, MEANINGS, QUALIFIERS, readTyped, typedName } from "../../goals/vocabulary";
 
 const props = defineProps({
   /** routineViews.routineEditor. */
@@ -33,7 +40,7 @@ const e = computed(() => props.editor);
 const adding = ref("");
 
 // One sheet at a time: what it does (`mode`), the row it is for, and what is typed or chosen in it.
-const sheet = reactive({ open: false, mode: "reword", row: null, value: "", value2: "", choice: "", input: "", place: null });
+const sheet = reactive({ open: false, mode: "reword", row: null, value: "", value2: "", choice: "", input: "", place: null, type: "", qualifier: "", other: false, takes: [], gives: [], declared: false, adding: "", addingTo: "gives" });
 
 function addStep() {
   const text = adding.value.trim();
@@ -48,7 +55,9 @@ const SHEET = {
   addInside: { title: "Add a step inside", label: "The step", confirm: "Add" },
   rename: { title: "Rename the routine", label: "Its name", confirm: "Rename" },
   gap: { title: "What it is for", label: "Closes the gap when… (optional)", confirm: "Keep", optional: true },
-  gives: { title: "Gives a value", label: "Its name", hint: "Later steps read it by writing {name} in their words.", confirm: "Keep" },
+  gives: { title: "Gives a value", label: "Other words", confirm: "Keep" },
+  signature: { title: "What it takes and gives", label: "", confirm: "Keep" },
+  carry: { title: "Carry from round to round", label: "", hint: "Each round starts with what the round before left, and the loop leaves the last one.", confirm: "Keep" },
   choices: { title: "Choices", label: "One per line (none: a short answer)", hint: "Running it, you finish this step by choosing one.", confirm: "Keep", lines: true, optional: true },
   wait: { title: "Add a wait", label: "Waiting for…", hint: "The run rests here until you say it has happened.", confirm: "Add" },
   any: { title: "In any order", label: "Its parts, one per line", hint: "Each part is taken up when you choose; the step after waits for all of them.", confirm: "Add", lines: true },
@@ -64,11 +73,21 @@ const sheetCopy = computed(() => SHEET[sheet.mode]);
 const lines = (v) => v.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
 function openSheet(mode, row = null, extra = {}) {
-  Object.assign(sheet, { mode, row, value: "", value2: "", choice: "", input: "", place: null }, extra);
+  Object.assign(sheet, { mode, row, value: "", value2: "", choice: "", input: "", place: null, type: "", qualifier: "", other: false, takes: [], gives: [], declared: false, adding: "", addingTo: "gives" }, extra);
   if (mode === "reword") sheet.value = row?.words ?? "";
   else if (mode === "rename") sheet.value = e.value.name;
   else if (mode === "gap") sheet.value = e.value.gap;
-  else if (mode === "gives") sheet.value = row?.gives || suggestName(row?.words ?? "");
+  else if (mode === "gives") {
+    const t = row?.gives ? readTyped(row.gives) : null;
+    if (t?.known) Object.assign(sheet, { type: t.type, qualifier: t.qualifier ?? "" });
+    else if (row?.gives) Object.assign(sheet, { other: true, value: row.gives });
+    else {
+      // A name suggested from the step's words is offered only when it is a type ("What did you find?" → finding).
+      const s = readTyped(suggestName(row?.words ?? ""));
+      if (s.known) sheet.type = s.type;
+    }
+  } else if (mode === "signature") Object.assign(sheet, { declared: e.value.signature.declared, takes: [...e.value.signature.takes], gives: [...e.value.signature.gives] });
+  else if (mode === "carry") sheet.takes = [...(row?.carry ?? [])];
   else if (mode === "choices") sheet.value = (row?.meta?.options ?? []).join("\n");
   else if (mode === "kept") sheet.value = (row?.each?.kept ?? []).map((k) => k.words ?? k.text ?? "").join("\n");
   else if (mode === "rounds") sheet.value = row?.repeat ? String(row.repeat) : "";
@@ -90,6 +109,8 @@ const canConfirm = computed(() => {
   if (m === "bind") return sheet.choice === "words" ? !!sheet.value.trim() : !!sheet.choice;
   if (m === "place") return !!sheet.value.trim() && !!sheet.value2.trim();
   if (m === "rounds") return !sheet.value.trim() || /^[1-9]\d{0,2}$/.test(sheet.value.trim());
+  if (m === "gives") return sheet.other ? !!sheet.value.trim() : !!sheet.type;
+  if (m === "signature" || m === "carry") return true;
   return sheetCopy.value.optional || !!sheet.value.trim();
 });
 
@@ -117,9 +138,18 @@ function confirmSheet() {
     case "gap":
       emit("meta", { gap: text });
       break;
-    case "gives":
-      if (row.gives) change(row.scope, { kind: "renameValue", from: row.gives, to: text });
-      else change(row.seq, { kind: "gives", item: row.itemId, name: text });
+    case "gives": {
+      const name = sheet.other ? text : typedName(sheet.type, sheet.qualifier || undefined);
+      if (!name || name === row.gives) break;
+      if (row.gives) change(row.scope, { kind: "renameValue", from: row.gives, to: name });
+      else change(row.seq, { kind: "gives", item: row.itemId, name });
+      break;
+    }
+    case "signature":
+      change(id, sheet.declared ? { kind: "signature", takes: sheet.takes, gives: sheet.gives } : { kind: "signature" });
+      break;
+    case "carry":
+      change(row.ref, { kind: "carry", names: sheet.takes });
       break;
     case "choices":
       emit("meta", { item: row.itemId, options: lines(sheet.value) });
@@ -176,6 +206,21 @@ function openBind(row, input) {
 }
 const bindTitle = computed(() => (sheet.mode === "bind" && sheet.row ? `${sheet.row.words}: its {${sheet.input}}` : ""));
 
+/** The signature sheet: the names it could take or give, the ones declared first, and one added from the types. */
+const sigTakes = computed(() => [...new Set([...sheet.takes, ...e.value.signatureOffers.takes])]);
+const sigGives = computed(() => [...new Set([...sheet.gives, ...e.value.signatureOffers.gives])]);
+function addToSignature() {
+  const name = sheet.adding;
+  if (!name) return;
+  const list = sheet.addingTo === "takes" ? sheet.takes : sheet.gives;
+  if (!list.includes(name)) list.push(name);
+  sheet.adding = "";
+}
+/** Names as a step writes them: "{aim}, {piece}". */
+const braced = (names) => names.map((n) => `{${n}}`).join(", ");
+const typeChoices = allTypes().map((t) => ({ title: t, value: t }));
+const qualifierChoices = [{ title: "none", value: "" }, ...QUALIFIERS.map((q) => ({ title: q, value: q }))];
+
 const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" : "rounds"}` : "until you're done");
 </script>
 
@@ -184,6 +229,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
     <header class="rt-editor__head">
       <h1 class="rt-editor__name">{{ e.name }}</h1>
       <p v-if="e.gap" class="rt-editor__gap">{{ e.gap }}</p>
+      <p class="rt-editor__sig">{{ e.signature.words }}<span v-if="!e.signature.declared && e.rows.length" class="rt-editor__sig-from"> (from its steps)</span></p>
+      <p v-if="e.unread.length" class="rt-editor__hint">Given, never read: {{ braced(e.unread) }}</p>
       <p v-if="e.editing && e.changed" class="rt-editor__hint">Not saved yet</p>
     </header>
 
@@ -227,6 +274,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
               <v-list-item v-if="row.canBreakDown" title="Break it down" @click="openSheet('breakDown', row)" />
               <v-list-item v-if="row.opens" :title="row.any ? 'Add a part' : 'Add a step inside'" @click="openSheet('addInside', row)" />
               <v-list-item v-if="row.each?.kept" title="Change the list" @click="openSheet('kept', row)" />
+              <v-list-item v-if="row.each && (row.carryOffers?.length || row.carry?.length)" title="Carry from round to round…" @click="openSheet('carry', row)" />
               <v-list-item v-for="input in row.call?.inputs ?? []" :key="input.input" :title="`Its {${input.input}}…`" @click="openBind(row, input)" />
               <v-list-item v-if="!row.inAny && row.index >= 0 && !row.divider" title="Repeat from here" @click="repeatHere(row)" />
               <v-list-item v-if="row.canUp" title="Move up" @click="move(row, -1)" />
@@ -284,6 +332,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
           <v-list density="compact">
             <v-list-item title="Rename" @click="openSheet('rename')" />
             <v-list-item title="What it is for…" @click="openSheet('gap')" />
+            <v-list-item title="What it takes and gives…" @click="openSheet('signature')" />
           </v-list>
         </v-menu>
         <v-spacer />
@@ -308,7 +357,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
       </template>
     </footer>
 
-    <v-dialog v-model="sheet.open" max-width="520" scrim="rgba(0,0,0,0.35)">
+    <v-dialog v-model="sheet.open" max-width="520" scrollable scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined" class="rt-sheet">
         <v-card-title class="px-6 pt-6 pb-1 text-wrap">{{ sheet.mode === "bind" ? bindTitle : sheetCopy.title }}</v-card-title>
         <v-card-text class="px-6 py-3">
@@ -336,6 +385,49 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
               <v-radio value="none" label="By its name, where it runs" />
             </v-radio-group>
             <v-text-field v-if="sheet.choice === 'words'" v-model="sheet.value" label="The words" variant="outlined" density="compact" hide-details class="mt-3" />
+          </template>
+          <!-- A value a step gives: a type from the vocabulary, or other words. -->
+          <template v-else-if="sheet.mode === 'gives'">
+            <div v-if="!sheet.other" class="rt-types" role="group" aria-label="What it gives">
+              <div v-for="f in FAMILIES" :key="f.id" class="rt-types__family">
+                <p class="rt-types__label">{{ f.label }}</p>
+                <v-chip-group v-model="sheet.type" selected-class="text-primary" column>
+                  <v-chip v-for="t in f.types" :key="t" :value="t" size="small" variant="outlined" filter>{{ t }}</v-chip>
+                </v-chip-group>
+              </div>
+              <p v-if="sheet.type" class="rt-sheet__hint">{{ MEANINGS[sheet.type] }}</p>
+              <v-select v-if="sheet.type" v-model="sheet.qualifier" :items="qualifierChoices" label="Which one (optional)" variant="outlined" density="compact" hide-details class="mt-3" />
+              <p v-if="sheet.type" class="rt-sheet__hint">Later steps read it as {{ braced([typedName(sheet.type, sheet.qualifier || undefined)]) }}.</p>
+            </div>
+            <template v-else>
+              <v-text-field v-model="sheet.value" label="Other words" variant="outlined" density="compact" hide-details autofocus />
+              <p class="rt-sheet__hint">Later steps read it by writing {{ braced([sheet.value.trim() || "its name"]) }} in their words. A type is easier to match up later.</p>
+            </template>
+            <v-btn size="small" variant="text" class="mt-2" @click="sheet.other = !sheet.other">{{ sheet.other ? "Choose a type" : "Other words…" }}</v-btn>
+          </template>
+          <!-- What the routine takes and gives: read from its steps, or declared. -->
+          <template v-else-if="sheet.mode === 'signature'">
+            <v-radio-group v-model="sheet.declared" hide-details density="compact">
+              <v-radio :value="false" label="Read it from its steps" />
+              <v-radio :value="true" label="Say what it takes and gives" />
+            </v-radio-group>
+            <template v-if="sheet.declared">
+              <p class="rt-types__label mt-3">It takes</p>
+              <v-checkbox v-for="n in sigTakes" :key="`t-${n}`" v-model="sheet.takes" :value="n" :label="braced([n])" density="compact" hide-details />
+              <p class="rt-types__label mt-3">It gives back</p>
+              <v-checkbox v-for="n in sigGives" :key="`g-${n}`" v-model="sheet.gives" :value="n" :label="braced([n])" density="compact" hide-details />
+              <div class="rt-editor__add mt-3">
+                <v-select v-model="sheet.addingTo" :items="[{ title: 'It takes', value: 'takes' }, { title: 'It gives', value: 'gives' }]" variant="outlined" density="compact" hide-details style="max-width: 9.5rem" />
+                <v-select v-model="sheet.adding" :items="typeChoices" label="A type" variant="outlined" density="compact" hide-details />
+                <v-btn variant="text" :disabled="!sheet.adding" @click="addToSignature">Add</v-btn>
+              </div>
+              <p class="rt-sheet__hint">A routine that runs this one gets back only what it gives.</p>
+            </template>
+            <p v-else class="rt-sheet__hint">It takes what its steps use and nothing gives, and gives back everything its steps give.</p>
+          </template>
+          <!-- What a For each carries from round to round. -->
+          <template v-else-if="sheet.mode === 'carry'">
+            <v-checkbox v-for="n in [...new Set([...(sheet.row.carry ?? []), ...(sheet.row.carryOffers ?? [])])]" :key="n" v-model="sheet.takes" :value="n" :label="braced([n])" density="compact" hide-details />
           </template>
           <!-- A place: a name and a link (or plain words). -->
           <template v-else-if="sheet.mode === 'place'">
@@ -392,6 +484,24 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
   margin: 4px 0 0;
   font-size: 0.9rem;
   color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.rt-editor__sig {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+}
+
+.rt-editor__sig-from,
+.rt-types__label {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.rt-types__label {
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .rt-editor__hint,

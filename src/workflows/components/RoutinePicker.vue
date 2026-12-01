@@ -18,7 +18,7 @@ const shown = computed(() => {
   const q = find.value.trim().toLowerCase();
   return q ? props.routines.filter((r) => `${r.words} ${r.gap}`.toLowerCase().includes(q)) : props.routines;
 });
-// Nothing is opened until one is tapped: a list of names first (Revision 52).
+// Nothing is opened until one is tapped: a list of names first (Revision 56).
 const picked = ref(props.routines.length === 1 ? props.routines[0].id : null);
 const selected = computed(() => props.routines.find((r) => r.id === picked.value) ?? null);
 </script>

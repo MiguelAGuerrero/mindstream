@@ -1,0 +1,113 @@
+// ---------------------------------------------------------------------------
+// Goals: the goal record (docs/goals-design.md §4.1, §11; roadmap Revision 50).
+//
+// What Goals keeps beside the runbook's routines and runs: a goal's aim, its
+// kind (which skeleton it starts from), the routine and run that carry it out,
+// whether it is open, set aside, done or removed, and the outputs recorded for
+// it (typed words and a link, each a snapshot). Pure reducers:
+// (goals, args, { now, makeId }) -> goals, the same object back when nothing
+// changes. The store that persists these comes in a later slice.
+// ---------------------------------------------------------------------------
+import { readTyped } from "./vocabulary";
+
+/** The three skeletons a goal starts from (docs/goals-starter-library.md §5). */
+export const KINDS = Object.freeze(["make", "find", "decide"]);
+
+const own = (goals, id) => (goals && Object.prototype.hasOwnProperty.call(goals, id) ? goals[id] : undefined);
+const put = (goals, goal) => ({ ...goals, [goal.id]: goal });
+const without = (goal, ...keys) => {
+  const out = { ...goal };
+  for (const k of keys) delete out[k];
+  return out;
+};
+const MAX_WORDS = 4000;
+
+/** A new goal, open. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
+export function createGoal(goals, { aim, kind, routineId } = {}, { now, makeId }) {
+  const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
+  if (!words || !KINDS.includes(kind) || !routineId) return { goals, id: undefined };
+  const id = makeId();
+  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [] }), id };
+}
+
+/** The run that carries the goal out. */
+export function attachRun(goals, { id, runId } = {}) {
+  const g = own(goals, id);
+  if (!g || !runId || g.runId === runId) return goals;
+  return put(goals, { ...g, runId });
+}
+
+/**
+ * An output recorded for the goal: a type from the vocabulary (with a qualifier from its list, if any), words and/or a
+ * link, the run it came from, and when. A snapshot: never changed afterwards; a new version is a new output.
+ */
+export function recordOutput(goals, { id, type, words, link, runId } = {}, { now, makeId }) {
+  const g = own(goals, id);
+  if (!g || g.status === "removed" || !readTyped(type).known) return goals;
+  const w = String(words ?? "").trim().slice(0, MAX_WORDS);
+  const l = link && String(link.where ?? "").trim() ? { name: String(link.name ?? "").trim() || String(link.where).trim(), where: String(link.where).trim() } : undefined;
+  if (!w && !l) return goals;
+  const output = { id: makeId(), type: String(type).trim(), ...(w && { words: w }), ...(l && { link: l }), ...(runId && { runId }), at: now };
+  return put(goals, { ...g, outputs: [...g.outputs, output] });
+}
+
+/** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */
+export function setAsideGoal(goals, { id } = {}, { now }) {
+  const g = own(goals, id);
+  if (!g || g.status !== "open") return goals;
+  return put(goals, { ...g, status: "aside", setAsideAt: now });
+}
+
+/** Taken up again after being set aside (also the Undo of Set aside). */
+export function takeUpGoal(goals, { id } = {}) {
+  const g = own(goals, id);
+  if (!g || g.status !== "aside") return goals;
+  return put(goals, { ...without(g, "setAsideAt"), status: "open" });
+}
+
+/** Done: the goal gave its output. */
+export function finishGoal(goals, { id } = {}, { now }) {
+  const g = own(goals, id);
+  if (!g || (g.status !== "open" && g.status !== "aside")) return goals;
+  return put(goals, { ...without(g, "setAsideAt"), status: "done", doneAt: now });
+}
+
+/** Removed: never deleted; it remembers what it was, so Restore brings it back as it was. */
+export function removeGoal(goals, { id } = {}, { now }) {
+  const g = own(goals, id);
+  if (!g || g.status === "removed") return goals;
+  return put(goals, { ...g, status: "removed", was: g.status, removedAt: now });
+}
+
+/** A removed goal brought back as it was (the Undo of Remove). */
+export function restoreGoal(goals, { id } = {}) {
+  const g = own(goals, id);
+  if (!g || g.status !== "removed") return goals;
+  return put(goals, { ...without(g, "was", "removedAt"), status: g.was ?? "open" });
+}
+
+const ORDER = { open: 0, aside: 1, done: 2 };
+/** Goals' page: open goals, then set aside, then done, newest first in each; removed ones are left out. */
+export function goalsView(goals) {
+  return Object.values(goals ?? {})
+    .filter((g) => g.status in ORDER)
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+}
+
+/**
+ * Home's Pick up (CLAUDE.md, rule 3): each open goal, ending by Set aside from its row, with Take up as its Undo. Done
+ * and Remove are where the goal opens. A set-aside goal is not unfinished: it is listed on Goals' page.
+ */
+export function openLoopsForGoals(goals) {
+  return goalsView(goals)
+    .filter((g) => g.status === "open")
+    .map((g) => ({
+      tool: "goals",
+      id: `goal:${g.id}`,
+      title: g.aim,
+      where: "Goals",
+      place: { goal: g.id },
+      since: g.createdAt,
+      end: { label: "Set aside", action: "setAsideGoal", args: { id: g.id }, undo: "takeUpGoal", done: `Set aside: “${g.aim}”.` },
+    }));
+}

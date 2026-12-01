@@ -65,7 +65,7 @@ function handlePickerNew() {
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
 
-// A synthesis opens as a board of the draft's ideas (Revision 52); "Text" shows its text.
+// A synthesis opens as a board of the draft's ideas (Revision 56); "Text" shows its text.
 const synthView = ref("board");
 const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
 
@@ -194,7 +194,7 @@ watch(
 
 // The empty-page hint says what each kind of level is for.
 // The empty page's placeholder: a word or two saying what goes here, never
-// instructions (Revision 52). The quote above says what the thread is about.
+// instructions (Revision 56). The quote above says what the thread is about.
 const surfaceHint = computed(() => {
   if (surface.isAtRoot) return "Write…";
   if (surface.currentStance?.label === "Synthesis") return "Your thesis…";

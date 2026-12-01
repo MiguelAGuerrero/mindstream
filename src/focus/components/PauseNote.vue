@@ -1,7 +1,7 @@
 <script setup>
 // A paused run's note (what it waits on). Shown as a field only once there is
 // a note or the person asks for one, so a board of paused runs is not a column
-// of empty fields (Revision 52).
+// of empty fields (Revision 56).
 import { ref, nextTick } from "vue";
 
 const props = defineProps({ text: { type: String, default: "" } });

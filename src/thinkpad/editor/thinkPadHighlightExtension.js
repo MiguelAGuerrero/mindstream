@@ -116,7 +116,7 @@ function buildDecorations(doc, annotations, candidateSpans, focusedBlockIndex, p
       );
     }
 
-    // A pick of a few words inside a paragraph (Revision 52): drawn last so it
+    // A pick of a few words inside a paragraph (Revision 56): drawn last so it
     // reads on top; the word the next tap stretches from is underlined.
     if (pick && Number.isFinite(pick.start) && Number.isFinite(pick.end) && pick.end > pick.start && pick.end <= text.length) {
       decos.push(Decoration.inline(charToPos(pick.start), charToPos(pick.end), { class: "thinkpad-pick" }));

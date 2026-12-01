@@ -1,5 +1,5 @@
 <script setup>
-// The synthesis board (Revision 52). Synthesize opens on the material: the
+// The synthesis board (Revision 56). Synthesize opens on the material: the
 // draft's paragraphs and marked words in a tray at the bottom, themes above,
 // and the thesis on top. Tap a card, then a theme, to quote it there (or
 // "+ Theme" to start one with it); tap two quotes to say how they connect.

@@ -242,7 +242,7 @@ export function useThinkPadSurface() {
 
   function handleResolve() {
     const head = padStore.surfaceHead;
-    // A synthesis board's thesis is its result (Revision 52), written before Resolve.
+    // A synthesis board's thesis is its result (Revision 56), written before Resolve.
     const thesis = (padStore.synthesisThread?.thesisDraft ?? "").trim();
     if (typeof head !== "string" || !head || (!canResolve.value && !thesis)) return;
     // The open-item gate first: every move started here must be decided.

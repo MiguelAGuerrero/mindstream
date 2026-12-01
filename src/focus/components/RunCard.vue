@@ -32,7 +32,7 @@ const props = defineProps({
   backTo: { type: String, default: "" },
   /** Whether another tool can be asked from a step. */
   canAsk: { type: Boolean, default: false },
-  /** Decompose is open in the card (Revision 52): its smaller steps are typed under the step. */
+  /** Decompose is open in the card (Revision 56): its smaller steps are typed under the step. */
   decomposing: { type: Boolean, default: false },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
@@ -273,7 +273,7 @@ function submitParts() {
 </template>
 
 <style scoped>
-/* The card sits at the top, where the eye starts (Revision 52); it no longer
+/* The card sits at the top, where the eye starts (Revision 56); it no longer
    floats in the middle of the screen. */
 .srun-wrap {
   display: flex;

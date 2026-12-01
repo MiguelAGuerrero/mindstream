@@ -41,7 +41,7 @@ watch(padText, (text) => {
 
 const count = computed(() => itemsFromDraft(draft.value).length);
 const canSend = computed(() => !!words.value.trim() || !!linkWhere.value.trim() || count.value > 0);
-// A one-way Send has no one to reply to: the pad is simply the work (Revision 52).
+// A one-way Send has no one to reply to: the pad is simply the work (Revision 56).
 const handoff = computed(() => (decompose.open.value?.oneWay ? null : decompose.open.value));
 // What asked, named through the shell's registry (never hard-coded here).
 const askerName = computed(() => getTool(handoff.value?.replyTo?.tool)?.name ?? "another tool");

@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// Span picking — choosing a few words inside one paragraph by tap (Revision 52).
+// Span picking — choosing a few words inside one paragraph by tap (Revision 56).
 //
 // A paragraph stays one block; a move can anchor to part of it. On a phone
 // there is no reliable drag, so the pick is built by taps:

@@ -521,7 +521,7 @@ export const usePadStore = defineStore("pad", {
       this._applyOnPad((pad, now) => quoteIntoOnPad(pad, { threadId, sourceIdeaId }, { now, makeId }));
     },
 
-    /** The synthesis board (Revision 52): its groups written back as the thread's text. */
+    /** The synthesis board (Revision 56): its groups written back as the thread's text. */
     writeSynthesisBoard({ board } = {}) {
       const threadId = this.surfaceHead;
       this._applyOnPad((pad, now) => writeSynthesisBoardOnPad(pad, { threadId, board }, { now, makeId }));

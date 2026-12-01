@@ -26,6 +26,16 @@ All state is one plain object, `Data` (`types.ts`): four collections of records 
   belongs to the level that gave it; a call's routine asks for what its words use and hands back only what it
   gives. A value is a list (one item, usually); For each collects one item per round, In any order joins its parts'.
   `ValueEntry` is the stored shape; names compare by `nameKey`.
+- **Declared signatures, open-place bindings and carried values** (Goals slice 1, roadmap Revision 51; tests in
+  `signatures.test.ts`). All three are opt-in; a routine or block without them behaves exactly as before.
+  - A named routine may hold `sig: { takes, gives }` (the Plan edit `signature`). Then `callIO` returns it instead of
+    what its words show: a call copies in only what it takes, hands back only what it gives (including what came from
+    an open place, which its words cannot show), and its steps read nothing from below that it does not take. A name it
+    both takes and gives is handed back in place: the caller's value is replaced, not added to.
+  - An open place (`▤ {name}`, a step with `slot: true`) carries `with` like a call row (the `bind` edit), and Step in
+    passes it, so each piece of a For each can be given its own input ("with `{part}` as aim").
+  - A For each block may carry names (`each.carry`, the Plan edit `carry`). Each round reads what the round before left
+    (the first, what was there before the loop), and the loop leaves the last round's value instead of the list.
 - **Places** (`places.ts`, a routine's `places`): named links or locations a routine refers to (`{ id, name,
   where }`). Only `http(s)` addresses open; anything else is plain words.
 - **Tags** (`tags.ts`), **drafts** (`draft.ts`: Edit, then Save or Cancel, kept as a replayable log on the

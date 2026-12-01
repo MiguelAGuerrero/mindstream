@@ -106,6 +106,9 @@ export function whatChanged(data: Data, verb: Verb | { kind: 'editRoutine'; rout
     if (e.kind === 'renameValue') return `Renamed {${tidyName(e.from)}} to {${tidyName(e.to)}}`;
     // P-97: the Tags sheet's Keep.
     if (e.kind === 'tags') return `Changed the tags of ${quoted(s?.words ?? '')}`;
+    // Goals slice 3: what a routine takes and gives, and what a for each carries.
+    if (e.kind === 'signature') return e.takes === undefined && e.gives === undefined ? `${quoted(s?.words ?? '')} takes and gives what its steps do` : `Changed what ${quoted(s?.words ?? '')} takes and gives`;
+    if (e.kind === 'carry') return Array.isArray(e.names) && e.names.length ? `It carries ${e.names.map((x) => `{${tidyName(x)}}`).join(', ')} from round to round` : 'It carries nothing from round to round';
     // P-109: the Places sheet — each change named by the place.
     if (e.kind === 'addPlace') return `Added ${quoted(tidyPlaceText(e.name))}`;
     if (e.kind === 'changePlace' || e.kind === 'movePlace' || e.kind === 'removePlace') {

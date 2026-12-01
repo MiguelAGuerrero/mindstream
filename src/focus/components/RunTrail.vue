@@ -33,7 +33,7 @@ watch(() => props.steps?.rows.findIndex((r) => r.here), pinToCurrent, { flush: "
 <template>
   <aside class="ctx-trail" aria-label="Focus stack">
     <!-- The levels are not listed again here: the card names them, and the
-         steps below are indented by level (Revision 52). -->
+         steps below are indented by level (Revision 56). -->
 
     <section v-if="props.steps?.rows.length" class="ctx-steps" aria-label="Plan steps">
       <p class="ctx-steps__label">
@@ -203,7 +203,7 @@ watch(() => props.steps?.rows.findIndex((r) => r.here), pinToCurrent, { flush: "
   gap: 6px;
   width: 100%;
   min-width: 0;
-  min-height: 40px; /* a thumb can hit it (Revision 52) */
+  min-height: 40px; /* a thumb can hit it (Revision 56) */
   padding: 4px 4px 4px 0;
   border: 0;
   border-radius: 4px;

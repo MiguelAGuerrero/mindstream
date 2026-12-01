@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The synthesis board (Revision 52) — a view of a synthesis thread's text.
+// The synthesis board (Revision 56) — a view of a synthesis thread's text.
 //
 // Nothing new is stored for it: the thread's text stays the source of truth.
 // A paragraph starting with "# " is a theme; a paragraph that a quote

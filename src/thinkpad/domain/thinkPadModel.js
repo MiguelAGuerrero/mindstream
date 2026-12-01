@@ -1747,7 +1747,7 @@ export function quoteInto(pad, { threadId, sourceIdeaId } = {}, { now, makeId } 
 }
 
 /**
- * Write a synthesis board back into its thread (Revision 52): the board's text
+ * Write a synthesis board back into its thread (Revision 56): the board's text
  * replaces the thread's, quotes kept on the board keep their annotation (and
  * its snapshot link), new quotes get one, and quotes taken off lose theirs.
  * Same ref when the thread is not an open synthesis or nothing changed.

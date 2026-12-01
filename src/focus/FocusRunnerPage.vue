@@ -52,7 +52,7 @@ const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
 const showCard = computed(() => !!card.value);
-// A request waiting to be started is shown alone: never over another run's steps (Revision 52).
+// A request waiting to be started is shown alone: never over another run's steps (Revision 56).
 const showTrailPanel = computed(() => isStackView.value && showCard.value && !focusUi.expanded && trailCards.value.length > 0 && !handoff.pending.value);
 
 /** A refusal said in words, on the notice line. */
@@ -169,7 +169,7 @@ function confirmComposer() {
   }
   composer.open = false;
 }
-// Decompose opens in the card (Revision 52); the lines typed there become the step's own steps.
+// Decompose opens in the card (Revision 56); the lines typed there become the step's own steps.
 const decomposing = ref(false);
 watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
 function handleDecomposeSubmit(text) {

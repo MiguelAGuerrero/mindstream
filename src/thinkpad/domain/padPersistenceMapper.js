@@ -292,7 +292,7 @@ function normalizeThread(value, { now } = {}) {
     // The move a thread was opened with, and whether it is a synthesis (Revision 22).
     ...(typeof value.move === "string" && value.move ? { move: value.move } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
-    // The thesis being written on a synthesis board (Revision 52).
+    // The thesis being written on a synthesis board (Revision 56).
     ...(value.synthesis === true && typeof value.thesisDraft === "string" && value.thesisDraft ? { thesisDraft: value.thesisDraft } : {}),
   };
 }

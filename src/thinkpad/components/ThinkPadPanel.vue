@@ -63,7 +63,7 @@ const props = defineProps({
   /** Candidate spans from parseBlocks — painted as clickable suggestion handles in
    *  cultivate mode. Each entry: { id, start, end, text }. Empty outside cultivate. */
   candidateSpans: { type: Array, default: () => [] },
-  // The page lists threads with its moves (one count, Revision 52); then the
+  // The page lists threads with its moves (one count, Revision 56); then the
   // panel's own thread menu is not shown.
   threadMenu: { type: Boolean, default: true },
   /** Staged move outputs shown as inline markers beside their anchor blocks. */
@@ -610,7 +610,7 @@ const editor = useEditor({
         const pmEnd = charToPos(charEnd);
         const text = view.state.doc.textBetween(pmStart, pmEnd, "\n", "\n");
         if (!text) return false;
-        // Pick words by tap (Revision 52): the first tap takes the sentence under
+        // Pick words by tap (Revision 56): the first tap takes the sentence under
         // the finger, a tap inside narrows to a word, the next one stretches to it.
         const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
         const charPos = at ? posToChar(at.pos) : charStart;
@@ -1247,7 +1247,7 @@ defineExpose({ flushText, dismissSelection });
           <div class="thinkpad-mini-picker__sep" />
         </template>
 
-        <!-- Pick words inside the paragraph (Revision 52): the unit it covers, and
+        <!-- Pick words inside the paragraph (Revision 56): the unit it covers, and
              each edge moved by one word. Shown when a paragraph was tapped. -->
         <div v-if="selectionState.pick" class="thinkpad-pick-lens">
           <div class="thinkpad-pick-units" role="group" aria-label="Pick">
@@ -2221,7 +2221,7 @@ defineExpose({ flushText, dismissSelection });
 }
 
 
-/* Picking words inside a paragraph (Revision 52). */
+/* Picking words inside a paragraph (Revision 56). */
 .thinkpad-editor :deep(.thinkpad-pick) {
   background: rgba(var(--v-theme-primary), 0.26);
   border-radius: 3px;
@@ -2312,7 +2312,7 @@ defineExpose({ flushText, dismissSelection });
     min-height: 40px;
   }
   /* Docked above the Write / Reflect bar, so it never covers the words being
-     picked (Revision 52). */
+     picked (Revision 56). */
   .thinkpad-mini-picker:has(.thinkpad-pick-lens) {
     top: auto !important;
     bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;

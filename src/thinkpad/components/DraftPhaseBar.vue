@@ -407,7 +407,7 @@ function handleNavigateDraft(dir) {
 </style>
 
 <style scoped>
-/* Thumb-size target for the history pill on phones (Revision 52). */
+/* Thumb-size target for the history pill on phones (Revision 56). */
 @media (max-width: 600px) {
   .phase-pill__nav-label--button {
     min-height: 40px;
