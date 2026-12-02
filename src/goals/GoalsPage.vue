@@ -13,7 +13,7 @@ import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
-import { SKELETONS, skeletonFor } from "./starters";
+import { IN_THE_WAY, SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
 import { readRun, routineNamed } from "../engine/run";
 
@@ -35,7 +35,6 @@ const where = (g) => {
   return v && !v.ended ? v.step.text : "Ready to finish";
 };
 const KIND = { make: "Making something", find: "Finding something out", decide: "Deciding something" };
-const ABOUT = { make: "A song, a site, an essay, a plan", find: "A question you need answered", decide: "A choice you need to make" };
 
 const notice = ref("");
 function said(r, ok = "") {
@@ -583,7 +582,7 @@ function takeUp(id) {
           <h1 class="goals__title">Goals</h1>
           <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="startWizard">Start a goal</v-btn>
         </header>
-        <p class="goals__about">Something you want to make, find out or decide, worked toward one guided step at a time.</p>
+        <p class="goals__about">Something you want, worked toward one guided step at a time.</p>
         <template v-for="[label, rows] in [['Open', open], ['Set aside', aside], ['Done', done]]" :key="label">
           <section v-if="rows.length" :aria-label="label">
             <h2 class="goals__label">{{ label }}</h2>
@@ -613,11 +612,11 @@ function takeUp(id) {
             <v-textarea v-model="wizard.aim" label="In a sentence" variant="outlined" rows="2" auto-grow hide-details autofocus enterkeyhint="next" autocapitalize="sentences" @keydown.enter="enterOn($event, false, wizardNext)" />
           </template>
           <template v-else-if="question === 'kind'">
-            <p class="goals__q">Which is it closest to?</p>
+            <p class="goals__q">What’s in the way right now?</p>
             <v-radio-group :model-value="wizard.kind" hide-details @update:model-value="chooseKind">
-              <v-radio v-for="s in SKELETONS" :key="s.kind" :value="s.kind">
+              <v-radio v-for="w in IN_THE_WAY" :key="w.kind" :value="w.kind">
                 <template #label>
-                  <span class="goals__choice"><strong>{{ KIND[s.kind] }}</strong><span>{{ ABOUT[s.kind] }}</span></span>
+                  <span class="goals__choice"><strong>{{ w.says }}</strong><span>{{ w.about }}</span></span>
                 </template>
               </v-radio>
             </v-radio-group>

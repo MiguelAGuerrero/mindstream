@@ -1172,6 +1172,8 @@ async function startGoal(page, aim, kind = "Making something", { done = "", limi
   const dialog = page.locator(".v-dialog");
   await dialog.getByLabel("In a sentence").fill(aim);
   await tap(page, dialog.getByRole("button", { name: "Next" }));
+  // Revision 73: it asks what is in the way right now; each answer names the way of working it starts.
+  check(await dialog.getByText("What’s in the way right now?").count(), "Start a goal does not ask what is in the way");
   await tap(page, dialog.getByText(kind));
   // (Choosing moves on by itself.)
   if (done) {
