@@ -15,6 +15,7 @@ import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
+import { writeView } from "../runbook/writeEach";
 import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
@@ -27,6 +28,8 @@ import SendSheet from "../shelf/SendSheet.vue";
 import AskSheet from "./components/AskSheet.vue";
 import GiveSheet from "./components/GiveSheet.vue";
 import FocusSettings from "./components/FocusSettings.vue";
+import EachSheet from "./components/EachSheet.vue";
+import WriteDocument from "./components/WriteDocument.vue";
 
 const rb = useRunbook();
 const route = useRoute();
@@ -54,6 +57,50 @@ const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runnin
 const showCard = computed(() => !!card.value);
 // The run is shown as one outline with the card inside it (Revision 60); expanded, the card alone.
 const showOutline = computed(() => !focusUi.expanded && !!trailSteps.value?.rows.length);
+
+// ── write with a routine (Revision 65): a run made by "the same steps for each", shown as a document ──
+const write = computed(() => (runningId.value ? writeView(data.value, runningId.value) ?? null : null));
+/** "doc" (the run as a document) or "one" (one at a time: the outline and the card). */
+const writeMode = ref("doc");
+const showWriteDoc = computed(() => !!write.value && writeMode.value === "doc" && !focusUi.expanded);
+/** The run is a focus as it was started (one step, not broken down): it can become the same steps for each. */
+const canEach = computed(() => {
+  const c = card.value;
+  const routine = c && data.value.routines[data.value.runs[c.runId]?.routineId];
+  const items = Array.isArray(routine?.items) ? routine.items : [];
+  return !!routine?.task && items.length === 1 && typeof items[0].text === "string" && !items[0].ref && c.depth === 1;
+});
+/** The sheet that sets up the same steps for each: for the run the app is on, or for the request waiting to start. */
+const eachSheet = reactive({ open: false, subject: "", forRequest: false });
+function openEach(forRequest) {
+  eachSheet.forRequest = forRequest;
+  eachSheet.subject = forRequest ? handoff.pending.value?.text ?? "" : card.value?.name ?? "";
+  eachSheet.open = true;
+}
+function handleEachStart(setup) {
+  eachSheet.open = false;
+  writeMode.value = "doc";
+  if (!eachSheet.forRequest) {
+    if (runningId.value) said(rb.eachInto({ runId: runningId.value, ...setup }));
+    return;
+  }
+  handoff.accept((seed) => {
+    const h = seed.request;
+    const r = rb.focusOn({ words: h.text });
+    if (!r.ok) return null;
+    said(rb.eachInto({ runId: r.runId, ...setup }));
+    rb.linkRun({ runId: r.runId, ...(h.replyTo && { handoffId: h.id }), notes: h.context.join(" › "), origin: h.replyTo });
+    return r.runId;
+  });
+}
+const writeOn = {
+  type: (e) => handleType(e),
+  next: () => handleNext(),
+  back: () => said(rb.backTo({ runId: card.value.runId })),
+  "one-at-a-time": () => { writeMode.value = "one"; },
+  pause: () => handlePause(),
+  end: () => { ending.value = true; },
+};
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -179,7 +226,8 @@ function handleDecomposeSubmit(text) {
 }
 function handleDecomposeSource(kind) {
   decomposing.value = false;
-  handleAskForSteps(kind);
+  if (kind === "each") openEach(false);
+  else handleAskForSteps(kind);
 }
 // The card's props and listeners, the same inside the outline or alone.
 const cardKey = computed(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}:${card.value.each?.n ?? 0}` : ""));
@@ -191,7 +239,8 @@ const cardProps = computed(() => ({
   backTo: backTo.value?.name ?? "",
   canAsk: handoff.askOptions.value.length > 0,
   decomposing: decomposing.value,
-  stepSources: { pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value },
+  stepSources: { pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value, each: canEach.value },
+  long: !!write.value,
 }));
 const cardOn = {
   next: () => handleNext(),
@@ -435,23 +484,30 @@ function handleUndo() {
       />
 
 
-      <div class="session-runner__main">
+      <div class="session-runner__main" :class="{ 'session-runner__main--stacked': !!write && showCard && !showWriteDoc && !focusUi.expanded && !handoff.pending.value }">
         <!-- Waits for load: the run it makes must not be put down by reading what is saved. -->
         <HandoffReadyCard
           v-if="loaded && handoff.pending.value"
           :title="handoff.pending.value.text"
           :notes="handoff.pending.value.context.join(' › ')"
           :step-count="handoff.pending.value.steps?.length ?? 0"
+          :write="handoff.pending.value.want === WANTS.WRITE"
           @start="handleStartHandoff"
+          @each="openEach(true)"
           @dismiss="handoff.dismiss"
         />
 
         <FocusComposer v-else-if="loaded && !hasAnything" @submit="(words) => said(rb.focusOn({ words }))" @routines="openRoutine()" />
 
         <template v-else-if="showCard">
+          <WriteDocument v-if="showWriteDoc" :view="write" :can-back="!!card?.canBack" :asker="backTo?.name ?? ''" v-on="writeOn" />
+          <div v-else-if="write && !focusUi.expanded" class="write-toggle" role="group" aria-label="How to show it">
+            <button type="button" class="write-toggle__mode" aria-pressed="false" @click="writeMode = 'doc'">Document</button>
+            <button type="button" class="write-toggle__mode write-toggle__mode--on" aria-pressed="true">One at a time</button>
+          </div>
           <!-- The run as one outline; the step it is on opens in place as the card (Revision 60). -->
           <RunOutline
-            v-if="showOutline"
+            v-if="showOutline && !showWriteDoc"
             :name="trailSteps.name"
             :rows="trailSteps.rows"
             :can-save="handoff.canSaveSteps.value"
@@ -467,7 +523,7 @@ function handleUndo() {
               <RunCard :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>
-          <Transition v-else name="focus-pop" mode="out-in">
+          <Transition v-else-if="!showWriteDoc" name="focus-pop" mode="out-in">
             <RunCard :key="cardKey" v-bind="cardProps" v-on="cardOn" />
           </Transition>
         </template>
@@ -556,11 +612,40 @@ function handleUndo() {
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
     <AskSheet :open="asking" :step="card?.step.words ?? ''" :options="handoff.askOptions.value" @ask="handleAsk" @close="asking = false" />
     <GiveSheet :open="giving" :step="card?.step.words ?? ''" @give="handleGive" @close="giving = false" />
+    <EachSheet :open="eachSheet.open" :subject="eachSheet.subject" @start="handleEachStart" @close="eachSheet.open = false" />
     <FocusSettings :open="settingsOpen" :time="rb.settings.time" @time="(on) => said(rb.setRecordTime({ on }))" @close="settingsOpen = false" />
   </div>
 </template>
 
 <style scoped>
+.write-toggle {
+  display: flex;
+  width: calc(100% - 32px);
+  max-width: 608px;
+  margin: 8px auto 0;
+  height: 36px;
+  border: 1px solid var(--ms-border);
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.write-toggle__mode {
+  flex: 1 1 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.write-toggle__mode + .write-toggle__mode {
+  border-left: 1px solid var(--ms-border);
+}
+.write-toggle__mode--on {
+  color: rgb(var(--v-theme-primary));
+  font-weight: 500;
+}
+
 /* Self-contained layout — deliberately NOT piggybacking on MainLayout's
    pad-coupled `isSessionRoute` styling. A slim chrome bar on top, then the
    stage: rail (left) + centered main in rail view, or the board filling main
@@ -696,6 +781,11 @@ function handleUndo() {
   min-height: 0;
   display: flex;
   overflow-y: auto;
+}
+
+/* A writing run shown one at a time: its Document / One at a time switch above the outline. */
+.session-runner__main--stacked {
+  flex-direction: column;
 }
 
 .session-runner__pick {

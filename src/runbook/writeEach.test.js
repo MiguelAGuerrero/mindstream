@@ -49,6 +49,8 @@ describe("a focus broken down into the same steps for each of several things", (
     const names = block.items.map((i) => i.out);
     expect(names.every(Boolean)).toBe(true);
     expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(STEPS.length);
+    // A running focus stays the one the app is on.
+    expect(readRun(r.data, f.runId).status).toBe("running");
     const v = runnerView(r.data, f.runId);
     expect(v.step.words).toBe(STEPS[0]);
     expect(v.values.find((x) => x.name === "area")?.text).toBe("Health");

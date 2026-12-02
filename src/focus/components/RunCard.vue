@@ -37,7 +37,9 @@ const props = defineProps({
   /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
   /** Where else steps can come from while decomposing: { pick, think }. */
-  stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
+  stepSources: { type: Object, default: () => ({ pick: false, think: false, each: false }) },
+  /** Answers are written, not typed in a line (a run made by "the same steps for each", Revision 65). */
+  long: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
@@ -175,6 +177,14 @@ function submitParts() {
               <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
             </span>
           </div>
+          <v-btn
+            v-if="stepSources.each && !parts.length && !draft"
+            size="small"
+            variant="text"
+            prepend-icon="mdi-view-grid-outline"
+            class="srun-parts-new__each"
+            @click="emit('decompose-source', 'each')"
+          >The same steps for each of several things</v-btn>
           <div class="srun-parts-new__foot">
             <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel break down" @click="emit('decompose-cancel')" />
             <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="!parts.length && !draft.trim()" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
@@ -217,6 +227,16 @@ function submitParts() {
             :items="f.items ?? []"
             :asked="!f.gives"
             @change="(items) => emit('type', { name: f.name, text: '', items })"
+          />
+          <v-textarea
+            v-else-if="long"
+            :model-value="f.text"
+            :label="f.name"
+            variant="outlined"
+            rows="3"
+            auto-grow
+            hide-details
+            @update:model-value="emit('type', { name: f.name, text: $event })"
           />
           <v-text-field
             v-else
@@ -611,4 +631,10 @@ function submitParts() {
 }
 
 
+.srun-parts-new__each {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
 </style>

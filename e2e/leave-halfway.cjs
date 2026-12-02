@@ -693,6 +693,72 @@ const FLOWS = {
     check(!rows.some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(rows)}`);
   },
 
+  // Revision 65: write with a routine. ThinkPad asks; Focus sets up the same steps for each, writes, and sends it all back.
+  "write with a routine from ThinkPad: the same steps for each, written and finished, lands in the thread": async (page) => {
+    await padWithThread(page);
+    await threadMenu(page, "Write it with a routine");
+    await tap(page, page.getByRole("button", { name: "The same steps for each…" }));
+    await setUpEach(page, { item: "area", items: ["Health", "Work"], steps: ["Rate it.", "Why?"] });
+    const doc = page.locator('[aria-label="Writing as a document"]');
+    await doc.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "write-1-document");
+    for (const text of ["6", "Short on sleep.", "4"]) await writeAndNext(page, text);
+    // One at a time shows the same run; nothing is lost by switching.
+    await tap(page, page.getByRole("button", { name: "One at a time" }));
+    await page.locator(".srun-focus", { hasText: "Why?" }).waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "write-2-one-at-a-time");
+    await tap(page, page.getByRole("button", { name: "Document" }));
+    await doc.waitFor({ state: "visible", timeout: 8000 });
+    check(/Short on sleep\./.test(await doc.innerText()), "the first item's answers are not in the document");
+    await writeAndNext(page, "Gone stale.");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Leave-halfway check" }).or(page.locator(".home-loops__row").first()));
+    await page.locator(".ProseMirror", { hasText: "From Focus" }).first().waitFor({ state: "visible", timeout: 8000 });
+    const text = await page.locator(".ProseMirror").first().innerText();
+    check(/Health/.test(text) && /Short on sleep/.test(text) && /Work/.test(text) && /Gone stale/.test(text), `what was written did not land: ${text}`);
+    await shot(page, "write-3-landed");
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on|Running/.test(r)), `rows remain: ${JSON.stringify(rows)}`);
+  },
+
+  "write with a routine left halfway is listed on Home, ended there, and ThinkPad stops waiting": async (page) => {
+    await padWithThread(page);
+    await threadMenu(page, "Write it with a routine");
+    await tap(page, page.getByRole("button", { name: "The same steps for each…" }));
+    await setUpEach(page, { item: "area", items: ["Health", "Work", "Money"], steps: ["How is it?"] });
+    await writeAndNext(page, "Fine, mostly.");
+    await page.reload();
+    await page.waitForTimeout(800);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Waiting on Focus/.test(r)), `expected ThinkPad's wait on Home: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Waiting on Focus" }));
+    await page.locator('[aria-label="Writing as a document"]').waitFor({ state: "visible", timeout: 8000 });
+    check(/Fine, mostly\./.test(await page.locator('[aria-label="Writing as a document"]').innerText()), "what was written was lost on reload");
+    await endRun(page);
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(!rows.some((r) => /aiting on|Running|How is it/.test(r)), `rows remain: ${JSON.stringify(rows)}`);
+  },
+
+  "the same steps for each, opened from a focus and cancelled, changes nothing; started, it is ended from Home": async (page) => {
+    await newFocus(page, "Taking stock");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await tap(page, page.getByRole("button", { name: "The same steps for each of several things" }));
+    await page.locator('[aria-label="The same steps for each"]').waitFor({ state: "visible", timeout: 8000 });
+    await page.getByRole("textbox", { name: "item 1" }).fill("Health");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
+    await page.locator(".srun-focus", { hasText: "Taking stock" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator('[aria-label="Writing as a document"]').count()), "Cancel made the writing anyway");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await tap(page, page.getByRole("button", { name: "The same steps for each of several things" }));
+    await setUpEach(page, { item: "area", items: ["Health"], steps: ["How is it?"] });
+    await page.locator('[aria-label="Writing as a document"]').waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    // Home names a running run by the step it is on.
+    check((await pickUp(page)).some((r) => /Running: How is it\?/.test(r)), `expected the writing on Home: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a focus request from ThinkPad finished with a link lands in the thread as content": async (page) => {
     await padWithThread(page);
     await focusOnThis(page);
@@ -939,6 +1005,38 @@ async function newFocus(page, words, { from = "focus" } = {}) {
   await field.fill(words);
   await field.press("Enter");
   await page.locator(".srun-focus", { hasText: words }).waitFor({ state: "visible", timeout: 8000 });
+}
+
+/** In a thread: ⋯, then one of its items (Revision 65: "Write it with a routine"). */
+async function threadMenu(page, item) {
+  await tap(page, page.getByRole("button", { name: "More for this thread" }));
+  await tap(page, page.locator(".v-list-item", { hasText: item }));
+}
+
+/** The sheet for the same steps for each (Revision 65): what each is called, the items and the steps, then Start. */
+async function setUpEach(page, { item, items, steps }) {
+  const sheet = page.locator('[aria-label="The same steps for each"]');
+  await sheet.waitFor({ state: "visible", timeout: 8000 });
+  await sheet.getByLabel("Call each one").fill(item);
+  const fillRows = async (label, values) => {
+    for (let i = 0; i < values.length; i++) {
+      const row = sheet.getByRole("textbox", { name: `${label} ${i + 1}` });
+      await row.fill(values[i]);
+      if (i < values.length - 1) await row.press("Enter");
+    }
+  };
+  await fillRows(item, items);
+  await fillRows("Step", steps);
+  await tap(page, sheet.getByRole("button", { name: "Start" }));
+}
+
+/** In the Document view: write the open answer, then Next (or Finish). */
+async function writeAndNext(page, text) {
+  const doc = page.locator('[aria-label="Writing as a document"]');
+  await doc.waitFor({ state: "visible", timeout: 8000 });
+  await doc.locator("textarea").first().fill(text);
+  await page.waitForTimeout(300);
+  await tap(page, doc.locator(".write-doc__next"));
 }
 
 /** In a thread: ⋯, then Focus on this (Revision 56). */

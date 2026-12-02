@@ -8,6 +8,10 @@ const props = defineProps({
   name: { type: String, required: true },
   items: { type: Array, default: () => [] },
   asked: { type: Boolean, default: false },
+  /** Words above the rows, in place of "<name> · one per line". */
+  label: { type: String, default: "" },
+  /** What a row is called to a screen reader, in place of the name. */
+  rowLabel: { type: String, default: "" },
 });
 const emit = defineEmits(["change"]);
 
@@ -31,12 +35,12 @@ function remove(i) {
 
 <template>
   <div class="list-field" role="group" :aria-label="`The list ${name}`">
-    <p class="list-field__label">{{ name }}{{ asked ? " (asked)" : "" }} · one per line</p>
+    <p class="list-field__label">{{ label || `${name}${asked ? " (asked)" : ""} · one per line` }}</p>
     <ol ref="list" class="list-field__rows">
       <li v-for="(row, i) in rows" :key="row.key" class="list-field__row">
         <v-text-field
           v-model="row.text"
-          :aria-label="`${name} ${i + 1}`"
+          :aria-label="`${rowLabel || name} ${i + 1}`"
           variant="outlined"
           density="compact"
           hide-details

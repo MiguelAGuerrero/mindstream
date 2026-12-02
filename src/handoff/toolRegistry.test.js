@@ -18,9 +18,9 @@ describe("toolRegistry", () => {
     expect(toolsFor("unknown")).toEqual([]);
   });
 
-  it("has write on the short list (Revision 65), served by no tool until one can answer it", () => {
+  it("has write on the short list (Revision 65), served by Focus", () => {
     expect(WANTS.WRITE).toBe("write");
-    expect(toolsFor(WANTS.WRITE)).toEqual([]);
+    expect(toolsFor(WANTS.WRITE).map((t) => t.id)).toEqual(["focus"]);
   });
 
   it("checks whether a tool can take the steps a request carries", () => {

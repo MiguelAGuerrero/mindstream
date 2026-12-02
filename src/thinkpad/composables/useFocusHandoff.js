@@ -58,6 +58,21 @@ export function useFocusHandoff({ surface, currentContext }) {
     router.push(store.routeFor(handoff));
   }
 
+  // Revision 65: ask for this to be written, step by step (`want: "write"`); what was written lands in the thread.
+  const writer = computed(() => toolsFor(WANTS.WRITE)[0] ?? null);
+  const canWrite = computed(() => !!body.value && !!writer.value && store.ready);
+  function writeThis() {
+    if (!canWrite.value) return;
+    const handoff = store.create({
+      replyTo: { tool: "thinkpad", ref: thread.value.id },
+      to: { tool: writer.value.id },
+      want: WANTS.WRITE,
+      ...body.value,
+    });
+    if (!handoff) return;
+    router.push(store.routeFor(handoff));
+  }
+
   /** e.g. { label: "2 sessions · 50 min", reflection } for this move, or null. No "0 min": minutes only when kept. */
   const focusSummary = computed(() => {
     const t = thread.value;
@@ -77,7 +92,7 @@ export function useFocusHandoff({ surface, currentContext }) {
     ([loaded, ready]) => {
       if (!loaded || !ready) return;
       for (const h of store.answeredFrom("thinkpad")) {
-        if (h.want !== WANTS.STEP_THROUGH || !h.reply?.at) continue;
+        if ((h.want !== WANTS.STEP_THROUGH && h.want !== WANTS.WRITE) || !h.reply?.at) continue;
         const text = replyAsText(h.reply, { from: getTool(h.to.tool)?.name });
         if (text) padStore.landReply({ threadId: h.replyTo.ref, handoffId: h.id, text });
       }
@@ -99,5 +114,5 @@ export function useFocusHandoff({ surface, currentContext }) {
     { immediate: true },
   );
 
-  return { canFocus, focusOnThisMove, focusSummary };
+  return { canFocus, focusOnThisMove, canWrite, writeThis, writeTo: writer, focusSummary };
 }

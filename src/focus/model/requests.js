@@ -10,6 +10,7 @@
 import { readRecord } from "../../engine/record";
 import { givenOf } from "../../runbook/asks";
 import { minutesOf, sittingsWords } from "../../runbook/sittings";
+import { writeText, writeView } from "../../runbook/writeEach";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
@@ -32,6 +33,18 @@ export function runForRequest(data, h, contexts = {}) {
  */
 export function requestOutcome(data, runId) {
   const raw = own(data.runs, runId);
+  // Write with a routine (Revision 65): everything written, as written, is what goes back; `write` only writes.
+  const written = writeView(data, runId);
+  if (written) {
+    const words = writeText(written);
+    const time = sittingsWords(raw);
+    return {
+      outcome: "resolved",
+      text: `${written.written} of ${written.of} written`,
+      notes: time ? [`Time: ${time}`] : [],
+      ...(words && { artifact: { words } }),
+    };
+  }
   const record = readRecord(raw);
   const values = (record?.values ?? raw?.values ?? []).filter((v) => v && typeof v.name === "string" && Array.isArray(v.items));
   const lines = values.map((v) => `${v.name}: ${v.items.join(", ")}`);

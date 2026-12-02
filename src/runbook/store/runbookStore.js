@@ -56,6 +56,7 @@ import { importWorkflows as bringInWorkflows } from "../workflowImport";
 import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
+import { eachInto as engineEachInto } from "../writeEach";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -453,6 +454,23 @@ export const useRunbookStore = defineStore("runbook", () => {
     commit(r.data);
     undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
     say(what, true);
+    return { ok: true, seq: r.seq };
+  }
+
+  /**
+   * Write with a routine (Revision 65): the focus `runId` broken down into the same `steps` for each of `items` (each one
+   * called `item`), one For each kept in its routine; the run starts again at the first step of the first item. One
+   * write, one Undo. Refused as `eachInto` refuses (`empty`, `cannot` for anything but a focus not yet broken down).
+   */
+  function eachInto({ runId, item, items, steps } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = engineEachInto(before, runId, { item, items, steps }, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    commit(r.data);
+    const said = `Broke down ${q(before.routines[before.runs[runId]?.routineId]?.words)} for each`;
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "editRoutine" };
+    say(said, true);
     return { ok: true, seq: r.seq };
   }
 
@@ -1115,6 +1133,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     addTask,
     focusOn,
     decompose,
+    eachInto,
     startFromSteps,
     callInto,
     keepSteps,

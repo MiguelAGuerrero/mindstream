@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { editRoutine, readRoutine, runVerb } from "../../engine/run";
 import { emptyData } from "../../engine/types";
 import { requestOutcome, runForRequest } from "./requests";
+import { runnerView } from "../../engine/runView";
+import { eachInto } from "../../runbook/writeEach";
 
 function finishedRun() {
   let n = 0;
@@ -32,5 +34,26 @@ describe("a run answering a request", () => {
     const { data, runId } = finishedRun();
     expect(data.runs[runId].endedAt).toBeTruthy();
     expect(requestOutcome(data, runId)).toEqual({ outcome: "resolved", text: "The one by the station", notes: ["gym: The one by the station"], minutes: 10 });
+  });
+});
+
+describe("a run that writes (Revision 65)", () => {
+  it("answers with everything written, as written, and how much of it there is", () => {
+    let n = 0;
+    const env = () => ({ now: "2026-12-02T10:00:00.000Z", id: () => `w${++n}` });
+    const made = runVerb(emptyData(), { kind: "task", words: "Where am I?" }, env());
+    let d = eachInto(made.data, made.runId, { item: "area", items: ["Health", "Work"], steps: ["Rate it and say why."] }, env).data;
+    d = runVerb(d, { kind: "resume", runId: made.runId }, env()).data;
+    for (const text of ["6, short on sleep.", "4, gone stale."]) {
+      const v = runnerView(d, made.runId);
+      d = runVerb(d, { kind: "value", runId: made.runId, name: v.fields[0].name, text, item: v.step.itemId }, env()).data;
+      d = runVerb(d, { kind: "next", runId: made.runId }, env()).data;
+    }
+    expect(requestOutcome(d, made.runId)).toEqual({
+      outcome: "resolved",
+      text: "2 of 2 written",
+      notes: [],
+      artifact: { words: "# Health\n\n6, short on sleep.\n\n# Work\n\n4, gone stale." },
+    });
   });
 });

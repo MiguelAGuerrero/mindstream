@@ -27,7 +27,7 @@ function names(item) {
  * The focus `runId` broken down into the same `steps` for each of `items`, what each one is called being `item`. The
  * focus must be as Focus starts it: one step, its words, not yet broken down (`cannot` otherwise). It becomes one For
  * each over the items, kept in the routine, its steps each giving a value of their own, and the run goes back to the
- * first step of the first item (left started or not, as it was). Refused `empty` with no items or no steps, `gone` for
+ * first step of the first item (the one the app is on if it was, else as it was). Refused `empty` with no items or no steps, `gone` for
  * no such open run. Answers { ok, data, seq: the For each's }.
  */
 export function eachInto(data, runId, { item, items, steps } = {}, env) {
@@ -60,10 +60,16 @@ export function eachInto(data, runId, { item, items, steps } = {}, env) {
   for (const s of readRoutine(next, block).items) {
     if (!edit(block, { kind: "gives", item: s.id, name: valueName(suggestName(s.text) || s.text, taken) })) return refused(data, "cannot");
   }
-  // Grouping moved the step the run stood on; it starts again at the first step of the first item.
+  // Grouping moved the step the run stood on; it starts again at the first step of the first item. Starting over puts
+  // the run down, so a run that was the one the app is on is taken up again.
   const back = runVerb(next, { kind: "restart", runId, level: 0 }, env());
   if (!back.ok) return refused(data, back.reason ?? "cannot");
   next = back.data;
+  if (run.status === "running" && readRun(next, runId).status !== "running") {
+    const on = runVerb(next, { kind: "resume", runId }, env());
+    if (!on.ok) return refused(data, on.reason ?? "cannot");
+    next = on.data;
+  }
   return { ok: true, data: next, seq: block };
 }
 

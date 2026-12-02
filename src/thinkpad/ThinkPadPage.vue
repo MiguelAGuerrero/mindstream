@@ -478,12 +478,13 @@ watch(
                     prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-menu v-if="focusHandoff.canFocus.value" location="bottom end" offset="4">
+                  <v-menu v-if="focusHandoff.canFocus.value || focusHandoff.canWrite.value" location="bottom end" offset="4">
                     <template #activator="{ props: moreProps }">
                       <v-btn class="drill-bar__btn--squeeze" icon="mdi-dots-horizontal" size="small" variant="text" title="More" aria-label="More for this thread" v-bind="moreProps" />
                     </template>
                     <v-list density="compact" min-width="200">
-                      <v-list-item prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                      <v-list-item v-if="focusHandoff.canFocus.value" prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                      <v-list-item v-if="focusHandoff.canWrite.value" prepend-icon="mdi-view-grid-outline" title="Write it with a routine" @click="focusHandoff.writeThis()" />
                     </v-list>
                   </v-menu>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->

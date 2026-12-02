@@ -6,19 +6,27 @@ defineProps({
   notes: { type: String, default: "" },
   /** Steps that come with the task (e.g. from a workflow); they become its plan. */
   stepCount: { type: Number, default: 0 },
+  /** Asked to write (Revision 65): set up the same steps for each of several things first. */
+  write: { type: Boolean, default: false },
 });
-const emit = defineEmits(["start", "dismiss"]);
+const emit = defineEmits(["start", "each", "dismiss"]);
 </script>
 
 <template>
   <div class="handoff-ready">
-    <p class="handoff-ready__eyebrow">READY TO START</p>
+    <p class="handoff-ready__eyebrow">{{ write ? "ASKED TO WRITE" : "READY TO START" }}</p>
     <h2 class="handoff-ready__title">{{ title }}</h2>
     <p v-if="notes" class="handoff-ready__notes text-medium-emphasis text-truncate">{{ notes }}</p>
     <p v-if="stepCount" class="handoff-ready__notes text-medium-emphasis">
       Starts with {{ stepCount }} {{ stepCount === 1 ? "step" : "steps" }}
     </p>
-    <v-btn color="primary" size="large" variant="flat" class="handoff-ready__go" @click="emit('start')">
+    <template v-if="write">
+      <v-btn color="primary" size="large" variant="flat" class="handoff-ready__go" @click="emit('each')">
+        The same steps for each…
+      </v-btn>
+      <v-btn variant="outlined" class="handoff-ready__go mt-2" @click="emit('start')">Just write it</v-btn>
+    </template>
+    <v-btn v-else color="primary" size="large" variant="flat" class="handoff-ready__go" @click="emit('start')">
       Start focus
     </v-btn>
     <v-btn variant="text" class="mt-2" @click="emit('dismiss')">Not now</v-btn>

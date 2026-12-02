@@ -30,7 +30,7 @@ export const WANTS = Object.freeze({
   CHOOSE_STEPS: "choose-steps", // let the user choose saved steps and send them back
   KEEP: "keep", //                 keep these steps as a reusable workflow
   // Revision 65: produce text for this, step by step, and send the text back
-  // (everything written, as written). No tool serves it until one can answer it.
+  // (everything written, as written).
   WRITE: "write",
 });
 
@@ -50,7 +50,8 @@ export const TOOLS = Object.freeze([
     job: "Work through one thing, one step at a time.",
     route: Object.freeze({ name: "focus" }),
     icon: "mdi-format-list-checks",
-    receives: Object.freeze({ wants: Object.freeze([WANTS.STEP_THROUGH]), steps: "any" }),
+    // Revision 65: it also writes, by the same steps for each of several things, and sends back what was written.
+    receives: Object.freeze({ wants: Object.freeze([WANTS.STEP_THROUGH, WANTS.WRITE]), steps: "any" }),
   }),
   Object.freeze({
     id: "workflows",
