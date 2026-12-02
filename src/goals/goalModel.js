@@ -10,8 +10,11 @@
 // ---------------------------------------------------------------------------
 import { readTyped } from "./vocabulary";
 
-/** The three skeletons a goal starts from (docs/goals-starter-library.md §5). */
-export const KINDS = Object.freeze(["make", "find", "decide"]);
+/**
+ * The three skeletons a goal starts from (docs/goals-starter-library.md §5), and "way": a way of working run as a part
+ * of a step (Revision 75), named in `way`.
+ */
+export const KINDS = Object.freeze(["make", "find", "decide", "way"]);
 
 const own = (goals, id) => (goals && Object.prototype.hasOwnProperty.call(goals, id) ? goals[id] : undefined);
 const put = (goals, goal) => ({ ...goals, [goal.id]: goal });
@@ -26,17 +29,19 @@ const MAX_WORDS = 4000;
 export const STARTS_A_GOAL = Object.freeze(["aim · revised", "question · revised"]);
 
 /** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf } = {}, { now, makeId }) {
+export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf, way } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
-  if (!words || !KINDS.includes(kind) || !routineId) return { goals, id: undefined };
+  const wayName = String(way ?? "").trim();
+  if (!words || !KINDS.includes(kind) || !routineId || (kind === "way" && !wayName)) return { goals, id: undefined };
   const id = makeId();
   const kept = answers && typeof answers === "object" && Object.keys(answers).length ? { answers: { ...answers } } : {};
   // A goal started from what another goal gave (its changed aim, a better question) remembers which one.
   const from = cameFrom && own(goals, cameFrom) ? { cameFrom } : {};
   // A goal worked out as part of another goal's step (Revision 66) remembers the goal, the step's place and its question:
   // what it gives when done is offered there.
-  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }) } } : {};
-  return { goals: put(goals, { id, aim: words, kind, routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part }), id };
+  // (`need`: what the step's box gives, so a finished part hands back an output of that kind: Revision 75.)
+  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }) } } : {};
+  return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part }), id };
 }
 
 /** The run that carries the goal out. */
@@ -140,8 +145,15 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
 
 /** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
 const PRODUCT = Object.freeze({ decide: ["decision"], find: ["claim", "piece"], make: ["piece"] });
+const typeOf = (name) => readTyped(name).type ?? String(name ?? "").split(" · ")[0];
 const gaveOf = (g) => {
   if (g.status !== "done") return "";
+  // What the step needs, first: the same name, else the same plain type (Revision 75).
+  const need = g.partOf?.need;
+  if (need) {
+    const o = g.outputs.filter((x) => x.words && x.type === need).at(-1) ?? g.outputs.filter((x) => x.words && typeOf(x.type) === typeOf(need)).at(-1);
+    if (o) return o.words;
+  }
   for (const type of PRODUCT[g.kind] ?? []) {
     const o = g.outputs.filter((x) => x.type === type && x.words).at(-1);
     if (o) return o.words;
@@ -154,7 +166,7 @@ export function partsAt(goals, parentId, key) {
   return Object.values(goals ?? {})
     .filter((g) => g.partOf?.goal === parentId && g.partOf.key === key && g.status !== "removed")
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
-    .map((g) => ({ id: g.id, aim: g.aim, kind: g.kind, status: g.status, gave: gaveOf(g) }));
+    .map((g) => ({ id: g.id, aim: g.aim, kind: g.kind, ...(g.way && { way: g.way }), status: g.status, gave: gaveOf(g) }));
 }
 
 /** The goal this one is part of, with the question it is working out; null when it is a goal of its own (or its parent is gone). */

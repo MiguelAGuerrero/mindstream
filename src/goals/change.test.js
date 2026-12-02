@@ -83,6 +83,20 @@ describe("the changes", () => {
     expect(r.said).toBe("From the next time this comes up, here and in every goal that uses “Shape it”.");
   });
 
+  // Revision 75: "I'm waiting on something" from "I'm not sure yet": the wait is put before the step and the goal is on it
+  // now, in the same change (one Undo).
+  it("wait now: the goal stands on the new wait at once, and the step comes after it", () => {
+    const { d, runId } = inShape();
+    const t = changeTarget(d, runId);
+    const r = applyChange(d, t, { kind: "wait", text: "a reply from her", now: true }, env());
+    expect(r).toMatchObject({ ok: true, reach: "now" });
+    expect(goalStep(r.data, runId).step.kind).toBe("wait");
+    expect(goalStep(r.data, runId).step.text).toMatch(/a reply from her/);
+    expect(r.said).toBe("Waiting now, and each time this comes up, here and in every goal that uses “Shape it”.");
+    const after = runVerb(r.data, { kind: "next", runId }, env()).data;
+    expect(goalStep(after, runId).step.itemId).toBe(t.item);
+  });
+
   it("refused, with nothing changed: no words for words it needs; a type outside the vocabulary", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);

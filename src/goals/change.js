@@ -10,7 +10,7 @@
 // copy of its method changes for that goal only (Revision 71); a copy shared by
 // goals started before it, for every goal using it. Pure: engine edits on Data.
 // ---------------------------------------------------------------------------
-import { editRoutine, isRef, isWait, place, readRoutine, readRun, view } from "../engine/run";
+import { editRoutine, isRef, isWait, place, readRoutine, readRun, runVerb, view } from "../engine/run";
 import { stepText } from "./phrases";
 import { readTyped } from "./vocabulary";
 import { goalStep } from "./goalView";
@@ -130,6 +130,14 @@ export function applyChange(data, t, change, env) {
       if (!text) return refused(data, "empty");
       r = edit(data, { kind: "addWait", wait: text, after: at > 0 ? s.items[at - 1].id : null });
       reach = "next";
+      // "I'm waiting on something" (Revision 75): the goal stands on the wait now, in the same change.
+      if (change.now && r?.ok && t.runId) {
+        const back = runVerb(r.data, { kind: "back", runId: t.runId }, env);
+        if (back.ok) {
+          r = back;
+          reach = "now";
+        }
+      }
       break;
     }
     default:
@@ -140,7 +148,7 @@ export function applyChange(data, t, change, env) {
   // Revision 71: a goal's own copy of its method changes for that goal only; a copy shared by goals started before it
   // changes for every goal that uses it.
   const where = ownedOf(data, t) ? "in this goal" : t.way ? `here and in every goal that uses “${t.way}”` : "here and in every goal like this one";
-  const said = reach === "next" ? `From the next time this comes up, ${where}.` : change.kind === "skip" ? `Skipped from now on, ${where}.` : `Changed now, ${where}.`;
+  const said = reach === "next" ? `From the next time this comes up, ${where}.` : change.kind === "skip" ? `Skipped from now on, ${where}.` : change.kind === "wait" ? `Waiting now, and each time this comes up, ${where}.` : `Changed now, ${where}.`;
   return { ok: true, data: r.data, reach, said };
 }
 

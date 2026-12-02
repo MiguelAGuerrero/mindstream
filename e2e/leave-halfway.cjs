@@ -584,6 +584,64 @@ const FLOWS = {
   },
 
   // Revision 66 (review gap 10): a step worked out as a goal of its own, of another kind; what it gives comes back.
+  // Revision 75: under "I'm not sure yet", the ways that fit the step come first, by their cues; one runs as a part of
+  // the step, from what it takes, and what it gives comes back. Backing out makes nothing. "I'm waiting on something"
+  // turns the step into a wait, with Undo.
+  "a way that fits a step: backed out of, nothing is made; run, what it gives comes back; waiting on something is a wait": async (page) => {
+    await startGoal(page, "A fitness certification", "I have to choose");
+    const step = page.locator(".goals__step");
+    const dialog = page.locator(".v-dialog");
+    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+    const sure = () => tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
+    // Back out: the way's confirmation, Back, Cancel.
+    await sure();
+    await tap(page, dialog.getByText("I don’t even know what I’m asking"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    check(await dialog.getByText("Starts from: “A fitness certification”").count(), "the way does not say what it starts from");
+    await tap(page, dialog.getByRole("button", { name: "Back" }));
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `backing out of a way made a goal: ${JSON.stringify(await pickUp(page))}`);
+    // Run it.
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "A fitness certification" }));
+    await sure();
+    await tap(page, dialog.getByText("I don’t even know what I’m asking"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    check(/Find the real question/.test(await page.locator(".goals__kind").first().innerText()), "the part is not named by its way");
+    check(/“A fitness certification”/.test(await step.locator(".goals__words").first().innerText()), "the way did not start from the aim");
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected the goal and its part on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "What I’m really deciding is" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    await step.locator("textarea:not(.v-textarea__sizer)").first().fill("which pays\nwhich is respected");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    await step.locator("textarea:not(.v-textarea__sizer)").first().fill("Which certification is worth the money");
+    await tap(page, step.getByRole("button", { name: /^(Next|Finish)$/ }));
+    await tap(page, page.getByRole("button", { name: /Back to/ }).first());
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    check((await step.locator("textarea:not(.v-textarea__sizer)").first().inputValue()) === "Which certification is worth the money", "what the way gave did not come back to the step");
+    // I'm waiting on something: the step becomes a wait, and Undo takes it back.
+    await sure();
+    await tap(page, dialog.getByText("I’m waiting on something"));
+    await dialog.locator("input").first().fill("a reply from the gym");
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await step.locator(".goals__words", { hasText: "a reply from the gym" }).waitFor({ state: "visible", timeout: 8000 });
+    check(await step.getByRole("button", { name: "I’m back" }).count(), "the wait has no I’m back");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+    // It's too big: the change wizard opens on splitting this step; Cancel changes nothing.
+    await sure();
+    await tap(page, dialog.getByText("It’s too big"));
+    check(await dialog.getByText("One per line").count(), "It’s too big does not ask for the smaller steps");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+  },
+
   "a step worked out as its own goal: backing out makes nothing, both goals can be ended from Home, and what it gives comes back to the step": async (page) => {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");

@@ -10,6 +10,8 @@ import { routineList } from "../../runbook/routineViews";
 import { copyFromLibrary } from "../../engine/library";
 import { goalStep } from "../goalView";
 import { changeTarget } from "../change";
+import { givenFor, waysAt } from "../ways";
+import { partsAt } from "../goalModel";
 
 let opened = [];
 async function openPage() {
@@ -120,6 +122,36 @@ describe("a goal", () => {
     const r = goals.changeHowItGoes({ id: a.id, target: changeTarget(rb.data, run.runId), change: { kind: "reword", text: "Who is it for?" } });
     expect(r.ok, r.reason).toBe(true);
     expect(r.said).toMatch(/every goal that uses “Shape it”/);
+  });
+
+  // Revision 75: a way of working that fits a step, started from "I'm not sure yet" as a part of the step; what it gives
+  // of the kind the step needs comes back there.
+  it("a way that fits a step runs as a part of it, starts from what it takes, and hands back what the step needs", async () => {
+    const { rb, goals } = await openPage();
+    const g = goals.startGoal({ aim: "A fitness certification", kind: "decide" });
+    const v = goalStep(rb.data, g.runId);
+    expect(v.field.name).toBe("question");
+    const way = waysAt(rb.data, g.runId)[0];
+    expect(way.name).toBe("Find the real question");
+    const p = goals.startGoal({ way, given: givenFor(rb.data, g.runId, way), partOf: { goal: g.id, key: v.key, ask: v.step.text, need: way.gives } });
+    expect(p.ok).toBe(true);
+    expect(goals.goals[p.id]).toMatchObject({ kind: "way", way: "Find the real question", aim: v.step.text, partOf: { goal: g.id, key: v.key, need: "question" } });
+    expect(readRoutine(rb.data, p.routineId).ownedBy).toBe(p.id);
+    // Its first step reads the aim it was given: “A fitness certification”.
+    const first = goalStep(rb.data, p.runId);
+    expect(first.step.text).toMatch(/“A fitness certification”/);
+    expect(partsAt(goals.goals, g.id, v.key)).toMatchObject([{ id: p.id, status: "open", way: "Find the real question" }]);
+    // Walk it: the smaller questions, then the one worth answering.
+    rb.typeValue({ runId: p.runId, item: first.step.itemId, name: first.field.name, text: "which pays\nwhich is respected", items: ["which pays", "which is respected"] });
+    rb.nextStep({ runId: p.runId });
+    const second = goalStep(rb.data, p.runId);
+    rb.typeValue({ runId: p.runId, item: second.step.itemId, name: second.field.name, text: "Which certification is worth the money" });
+    rb.nextStep({ runId: p.runId });
+    expect(readRun(rb.data, p.runId).endedAt).toBeTruthy();
+    expect(goals.finishGoal({ id: p.id }).ok).toBe(true);
+    expect(partsAt(goals.goals, g.id, v.key)[0].gave).toBe("Which certification is worth the money");
+    // The parent's step is never blocked: it can still be answered by hand.
+    expect(goalStep(rb.data, g.runId).field.name).toBe("question");
   });
 
   it("set aside: no longer listed on Home, its run put down; Take up lists it again", async () => {

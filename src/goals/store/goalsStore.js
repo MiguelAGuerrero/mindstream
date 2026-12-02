@@ -73,20 +73,28 @@ export const useGoalsStore = defineStore("goals", () => {
    * person's own routine for this kind of goal, else a copy of the skeleton; its first step given the aim. What "done
    * enough" means and the limits are kept as the wizard's answers, offered when the run asks for them.
    */
-  function startGoal({ aim, kind, done = "", limit = "", fromGoal, cameFrom, partOf } = {}) {
+  function startGoal({ aim, kind, done = "", limit = "", fromGoal, cameFrom, partOf, way, given } = {}) {
     if (!ready.value || !runbook().ready) return LOADING;
-    const skeleton = skeletonFor(kind);
+    // Revision 75: a way of working that fits a step, run as a part of it: titled by the step's words, started from
+    // what it takes (`given`), its kind "way".
+    if (way) {
+      kind = "way";
+      aim = aim ?? partOf?.ask ?? way.name;
+    }
+    const skeleton = way ? null : skeletonFor(kind);
     const words = String(aim ?? "").trim();
-    if (!skeleton || !words) return { ok: false, reason: words ? "cannot" : "empty" };
+    if ((!skeleton && !way) || !words) return { ok: false, reason: words ? "cannot" : "empty" };
     const e = env();
     const id = e.makeId();
     const from = fromGoal ? goalOf(fromGoal) : undefined;
-    const run = runbook().startGoalRun({ routineId: from?.routineId, libId: skeleton.id, owner: id, aim: words });
+    const run = way
+      ? runbook().startGoalRun({ routineId: way.routineId, libId: way.libId, owner: id, given })
+      : runbook().startGoalRun({ routineId: from?.routineId, libId: skeleton.id, owner: id, aim: words });
     if (!run.ok) return run;
     const answers = {};
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
     if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
-    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf }, { ...e, makeId: () => id });
+    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
     put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
   }

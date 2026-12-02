@@ -557,7 +557,7 @@ export const useRunbookStore = defineStore("runbook", () => {
    * template's current words. The copy is the goal's (`owner`): a change to it reaches no other goal, and neither source
    * changes. The run is marked as the goal's, and its first step is given the aim.
    */
-  function startGoalRun({ routineId, libId, owner, aim } = {}) {
+  function startGoalRun({ routineId, libId, owner, aim, given } = {}) {
     if (!ready.value) return LOADING;
     const env = makeEnv();
     let d = data.value;
@@ -580,6 +580,13 @@ export const useRunbookStore = defineStore("runbook", () => {
     d = withRun(d, { ...d.runs[runId], ...(owner && { ownedBy: owner }) });
     const words = String(aim ?? "").trim();
     const first = place(d, readRun(d, runId))?.item;
+    // A way run as a part (Revision 75): what it takes, given at its first step, which stays where it is.
+    for (const g of Array.isArray(given) ? given : []) {
+      const items = (g?.items ?? []).filter((x) => String(x).trim());
+      if (!first || !g?.name || !items.length) continue;
+      const r = runVerb(d, { kind: "value", runId, name: g.name, text: items.join("\n"), items, item: first.id }, env);
+      if (r.ok) d = r.data;
+    }
     if (words && first) {
       const given = runVerb(d, { kind: "value", runId, name: "aim", text: words, item: first.id }, env);
       if (given.ok) {
