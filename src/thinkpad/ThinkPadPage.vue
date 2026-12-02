@@ -123,7 +123,13 @@ function setAsideCurrentThread() {
   if (!threadId) return;
   padStore.setAsideThread({ threadId });
   surface.handleAscend();
-  surface.leftOpen = { status: "aside", title: surface.surfaceTitle, threadId: null };
+  surface.leftOpen = { status: "aside", title: surface.surfaceTitle, threadId: null, undo: threadId };
+}
+/** Undo of Set aside: the thread comes back, and the notice goes. */
+function undoSetAside() {
+  const threadId = surface.leftOpen?.undo;
+  surface.leftOpen = null;
+  if (threadId) padStore.bringBackThread({ threadId });
 }
 
 function onAnswerMove({ threadId, result }) {
@@ -731,8 +737,8 @@ watch(
       >
         <template v-if="surface.leftOpen?.status === 'removed'">Empty thread removed.</template>
         <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept.</template>
-        <template v-else-if="surface.leftOpen">
-          {{ surface.leftOpen.status === "converged" ? "Ready to resolve" : "Still open" }}: “{{ shortTitle(surface.leftOpen.title) }}”
+        <template v-if="surface.leftOpen?.undo" #actions>
+          <v-btn variant="text" color="primary" @click="undoSetAside">Undo</v-btn>
         </template>
       </v-snackbar>
 

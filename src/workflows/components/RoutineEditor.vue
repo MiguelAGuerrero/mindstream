@@ -346,7 +346,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
 
     <template v-if="e.editing">
       <div class="rt-editor__add">
-        <v-text-field v-model="adding" label="Add a step" title="Write {name} to use a value a step above gives" variant="outlined" density="compact" hide-details @keydown.enter.prevent="addStep" />
+        <v-text-field v-model="adding" label="Add a step" title="Write {name} to use a value a step above gives" variant="outlined" density="compact" hide-details :autofocus="!e.rows.length" enterkeyhint="enter" autocapitalize="sentences" @keydown.enter.prevent="addStep" />
         <v-btn variant="text" :disabled="!adding.trim()" @click="addStep">Add</v-btn>
       </div>
       <v-menu location="top start" offset="4">
@@ -424,8 +424,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
               <v-radio value="kept" label="A list kept in the routine" />
               <v-radio value="asked" label="Its own list, asked when it runs" />
             </v-radio-group>
-            <v-text-field v-if="!sheet.choice.startsWith('name:')" v-model="sheet.value" label="The list's name" placeholder="photos" variant="outlined" density="compact" hide-details class="mt-3" />
-            <v-text-field v-model="sheet.value2" label="Each one is called" :placeholder="eachItem || 'photo'" variant="outlined" density="compact" hide-details class="mt-3" />
+            <v-text-field v-if="!sheet.choice.startsWith('name:')" v-model="sheet.value" label="The list's name" placeholder="photos" persistent-placeholder variant="outlined" density="compact" hide-details class="mt-3" />
+            <v-text-field v-model="sheet.value2" label="Each one is called" :placeholder="eachItem || 'photo'" persistent-placeholder variant="outlined" density="compact" hide-details class="mt-3" />
             <p class="rt-sheet__hint">Its steps read it as {{ eachRead }}. Add them inside it.</p>
           </template>
           <!-- A routine as a step. -->
@@ -469,8 +469,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
           </template>
           <!-- A place: a name and a link (or plain words). -->
           <template v-else-if="sheet.mode === 'place'">
-            <v-text-field v-model="sheet.value" label="Its name" placeholder="Photo drive" variant="outlined" density="compact" hide-details />
-            <v-text-field v-model="sheet.value2" label="A link, or where it is" placeholder="https://…" variant="outlined" density="compact" hide-details class="mt-3" />
+            <v-text-field v-model="sheet.value" label="Its name" placeholder="Photo drive" persistent-placeholder variant="outlined" density="compact" hide-details autofocus enterkeyhint="next" />
+            <v-text-field v-model="sheet.value2" label="A link, or where it is" placeholder="https://…" persistent-placeholder inputmode="url" autocapitalize="off" variant="outlined" density="compact" hide-details class="mt-3" enterkeyhint="done" @keydown.enter.prevent="confirmSheet" />
           </template>
           <v-textarea
             v-else

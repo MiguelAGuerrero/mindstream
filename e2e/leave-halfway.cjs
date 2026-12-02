@@ -430,13 +430,13 @@ const FLOWS = {
     const dialog = page.locator(".v-dialog");
     await open();
     await tap(page, dialog.getByText("Ask something extra here, every time"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // (Choosing moves on by itself.)
     await dialog.getByLabel("The question").fill("What would she hum along to?");
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
     check((await step.innerText()) === first, "a change left halfway changed the step");
     await open();
     await tap(page, dialog.getByText("Ask something extra here, every time"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // (Choosing moves on by itself.)
     await dialog.getByLabel("The question").fill("What would she hum along to?");
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     await dialog.locator(".goals__row--changed", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
@@ -447,10 +447,57 @@ const FLOWS = {
     // Undo of a change: from the notice of the next change, here a skip.
     await open();
     await tap(page, dialog.getByText("Skip it from now on"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // (Choosing moves on by itself.)
     await tap(page, dialog.getByRole("button", { name: "Keep" }));
     await tap(page, page.getByRole("button", { name: "Undo" }));
     await page.locator(".goals__step .goals__words", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Ease of input (Revision 72): the box is ready to type in after each move, Enter goes on in a box that takes one
+  // answer, choosing moves on by itself, a stray tap outside a wizard loses nothing, and rewording replaces the words.
+  "a goal is answered by typing and Enter, with no tap into each box": async (page) => {
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.getByRole("button", { name: "Start a goal" }));
+    const dialog = page.locator(".v-dialog");
+    await page.keyboard.type("A birthday card");
+    // A tap on the dimmed page outside keeps the wizard and what was typed.
+    await page.touchscreen.tap(10, 10);
+    await page.waitForTimeout(400);
+    check((await dialog.getByLabel("In a sentence").inputValue()) === "A birthday card", "a tap outside lost the aim");
+    await tap(page, dialog.getByLabel("In a sentence"));
+    await page.keyboard.press("Enter");
+    await tap(page, dialog.getByText("Making something"));
+    await dialog.getByText("How will you know it’s done enough?").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "the done-enough box was not ready to type in");
+    for (let i = 0; i < 4 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    const step = page.locator(".goals__step");
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    const first = await step.locator(".goals__words").first().innerText();
+    check(await page.evaluate(() => !!document.activeElement?.closest(".goals__step")), "the first step's box was not ready to type in");
+    // The first step is a form: Enter in its one-answer box moves to the next box (a list box keeps Enter for lines).
+    await page.keyboard.type("my sister");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    check(await page.evaluate(() => [...document.querySelectorAll(".goals__form-field")].indexOf(document.activeElement?.closest(".goals__form-field")) === 1), "Enter did not move to the form's next box");
+    await page.keyboard.type("a pop-up card");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("my old school card");
+    check((await step.locator("textarea:not(.v-textarea__sizer)").nth(1).inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    const second = await step.locator(".goals__words").first().innerText();
+    check(second !== first, `Next did not go on from “${first}”`);
+    check(await page.evaluate(() => !!document.activeElement?.closest(".goals__step")), "the next box was not ready to type in");
+    // Say it differently: the old words are selected, so typing replaces them.
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Change how this goes" }));
+    await tap(page, dialog.getByText("Say it differently"));
+    await dialog.getByLabel("In your words").waitFor({ state: "visible", timeout: 8000 });
+    await page.keyboard.type("Who is it for?");
+    check((await dialog.getByLabel("In your words").inputValue()) === "Who is it for?", `typing did not replace the old words: ${await dialog.getByLabel("In your words").inputValue()}`);
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
@@ -503,7 +550,7 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Start a goal from this" }));
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     await tap(page, dialog.getByText("Making something"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // (Choosing moves on by itself.)
     for (let i = 0; i < 4 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
@@ -533,7 +580,7 @@ const FLOWS = {
     await dialog.getByLabel("In a sentence").fill("Which booking tool?");
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     await tap(page, dialog.getByText("Deciding something"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // (Choosing moves on by itself.)
     for (let i = 0; i < 4 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: /^(Skip|Next)$/ }));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
@@ -1126,7 +1173,7 @@ async function startGoal(page, aim, kind = "Making something", { done = "", limi
   await dialog.getByLabel("In a sentence").fill(aim);
   await tap(page, dialog.getByRole("button", { name: "Next" }));
   await tap(page, dialog.getByText(kind));
-  await tap(page, dialog.getByRole("button", { name: "Next" }));
+  // (Choosing moves on by itself.)
   if (done) {
     await dialog.locator("textarea").first().fill(done);
     await tap(page, dialog.getByRole("button", { name: "Next" }));

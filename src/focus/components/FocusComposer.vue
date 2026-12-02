@@ -2,10 +2,27 @@
 // Empty-state composer: you AUTHOR what you're focusing on. This replaces the
 // old upfront workflow picker — the prompt is the thing you're working on,
 // typed by you, not prescribed by a template.
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
 const emit = defineEmits(["submit", "routines"]);
-const text = ref("");
+// What is typed is kept on this device until it is started (Revision 72): going Home or a reload lost it.
+const KEY = "mindstream.focus.composer";
+const read = () => {
+  try {
+    return globalThis.localStorage?.getItem(KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const text = ref(read());
+watch(text, (t) => {
+  try {
+    if (t.trim()) globalThis.localStorage?.setItem(KEY, t);
+    else globalThis.localStorage?.removeItem(KEY);
+  } catch {
+    /* a private window: kept only while the screen is open */
+  }
+});
 
 function submit() {
   const t = text.value.trim();
@@ -27,6 +44,8 @@ function submit() {
       auto-grow
       autofocus
       hide-details
+      enterkeyhint="go"
+      autocapitalize="sentences"
       placeholder="Write the one thing you want to focus on…"
       @keydown.enter.exact.prevent="submit"
     />

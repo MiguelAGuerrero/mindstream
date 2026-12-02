@@ -235,9 +235,9 @@ export function useThinkPadSurface() {
     const left = drillThreads.value.find((d) => d.threadId === head);
     // A thread with nothing written in it is removed on the way out; say so.
     if (!left) { leftOpen.value = { status: "removed", title: "", threadId: head }; return; }
-    leftOpen.value = left.hasWork && left.status !== "resolved"
-      ? { title: left.title, status: left.status, threadId: head }
-      : null;
+    // A thread left with work in it says nothing: the page's open count already shows it, and a notice that only
+    // narrated Back covered the Write bar (Revision 72).
+    leftOpen.value = null;
   }
 
   function handleResolve() {

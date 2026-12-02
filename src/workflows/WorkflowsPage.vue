@@ -165,7 +165,7 @@ function remove() {
     </v-dialog>
 
     <!-- At the top: at the bottom it would cover the editor's Save and Start, at thumb reach on a phone. -->
-    <v-snackbar :model-value="!!notice" :timeout="5000" location="top" @update:model-value="(v) => { if (!v) closeNotice(); }">
+    <v-snackbar :model-value="!!notice" :timeout="5000" location="bottom" @update:model-value="(v) => { if (!v) closeNotice(); }">
       {{ notice?.text }}
       <template #actions>
         <v-btn v-if="notice?.undo && rb.undo" variant="text" color="primary" @click="rb.undoLast()">Undo</v-btn>

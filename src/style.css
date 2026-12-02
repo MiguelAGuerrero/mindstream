@@ -127,3 +127,35 @@ samp {
     min-height: 40px;
   }
 }
+
+/*
+ * Tap targets (Revision 72): on a touch screen, small controls reach at least 40px each way. The hit area grows past
+ * the drawn control (an invisible ring around it), so the layout does not move. Keep a control in this list rather
+ * than drawing it bigger where the space is tight.
+ */
+@media (pointer: coarse) {
+  .thinkpad-pick-unit,
+  .thinkpad-view-toggle,
+  .thinkpad-bar-action,
+  .phase-pill__nav-arrow,
+  .move-card__check,
+  .thinkpad-idea-gutter-row__bulb,
+  .rt-io .v-chip {
+    position: relative;
+  }
+  .thinkpad-pick-unit::after,
+  .thinkpad-view-toggle::after,
+  .thinkpad-bar-action::after,
+  .phase-pill__nav-arrow::after,
+  .move-card__check::after,
+  .thinkpad-idea-gutter-row__bulb::after,
+  .rt-io .v-chip::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
+  }
+}

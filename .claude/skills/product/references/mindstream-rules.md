@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 71 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 72 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -139,6 +139,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **One question, one box; several answers make a form** (Revision 64, decided, not yet built; the Goals session builds it): a step asks one thing; several answers are several one-value steps shown as one form (a facade; the engine is unchanged); a record type only where parts belong and travel together; a step's answer names one real thing (needing "and" means two steps); a value is named for what it is (an audience is not a "source"); a list is read back and shown as a list.
 - **A routine always declares what it takes and gives** (Revision 63, decided, not yet built; the Goals session builds it): Takes and Gives rows of plain chips at the top and bottom of a routine, no braces; inputs and outputs are declared, not inferred; steps that read an undeclared name are flagged.
 - **A quieter interface** (Revisions 55 and 56). A screen shows how it works by its layout; text explains only what layout cannot: one primary action in view, the rest behind ⋯; each thing shown once and each count meaning one thing; a flow opens on its material; actions in place, a dialog only when final or needing a field; a notice names what happened in a few words and goes away; placeholders, not instructions. A move can anchor to a few words of a paragraph (picked by tap, `domain/spanPick.js`); marks may overlap. Synthesize opens a board (tray of the draft, themes, quotes, thesis on top) that is a view of the thread's text. Decompose opens in Focus's card; Pause has no dialog. `reports/ui-crawl-2026-12-01/` has the crawl.
+- **Notices interrupt only for a reason; input takes the fewest taps** (Revision 72). A notice carries Undo or says what happened out of sight (another tool's reply, an import, a file saved); never narrate a tap the screen already shows (`say(text, undoable, elsewhere)` in the runbook store; a notice whose Undo has gone is cleared). After a move the box to type in is focused; Enter goes on in a one-answer box (`enterkeyhint`), a list box keeps Enter for lines; choosing an option moves on; a wizard is not closed by a stray tap outside; text being typed survives leaving the screen; small controls get a 40px hit area on touch (`src/style.css`).
 - **Tag shortcuts are declared per tag** (Revision 29): each tag can have one workflow as its shortcut.
 - **Defaults settled in Revision 29:** the runner's opt-in Reflect button stays; the typed thesis on resolve stays; a decision step does not branch; receivers never read the library (they ask with choose-steps; only the library page writes).
 - **Reflection is not an app feature.** Nothing prompts it. It is a step or a workflow the person chooses.

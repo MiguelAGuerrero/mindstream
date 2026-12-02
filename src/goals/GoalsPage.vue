@@ -69,6 +69,7 @@ function workOut(f) {
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
 function wizardNext() {
   if (!canGoOn.value) return;
+  if (question.value === "plan") return beginGoal();
   if (wizard.at < questions.value.length - 1) wizard.at++;
 }
 const planPreview = computed(() => {
@@ -88,12 +89,45 @@ function beginGoal() {
   const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
+  focusOnArrival = true;
   router.push({ name: "goals", query: { goal: r.id } });
+}
+
+// Choosing which kind it is moves on by itself: a choice and a Next were two taps for one answer (Back undoes a mis-tap).
+function chooseKind(k) {
+  wizard.kind = k;
+  if (question.value === "kind") wizardNext();
 }
 
 // ── A goal: one step ──
 const view = computed(() => (goal.value?.runId && loaded.value ? goalStep(rb.data, goal.value.runId) : null));
 const answer = ref("");
+/**
+ * The answer box is ready to type in after the person moves (Next, Back, Start): one tap fewer on every step. Not on
+ * merely opening a goal to look at it, where a keyboard would cover the question.
+ */
+const wantFocus = ref(false);
+let focusOnArrival = false;
+// Another goal opened: ready to type only when it was just started here.
+watch(goalId, () => {
+  wantFocus.value = focusOnArrival;
+  focusOnArrival = false;
+});
+/** Enter in a box that takes one answer goes on, as the keyboard's "Next" says; a list box keeps Enter for a new line. */
+function enterOn(e, list, go) {
+  if (list || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  go();
+}
+/** Enter in a form's one-answer box moves to the next box, and from the last goes on. */
+function formEnter(e, i) {
+  const f = view.value?.form?.[i];
+  if (!f || f.list || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  const boxes = [...document.querySelectorAll(".goals__form-field textarea:not(.v-textarea__sizer)")];
+  if (boxes[i + 1]) boxes[i + 1].focus();
+  else goOn();
+}
 const showPlan = ref(false);
 const showWritten = ref(false);
 const plan = computed(() => (goal.value && loaded.value ? goalPlan(rb.data, goal.value.routineId, goal.value.runId) : []));
@@ -215,6 +249,7 @@ function goOn() {
   if (!v) return;
   clearTimeout(typing);
   used.value = [];
+  wantFocus.value = true;
   if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
   else if (v.form) submitForm();
   else {
@@ -223,14 +258,16 @@ function goOn() {
     if (v.field && goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: answer.value.trim(), ask: v.step.text });
     said(rb.nextStep({ runId: v.runId }));
   }
-  if (readRun(rb.data, v.runId)?.endedAt) return said(goals.finishGoal({ id: goalId.value }), "Done. What it gave you is kept with the goal.");
+  // (No notice on finishing: the screen turns to what it gave you.)
+  if (readRun(rb.data, v.runId)?.endedAt) return said(goals.finishGoal({ id: goalId.value }));
   settle();
 }
 // ── Change how this goes (wizard 2, Goals slice 6b) ──
 const changing = reactive({ open: false, at: 0, target: null, picked: "", kind: "", text: "", lines: "", type: "finding", why: "" });
 const steps = computed(() => {
   const needs = CHANGES.find((c) => c.kind === changing.kind)?.needs;
-  return [...(changing.fromPlan ? ["pick"] : []), "what", ...(needs ? ["detail"] : []), "preview"];
+  // (Before a change is chosen its detail screen is counted, so the count never grows as you go.)
+  return [...(changing.fromPlan ? ["pick"] : []), "what", ...(needs || !changing.kind ? ["detail"] : []), "preview"];
 });
 const changeAt = computed(() => steps.value[changing.at]);
 const planRows = computed(() => {
@@ -267,12 +304,27 @@ const canGoOnChange = computed(() => {
   if (at === "detail") return changing.kind === "split" ? changing.lines.split(/\r?\n/).filter((l) => l.trim()).length >= 2 : !!changing.text.trim();
   return preview.value.length > 0;
 });
+/** Choosing a change moves on by itself, as choosing a kind does. */
+function chooseChange(k) {
+  changing.kind = k;
+  if (changeAt.value === "what") changing.at++;
+}
+/** On the change's own screens, Enter goes on (Keep on the last). */
+function changeEnter(e) {
+  if (e.shiftKey || e.isComposing || !canGoOnChange.value) return;
+  e.preventDefault();
+  if (changeAt.value === "preview") keepChange();
+  else changing.at++;
+}
+/** The old words are selected when the box opens, so typing replaces them; a tap puts the cursor in to edit instead. */
+const selectAll = (e) => e.target?.select?.();
 const lastChange = ref(false);
 function keepChange() {
   const r = goals.changeHowItGoes({ id: goalId.value, target: changing.target, change: changeSpec.value, why: changing.why });
   if (!r?.ok) return said(r);
   changing.open = false;
   lastRemoved.value = null;
+  lastAside.value = null;
   lastChange.value = true;
   notice.value = r.said;
   settle();
@@ -305,6 +357,7 @@ const lastTime = computed(() => {
 });
 function goBack() {
   if (!view.value?.canBack) return;
+  wantFocus.value = true;
   said(rb.backTo({ runId: view.value.runId }));
   // Back into a form lands on its first question, so the whole form is answered again together.
   for (let i = 0; i < 8; i++) {
@@ -322,11 +375,22 @@ const nextLabel = computed(() => {
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
-  said(goals.setAsideGoal({ id }), "Set aside. It’s kept under “Set aside”.");
+  const r = said(goals.setAsideGoal({ id }), "Set aside. It’s kept under “Set aside”.");
+  lastChange.value = false;
+  lastRemoved.value = null;
+  lastAside.value = r?.ok ? id : null;
   router.push({ name: "goals" });
+}
+const lastAside = ref(null);
+function undoAside() {
+  if (lastAside.value) said(goals.takeUpGoal({ id: lastAside.value }));
+  lastAside.value = null;
+  notice.value = "";
 }
 function remove(id) {
   said(goals.removeGoal({ id }), "Removed. Its steps are kept in Focus, where you can end them.");
+  lastAside.value = null;
+  lastChange.value = false;
   lastRemoved.value = id;
   router.push({ name: "goals" });
 }
@@ -419,17 +483,21 @@ function takeUp(id) {
           </dl>
           <!-- A form: one question, one box, each its own step (Revision 64). -->
           <div v-if="view.form" class="goals__form" role="group" aria-label="These questions together">
-            <div v-for="f in view.form" :key="f.itemId" class="goals__form-field">
+            <div v-for="(f, fi) in view.form" :key="f.itemId" class="goals__form-field">
               <p class="goals__words">{{ f.label }}</p>
               <p v-if="f.hint" class="goals__hint">{{ f.hint }}</p>
               <v-textarea
                 v-model="formAnswers[f.itemId]"
                 :label="f.list ? 'One per line' : 'Your answer'"
+                :autofocus="wantFocus && fi === 0"
+                :enterkeyhint="f.list ? 'enter' : fi < view.form.length - 1 ? 'next' : 'done'"
+                autocapitalize="sentences"
                 variant="outlined"
                 rows="2"
                 auto-grow
                 hide-details
                 class="mt-1"
+                @keydown.enter="formEnter($event, fi)"
               />
               <ul v-if="partsFor(f.itemId).length" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
                 <li v-for="p in partsFor(f.itemId)" :key="p.id" class="goals__row">
@@ -444,7 +512,11 @@ function takeUp(id) {
           </div>
           <v-textarea
             v-if="view.field && !view.canBegin && !view.form"
+            :key="view.key"
             v-model="answer"
+            :autofocus="wantFocus"
+            :enterkeyhint="view.field.list ? 'enter' : 'next'"
+            autocapitalize="sentences"
             :label="view.field.label"
             :hint="view.field.list ? 'One per line. Leave it empty if there are none.' : ''"
             :persistent-hint="view.field.list"
@@ -452,6 +524,7 @@ function takeUp(id) {
             rows="2"
             auto-grow
             class="mt-2"
+            @keydown.enter="enterOn($event, view.field.list, goOn)"
           />
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
           <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
@@ -529,18 +602,19 @@ function takeUp(id) {
     </v-container>
 
     <!-- Start a goal: one question per screen. Leaving it changes nothing. -->
-    <v-dialog v-model="wizard.open" max-width="560" scrollable scrim="rgba(0,0,0,0.35)">
+    <!-- Persistent: a stray tap outside closed it and lost what was typed; Cancel is the way out. -->
+    <v-dialog v-model="wizard.open" max-width="560" scrollable persistent scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined" class="goals__wizard" aria-label="Start a goal">
         <v-card-title class="px-6 pt-6 pb-0 text-wrap">Start a goal</v-card-title>
         <p class="px-6 goals__count">{{ wizard.at + 1 }} of {{ questions.length }}</p>
         <v-card-text class="px-6 py-3">
           <template v-if="question === 'aim'">
             <p class="goals__q">What do you want to end up with?</p>
-            <v-textarea v-model="wizard.aim" label="In a sentence" variant="outlined" rows="2" auto-grow hide-details autofocus />
+            <v-textarea v-model="wizard.aim" label="In a sentence" variant="outlined" rows="2" auto-grow hide-details autofocus enterkeyhint="next" autocapitalize="sentences" @keydown.enter="enterOn($event, false, wizardNext)" />
           </template>
           <template v-else-if="question === 'kind'">
             <p class="goals__q">Which is it closest to?</p>
-            <v-radio-group v-model="wizard.kind" hide-details>
+            <v-radio-group :model-value="wizard.kind" hide-details @update:model-value="chooseKind">
               <v-radio v-for="s in SKELETONS" :key="s.kind" :value="s.kind">
                 <template #label>
                   <span class="goals__choice"><strong>{{ KIND[s.kind] }}</strong><span>{{ ABOUT[s.kind] }}</span></span>
@@ -550,11 +624,11 @@ function takeUp(id) {
           </template>
           <template v-else-if="question === 'done'">
             <p class="goals__q">How will you know it’s done enough?</p>
-            <v-textarea v-model="wizard.done" label="One or two things it has to do (you can skip this)" variant="outlined" rows="2" auto-grow hide-details />
+            <v-textarea v-model="wizard.done" label="One or two things it has to do (you can skip this)" variant="outlined" rows="2" auto-grow hide-details autofocus autocapitalize="sentences" />
           </template>
           <template v-else-if="question === 'limit'">
             <p class="goals__q">How much time or effort will you give it?</p>
-            <v-text-field v-model="wizard.limit" label="For example: two evenings (you can skip this)" variant="outlined" hide-details />
+            <v-text-field v-model="wizard.limit" label="For example: two evenings (you can skip this)" variant="outlined" hide-details autofocus enterkeyhint="next" @keydown.enter.prevent="wizardNext" />
           </template>
           <template v-else-if="question === 'from'">
             <p class="goals__q">Have you done something like this before?</p>
@@ -585,7 +659,7 @@ function takeUp(id) {
     </v-dialog>
 
     <!-- Change how this goes: one question per screen; nothing changes until Keep. -->
-    <v-dialog v-model="changing.open" max-width="560" scrollable scrim="rgba(0,0,0,0.35)">
+    <v-dialog v-model="changing.open" max-width="560" scrollable persistent scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined" aria-label="Change how this goes">
         <v-card-title class="px-6 pt-6 pb-0 text-wrap">Change how this goes</v-card-title>
         <p class="px-6 goals__count">{{ changing.at + 1 }} of {{ steps.length }}</p>
@@ -599,14 +673,14 @@ function takeUp(id) {
           <template v-else-if="changeAt === 'what'">
             <p class="goals__about mb-2">“{{ changing.target?.text }}”</p>
             <p class="goals__q">What do you want to change?</p>
-            <v-radio-group v-model="changing.kind" hide-details>
+            <v-radio-group :model-value="changing.kind" hide-details @update:model-value="chooseChange">
               <v-radio v-for="c in CHANGES" :key="c.kind" :value="c.kind" :label="c.label" />
             </v-radio-group>
           </template>
           <template v-else-if="changeAt === 'detail'">
             <template v-if="changing.kind === 'extra'">
               <p class="goals__q">What should it ask, every time?</p>
-              <v-textarea v-model="changing.text" label="The question" variant="outlined" rows="2" auto-grow hide-details autofocus />
+              <v-textarea v-model="changing.text" label="The question" variant="outlined" rows="2" auto-grow hide-details autofocus autocapitalize="sentences" />
               <p class="goals__q mt-4">What will the answer be?</p>
               <v-radio-group v-model="changing.type" hide-details>
                 <v-radio v-for="k in ANSWER_KINDS" :key="k.type" :value="k.type" :label="k.label" />
@@ -614,15 +688,15 @@ function takeUp(id) {
             </template>
             <template v-else-if="changing.kind === 'reword'">
               <p class="goals__q">How should it say it?</p>
-              <v-textarea v-model="changing.text" label="In your words" variant="outlined" rows="2" auto-grow hide-details autofocus />
+              <v-textarea v-model="changing.text" label="In your words" variant="outlined" rows="2" auto-grow hide-details autofocus enterkeyhint="next" autocapitalize="sentences" @focus.once="selectAll" @keydown.enter="changeEnter" />
             </template>
             <template v-else-if="changing.kind === 'split'">
               <p class="goals__q">What are the smaller steps? One per line.</p>
-              <v-textarea v-model="changing.lines" label="One per line" variant="outlined" rows="3" auto-grow hide-details autofocus />
+              <v-textarea v-model="changing.lines" label="One per line" variant="outlined" rows="3" auto-grow hide-details autofocus autocapitalize="sentences" />
             </template>
             <template v-else>
               <p class="goals__q">What do you wait for first?</p>
-              <v-text-field v-model="changing.text" label="For example: a walk to think it over" variant="outlined" hide-details autofocus />
+              <v-text-field v-model="changing.text" label="For example: a walk to think it over" variant="outlined" hide-details autofocus enterkeyhint="next" @keydown.enter="changeEnter" />
             </template>
           </template>
           <template v-else>
@@ -635,7 +709,7 @@ function takeUp(id) {
               </li>
             </ol>
             <p class="goals__about">{{ changing.kind === "wait" || changing.fromPlan ? "From the next time this comes up" : "From now on" }}, here and in every goal that uses “{{ changing.target?.way }}”.</p>
-            <v-text-field v-model="changing.why" label="Why? (you can skip this)" variant="outlined" hide-details class="mt-3" />
+            <v-text-field v-model="changing.why" label="Why? (you can skip this)" variant="outlined" hide-details class="mt-3" enterkeyhint="done" @keydown.enter="changeEnter" />
           </template>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
@@ -648,10 +722,12 @@ function takeUp(id) {
       </v-card>
     </v-dialog>
 
-    <v-snackbar :model-value="!!notice" :timeout="6000" location="top" @update:model-value="(v) => { if (!v) { notice = ''; lastChange = false; } }">
+    <!-- At the bottom, by the thumb: at the top it covered "← Goals". -->
+    <v-snackbar :model-value="!!notice" :timeout="6000" location="bottom" @update:model-value="(v) => { if (!v) { notice = ''; lastChange = false; lastAside = null; } }">
       {{ notice }}
       <template #actions>
         <v-btn v-if="lastRemoved" variant="text" color="primary" @click="undoRemove">Undo</v-btn>
+        <v-btn v-else-if="lastAside" variant="text" color="primary" @click="undoAside">Undo</v-btn>
         <v-btn v-else-if="lastChange" variant="text" color="primary" @click="undoChange">Undo</v-btn>
       </template>
     </v-snackbar>

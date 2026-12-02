@@ -31,7 +31,7 @@
 // write wins, record by record. See `refresh`.
 // ---------------------------------------------------------------------------
 import { acceptHMRUpdate, defineStore } from "pinia";
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
 import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, routineNamed, runVerb } from "../../engine/run";
@@ -174,6 +174,16 @@ export const useRunbookStore = defineStore("runbook", () => {
     // (Saying nothing still clears the last notice: its Undo was for the action before this one.)
     notice.value = text && (undoable || elsewhere) ? { text, undo: undoable, at: Date.now() } : null;
   }
+
+  // A notice whose Undo has gone (another action took the slot, or emptied it) goes with it: left up, it only narrated
+  // what was done, over the screen (Revision 72: "Made “X”" stayed over the routine's title once Edit began).
+  watch(
+    undo,
+    (u) => {
+      if (!u && notice.value?.undo) notice.value = null;
+    },
+    { flush: "sync" },
+  );
 
   const openLoops = computed(() => openLoopsForRunbook(data.value, wire.value));
 
