@@ -165,8 +165,14 @@ export const useRunbookStore = defineStore("runbook", () => {
   /** The one-time move of the shell's records out of localStorage, once done (the meta record), else null. */
   const wireImport = shallowRef(null);
 
-  function say(text, undoable = false) {
-    notice.value = text ? { text, undo: undoable, at: Date.now() } : null;
+  /**
+   * A notice, only when it is worth interrupting for: it carries Undo, or it reports what happened out of sight
+   * (`elsewhere`: another tool answered, something was brought in). A move the screen already shows ("Started…",
+   * "Next…", "Stopped editing…") says nothing: the person watched it happen, and a notice covers the screen on a phone.
+   */
+  function say(text, undoable = false, elsewhere = false) {
+    // (Saying nothing still clears the last notice: its Undo was for the action before this one.)
+    notice.value = text && (undoable || elsewhere) ? { text, undo: undoable, at: Date.now() } : null;
   }
 
   const openLoops = computed(() => openLoopsForRunbook(data.value, wire.value));
@@ -401,11 +407,9 @@ export const useRunbookStore = defineStore("runbook", () => {
       const name = nameOf(data.value, runId);
       commit(ended.data);
       undo.value = null;
-      say(`Ended ${q(name)}`);
       return { ok: true, runId, ended: true };
     }
     const r = act({ kind: "done", runId, whole: true });
-    if (r.ok) say(`Ended ${q(nameOf(data.value, runId))}`);
     return r;
   }
   const jumpTo = ({ runId, to } = {}) => act({ kind: "jump", runId, to });
@@ -433,7 +437,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     if (!on.ok) return { ok: false, reason: on.reason ?? "cannot" };
     commit(on.data);
     undo.value = null;
-    say(`Started ${q(typeof words === "string" ? words.trim() : "")}`);
     return { ok: true, runId: made.runId, routineId: made.routineId };
   }
   const editTask = ({ runId, words } = {}) => act({ kind: "taskWords", runId, words });
@@ -473,7 +476,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     if (!started.ok) return { ok: false, reason: started.reason ?? "cannot" };
     commit(started.data);
     undo.value = null;
-    say(`Started ${q(started.data.routines[made.routineId]?.words)}`);
     return { ok: true, runId: started.runId, routineId: made.routineId };
   }
 
@@ -574,7 +576,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     }
     commit(d);
     undo.value = null;
-    say(`Started ${q(readRoutine(d, rid)?.words)}`);
     return { ok: true, routineId: rid, runId, copied };
   }
 
@@ -737,9 +738,9 @@ export const useRunbookStore = defineStore("runbook", () => {
     }
     commit(next);
     const who = toolName(h.to.tool);
-    if (reply.outcome === "abandoned") say(`${who} did not take ${q(h.text)}`);
-    else if (reply.outcome === "question") say(`${who} asks back about ${q(h.text)}`);
-    else say(`${who} answered ${q(h.text)}`);
+    if (reply.outcome === "abandoned") say(`${who} did not take ${q(h.text)}`, false, true);
+    else if (reply.outcome === "question") say(`${who} asks back about ${q(h.text)}`, false, true);
+    else say(`${who} answered ${q(h.text)}`, false, true);
     return { ok: true, outcome: reply.outcome, steps };
   }
 
@@ -808,7 +809,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     pendingMeta = [...pendingMeta, { key: SETTINGS, time: value }];
     commit(withSittings(data.value, new Date().toISOString(), value));
     void flush();
-    say(value ? "Time is kept quietly on each run" : "Time is no longer kept");
     return { ok: true, changed: true };
   }
 
@@ -842,7 +842,7 @@ export const useRunbookStore = defineStore("runbook", () => {
         }
         await flush();
         const n = report.runs;
-        if (n) say(`Brought in ${n} Focus ${n === 1 ? "context" : "contexts"} as runs`);
+        if (n) say(`Brought in ${n} Focus ${n === 1 ? "context" : "contexts"} as runs`, false, true);
         return { ok: true, report };
       })().finally(() => {
         importing = null;
@@ -882,7 +882,7 @@ export const useRunbookStore = defineStore("runbook", () => {
         }
         await flush();
         const n = report.routines;
-        if (n) say(`Brought in ${n} ${n === 1 ? "workflow" : "workflows"} as routines`);
+        if (n) say(`Brought in ${n} ${n === 1 ? "workflow" : "workflows"} as routines`, false, true);
         return { ok: true, report };
       })().finally(() => {
         importingWorkflows = null;
@@ -934,7 +934,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     let r = engineSaveDraft(data.value, routineId, makeEnv(), !!anyway);
     if (r.ok && changed) r = { ...r, data: applyMeta(r.data, routineId, meta, { bump: true }) };
     const out = drafted(routineId, r, changed ? `Saved “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
-    if (out.ok && !changed) say(`No changes to ${q(data.value.routines[routineId]?.words)}`);
     return out;
   }
 
@@ -944,7 +943,6 @@ export const useRunbookStore = defineStore("runbook", () => {
     const changed = draftChanged(data.value, routineId);
     const r = engineCancelDraft(data.value, routineId);
     const out = drafted(routineId, r, changed ? `Discarded changes to “${data.value.routines[routineId]?.words ?? ""}”` : undefined);
-    if (out.ok && !changed) say(`Stopped editing ${q(data.value.routines[routineId]?.words)}`);
     return out;
   }
 
