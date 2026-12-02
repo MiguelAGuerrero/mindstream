@@ -27,12 +27,12 @@ export const CHANGES = Object.freeze([
 
 /** What an extra question's answer is, as the wizard offers it (a type, chosen by what it means). */
 export const ANSWER_KINDS = Object.freeze([
-  { type: "finding", label: "Something you found out" },
+  { type: "finding", label: "Something I found out" },
   { type: "next step", label: "Something to do next" },
   { type: "doubt", label: "A worry or a doubt" },
   { type: "strength", label: "Something that’s working" },
   { type: "feeling", label: "How it felt" },
-  { type: "decision", label: "Something you decided" },
+  { type: "decision", label: "Something I decided" },
 ]);
 
 /**
