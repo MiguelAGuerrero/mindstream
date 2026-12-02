@@ -29,6 +29,9 @@ export const WANTS = Object.freeze({
   THINK: "think", //               think this through and send back what came of it
   CHOOSE_STEPS: "choose-steps", // let the user choose saved steps and send them back
   KEEP: "keep", //                 keep these steps as a reusable workflow
+  // Revision 65: produce text for this, step by step, and send the text back
+  // (everything written, as written). No tool serves it until one can answer it.
+  WRITE: "write",
 });
 
 export const TOOLS = Object.freeze([

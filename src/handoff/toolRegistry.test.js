@@ -18,6 +18,11 @@ describe("toolRegistry", () => {
     expect(toolsFor("unknown")).toEqual([]);
   });
 
+  it("has write on the short list (Revision 65), served by no tool until one can answer it", () => {
+    expect(WANTS.WRITE).toBe("write");
+    expect(toolsFor(WANTS.WRITE)).toEqual([]);
+  });
+
   it("checks whether a tool can take the steps a request carries", () => {
     const text = [{ prompt: "a", produces: "text" }];
     const action = [{ prompt: "a", produces: "action" }];
