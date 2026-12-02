@@ -9,7 +9,7 @@
 // round's share is `<row>#<n>`, F-1). Pure: (data, …, env) -> { ok, data, … }.
 // ---------------------------------------------------------------------------
 import { editRoutine, giverList, readRoutine, readRun, runVerb } from "../engine/run";
-import { isName, MAX_ITEMS, nameKey, suggestName, tidyName } from "../engine/values";
+import { isName, MAX_ITEMS, nameKey, tidyName } from "../engine/values";
 import { cleanSteps } from "../handoff/steps.js";
 import { valueName } from "./focusImport";
 
@@ -55,10 +55,10 @@ export function eachInto(data, runId, { item, items, steps } = {}, env) {
   if (!edit(seq, { kind: "group", items: ids, as: { each: { item: one, list: many, own: "kept" } } })) return refused(data, "cannot");
   const block = readRoutine(next, seq).items[0]?.ref;
   if (!block || !edit(block, { kind: "keptList", items: list })) return refused(data, "cannot");
-  // Each step keeps what is written at it, under a name of its own.
+  // Each step keeps what is written at it, named by its whole prompt ("Rate it." would otherwise be "it"), once each.
   const taken = new Set([one.toLowerCase(), many.toLowerCase()]);
   for (const s of readRoutine(next, block).items) {
-    if (!edit(block, { kind: "gives", item: s.id, name: valueName(suggestName(s.text) || s.text, taken) })) return refused(data, "cannot");
+    if (!edit(block, { kind: "gives", item: s.id, name: valueName(s.text, taken) })) return refused(data, "cannot");
   }
   // Grouping moved the step the run stood on; it starts again at the first step of the first item. Starting over puts
   // the run down, so a run that was the one the app is on is taken up again.
