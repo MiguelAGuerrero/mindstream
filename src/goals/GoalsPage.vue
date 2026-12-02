@@ -13,9 +13,8 @@ import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
-import { IN_THE_WAY, SKELETONS, skeletonFor } from "./starters";
-import { library } from "../engine/library";
-import { readRun, routineNamed } from "../engine/run";
+import { IN_THE_WAY } from "./starters";
+import { readRun } from "../engine/run";
 
 const route = useRoute();
 const router = useRouter();
@@ -46,7 +45,12 @@ function said(r, ok = "") {
 // ── Start a goal (wizard 1) ──
 const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null });
 const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
-const questions = computed(() => ["aim", "kind", "done", "limit", ...(earlier.value.length ? ["from"] : []), "plan"]);
+// Two screens (Revision 74): what I want to end up with, then what's in the way right now. A step being worked out asks
+// them the other way round: what's in the way was the reason for opening it. "Done enough" and the limits are asked
+// where they are used (Shape it); the plan is on the goal's page.
+const questions = computed(() => [...(wizard.partOf ? ["kind", "aim"] : ["aim", "kind"]), ...(earlier.value.length ? ["from"] : [])]);
+const lastQuestion = computed(() => wizard.at >= questions.value.length - 1);
+const aimStem = computed(() => (wizard.partOf && IN_THE_WAY.find((w) => w.kind === wizard.kind)?.stem) || "I want to end up with…");
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
   Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null });
@@ -63,39 +67,26 @@ function workOut(f) {
   if (!v || !goal.value) return;
   const ask = f ? f.label : v.step.text;
   const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
-  Object.assign(wizard, { open: true, at: 0, aim: typed || ask, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: f ? keyOf(f.itemId) : v.key, ask } });
+  Object.assign(wizard, { open: true, at: 0, aim: typed || ask.replace(/…$/, "").trim(), kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: f ? keyOf(f.itemId) : v.key, ask } });
 }
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
 function wizardNext() {
   if (!canGoOn.value) return;
-  if (question.value === "plan") return beginGoal();
-  if (wizard.at < questions.value.length - 1) wizard.at++;
+  if (lastQuestion.value) return beginGoal();
+  wizard.at++;
 }
-const planPreview = computed(() => {
-  if (!wizard.kind || !loaded.value) return [];
-  const from = wizard.from ? goals.goals[wizard.from] : null;
-  if (from?.routineId) return goalPlan(rb.data, from.routineId);
-  const sk = skeletonFor(wizard.kind);
-  const mine = routineNamed(rb.data, library().data.routines[sk.id]?.words ?? "");
-  return mine ? goalPlan(rb.data, mine.id) : goalPlan(library().data, sk.id);
-});
-const fromMine = computed(() => {
-  if (wizard.from) return true;
-  const sk = wizard.kind && skeletonFor(wizard.kind);
-  return !!(sk && routineNamed(rb.data, library().data.routines[sk.id]?.words ?? ""));
-});
 function beginGoal() {
-  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, done: wizard.done, limit: wizard.limit, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
+  if (!wizard.aim.trim() || !wizard.kind) return;
+  const r = said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
   focusOnArrival = true;
   router.push({ name: "goals", query: { goal: r.id } });
 }
 
-// Choosing which kind it is moves on by itself: a choice and a Next were two taps for one answer (Back undoes a mis-tap).
+// Choosing selects; the button moves on. (The last screen never moves on by itself: a mis-tap would start a goal.)
 function chooseKind(k) {
   wizard.kind = k;
-  if (question.value === "kind") wizardNext();
 }
 
 // ── A goal: one step ──
@@ -352,7 +343,8 @@ const lastTime = computed(() => {
   const last = (run.record?.values ?? []).filter((x) => Array.isArray(x.items) && x.items.length).at(-1);
   const days = Math.round((Date.now() - at) / 86400000);
   const when = days <= 0 ? "earlier today" : days === 1 ? "yesterday" : `${days} days ago`;
-  return last ? `Last time (${when}) you wrote: “${last.items.join(", ")}”` : `Last time: ${when}`;
+  const When = when.charAt(0).toUpperCase() + when.slice(1);
+  return last ? `${When} I wrote: “${last.items.join(", ")}”` : `Last here ${when}`;
 });
 function goBack() {
   if (!view.value?.canBack) return;
@@ -370,7 +362,7 @@ const nextLabel = computed(() => {
   if (!v) return "Next";
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
-  if (v.step.kind === "wait") return "It’s happened";
+  if (v.step.kind === "wait") return "I’m back";
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
@@ -420,9 +412,9 @@ function takeUp(id) {
         <p class="goals__kind">{{ KIND[goal.kind] }}<template v-if="goals.goals[goal.cameFrom]"> · from <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></template></p>
         <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask">: {{ partOf.ask }}</template></p>
 
-        <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What it gave you">
+        <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What came of it">
           <v-btn v-if="partOf" color="primary" variant="flat" prepend-icon="mdi-arrow-left" class="mb-2" @click="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">Back to “{{ partOf.goal.aim }}”</v-btn>
-          <h2 class="goals__label">What it gave you</h2>
+          <h2 class="goals__label">What came of it</h2>
           <ul class="goals__list">
             <li v-for="o in goal.outputs" :key="o.id" class="goals__row">
               <span class="goals__row-words goals__written">{{ o.words }}</span>
@@ -432,7 +424,7 @@ function takeUp(id) {
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
           <template v-if="written.length">
-            <h2 class="goals__label">What you wrote along the way</h2>
+            <h2 class="goals__label">Written along the way</h2>
             <ul class="goals__list">
               <li v-for="(w, i) in written" :key="i" class="goals__row">
                 <span v-if="w.ask" class="goals__row-note">{{ w.where.length ? `${w.where.join(" › ")} · ` : "" }}{{ w.ask }}</span>
@@ -441,7 +433,7 @@ function takeUp(id) {
             </ul>
           </template>
           <template v-if="differently.length">
-            <h2 class="goals__label">You said you’d do differently</h2>
+            <h2 class="goals__label">Next time I’d…</h2>
             <ul class="goals__list">
               <li v-for="(d, i) in differently" :key="i" class="goals__row">{{ d }}</li>
             </ul>
@@ -457,8 +449,8 @@ function takeUp(id) {
         <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
           <p v-if="view.partAbout" class="goals__part">{{ view.path.at(-1) }}: {{ view.partAbout }}</p>
-          <p v-for="u in used" :key="u" class="goals__about">Using what you said. {{ u }}</p>
-          <p v-if="!view.form" class="goals__words"><span v-if="view.step.kind === 'wait'" class="goals__waiting">Waiting for: </span>{{ view.step.text }}</p>
+          <p v-for="u in used" :key="u" class="goals__about">As I said. {{ u }}</p>
+          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ view.step.text }}</p>
           <p v-if="view.step.about" class="goals__about">{{ view.step.about }}</p>
           <template v-if="!view.form">
             <p v-if="view.step.hint" class="goals__hint">{{ view.step.hint }}</p>
@@ -469,17 +461,7 @@ function takeUp(id) {
               </ul>
             </div>
           </template>
-          <p v-if="view.step.kind === 'wait'" class="goals__about">Do it outside the app, then come back. It stays on Home{{ view.step.since ? ` (waiting since ${new Date(view.step.since).toLocaleDateString()})` : "" }}.</p>
-          <dl v-if="view.step.kind !== 'wait' && !view.form" class="goals__io">
-            <template v-if="view.startsFrom.length">
-              <dt>Starts from</dt>
-              <dd>{{ view.startsFrom.join(", ") }}</dd>
-            </template>
-            <template v-if="view.endsWith.length">
-              <dt>Ends with</dt>
-              <dd>{{ view.endsWith.join(", ") }}</dd>
-            </template>
-          </dl>
+          <p v-if="view.step.kind === 'wait'" class="goals__about">On Home{{ view.step.since ? ` since ${new Date(view.step.since).toLocaleDateString()}` : "" }}.</p>
           <!-- A form: one question, one box, each its own step (Revision 64). -->
           <div v-if="view.form" class="goals__form" role="group" aria-label="These questions together">
             <div v-for="(f, fi) in view.form" :key="f.itemId" class="goals__form-field">
@@ -487,7 +469,8 @@ function takeUp(id) {
               <p v-if="f.hint" class="goals__hint">{{ f.hint }}</p>
               <v-textarea
                 v-model="formAnswers[f.itemId]"
-                :label="f.list ? 'One per line' : 'Your answer'"
+                :label="f.list ? 'One per line' : undefined"
+                :aria-label="f.label"
                 :autofocus="wantFocus && fi === 0"
                 :enterkeyhint="f.list ? 'enter' : fi < view.form.length - 1 ? 'next' : 'done'"
                 autocapitalize="sentences"
@@ -506,7 +489,7 @@ function takeUp(id) {
                   </button>
                 </li>
               </ul>
-              <v-btn variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut(f)">Work this out as its own goal</v-btn>
+              <v-btn variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut(f)">I’m not sure yet</v-btn>
             </div>
           </div>
           <v-textarea
@@ -516,9 +499,8 @@ function takeUp(id) {
             :autofocus="wantFocus"
             :enterkeyhint="view.field.list ? 'enter' : 'next'"
             autocapitalize="sentences"
-            :label="view.field.label"
-            :hint="view.field.list ? 'One per line. Leave it empty if there are none.' : ''"
-            :persistent-hint="view.field.list"
+            :label="view.field.list ? 'One per line' : undefined"
+            :aria-label="view.step.text"
             variant="outlined"
             rows="2"
             auto-grow
@@ -534,7 +516,7 @@ function takeUp(id) {
               </button>
             </li>
           </ul>
-          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">Work this out as its own goal</v-btn>
+          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
@@ -544,9 +526,9 @@ function takeUp(id) {
 
         <section class="goals__more goals__actions" aria-label="More about this goal">
           <v-btn variant="text" size="small" :prepend-icon="showPlan ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showPlan = !showPlan">The whole plan</v-btn>
-          <v-btn v-if="written.length && goal.status !== 'done'" variant="text" size="small" :prepend-icon="showWritten ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showWritten = !showWritten">What you’ve written</v-btn>
+          <v-btn v-if="written.length && goal.status !== 'done'" variant="text" size="small" :prepend-icon="showWritten ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showWritten = !showWritten">Written so far</v-btn>
           <v-spacer />
-          <ul v-if="showWritten && goal.status !== 'done'" class="goals__list goals__plan" aria-label="What you’ve written">
+          <ul v-if="showWritten && goal.status !== 'done'" class="goals__list goals__plan" aria-label="Written so far">
             <li v-for="(w, i) in written" :key="i" class="goals__row">
               <span v-if="w.ask" class="goals__row-note">{{ w.where.length ? `${w.where.join(" › ")} · ` : "" }}{{ w.ask }}</span>
               <span class="goals__row-words goals__written">{{ w.text }}</span>
@@ -555,7 +537,7 @@ function takeUp(id) {
           <ol v-if="showPlan" class="goals__list goals__plan">
             <li v-for="(p, i) in plan" :key="i" class="goals__row" :class="{ 'goals__row--here': p.here, 'goals__row--done': p.done }" :aria-current="p.here ? 'step' : undefined">
               <span class="goals__row-words">{{ p.text }}</span>
-              <span v-if="p.here" class="goals__row-note goals__here">You are here</span>
+              <span v-if="p.here" class="goals__row-note goals__here">Here</span>
               <span v-else-if="p.about" class="goals__row-note">{{ p.about }}</span>
             </li>
             <li v-for="(c, i) in goal.changes ?? []" :key="`c${i}`" class="goals__row goals__row-note">Changed: {{ c.what }}<template v-if="c.why"> — {{ c.why }}</template></li>
@@ -582,7 +564,7 @@ function takeUp(id) {
           <h1 class="goals__title">Goals</h1>
           <v-btn color="primary" variant="flat" prepend-icon="mdi-plus" @click="startWizard">Start a goal</v-btn>
         </header>
-        <p class="goals__about">Something you want, worked toward one guided step at a time.</p>
+        <p v-if="!listed.length" class="goals__about">Something I want, worked toward one step at a time.</p>
         <template v-for="[label, rows] in [['Open', open], ['Set aside', aside], ['Done', done]]" :key="label">
           <section v-if="rows.length" :aria-label="label">
             <h2 class="goals__label">{{ label }}</h2>
@@ -596,7 +578,6 @@ function takeUp(id) {
             </ul>
           </section>
         </template>
-        <p v-if="!listed.length" class="goals__row-note">No goals yet.</p>
       </template>
     </v-container>
 
@@ -607,12 +588,13 @@ function takeUp(id) {
         <v-card-title class="px-6 pt-6 pb-0 text-wrap">Start a goal</v-card-title>
         <p class="px-6 goals__count">{{ wizard.at + 1 }} of {{ questions.length }}</p>
         <v-card-text class="px-6 py-3">
+          <p v-if="wizard.partOf" class="goals__about">{{ wizard.partOf.ask }}</p>
           <template v-if="question === 'aim'">
-            <p class="goals__q">What do you want to end up with?</p>
-            <v-textarea v-model="wizard.aim" label="In a sentence" variant="outlined" rows="2" auto-grow hide-details autofocus enterkeyhint="next" autocapitalize="sentences" @keydown.enter="enterOn($event, false, wizardNext)" />
+            <p class="goals__q">{{ aimStem }}</p>
+            <v-textarea v-model="wizard.aim" :aria-label="aimStem" variant="outlined" rows="2" auto-grow hide-details autofocus :enterkeyhint="lastQuestion ? 'done' : 'next'" autocapitalize="sentences" @keydown.enter="enterOn($event, false, wizardNext)" />
           </template>
           <template v-else-if="question === 'kind'">
-            <p class="goals__q">What’s in the way right now?</p>
+            <p class="goals__q">Right now…</p>
             <v-radio-group :model-value="wizard.kind" hide-details @update:model-value="chooseKind">
               <v-radio v-for="w in IN_THE_WAY" :key="w.kind" :value="w.kind">
                 <template #label>
@@ -621,38 +603,19 @@ function takeUp(id) {
               </v-radio>
             </v-radio-group>
           </template>
-          <template v-else-if="question === 'done'">
-            <p class="goals__q">How will you know it’s done enough?</p>
-            <v-textarea v-model="wizard.done" label="One or two things it has to do (you can skip this)" variant="outlined" rows="2" auto-grow hide-details autofocus autocapitalize="sentences" />
-          </template>
-          <template v-else-if="question === 'limit'">
-            <p class="goals__q">How much time or effort will you give it?</p>
-            <v-text-field v-model="wizard.limit" label="For example: two evenings (you can skip this)" variant="outlined" hide-details autofocus enterkeyhint="next" @keydown.enter.prevent="wizardNext" />
-          </template>
-          <template v-else-if="question === 'from'">
-            <p class="goals__q">Have you done something like this before?</p>
-            <v-radio-group v-model="wizard.from" hide-details>
-              <v-radio v-for="g in earlier" :key="g.id" :value="g.id" :label="`Start from how I did “${g.aim}”`" />
-              <v-radio value="" label="Start the usual way" />
-            </v-radio-group>
-          </template>
           <template v-else>
-            <p class="goals__q">Here’s how it will go.</p>
-            <ol class="goals__list">
-              <li v-for="(p, i) in planPreview" :key="i" class="goals__row">
-                <span class="goals__row-words">{{ p.text }}</span>
-                <span v-if="p.about" class="goals__row-note">{{ p.about }}</span>
-              </li>
-            </ol>
-            <p class="goals__about">{{ fromMine ? "This is your own way of doing it, with whatever you’ve changed." : "You can change how it goes as you work." }}</p>
+            <p class="goals__q">I’ll go about it…</p>
+            <v-radio-group v-model="wizard.from" hide-details>
+              <v-radio v-for="g in earlier" :key="g.id" :value="g.id" :label="`the way I did “${g.aim}”`" />
+              <v-radio value="" label="the usual way" />
+            </v-radio-group>
           </template>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
           <v-btn variant="text" @click="wizard.open = false">Cancel</v-btn>
           <v-spacer />
           <v-btn v-if="wizard.at > 0" variant="text" @click="wizard.at--">Back</v-btn>
-          <v-btn v-if="question === 'plan'" color="primary" variant="flat" @click="beginGoal">Start</v-btn>
-          <v-btn v-else color="primary" variant="flat" :disabled="!canGoOn" @click="wizardNext">{{ question === "done" || question === "limit" ? (wizard[question].trim() ? "Next" : "Skip") : "Next" }}</v-btn>
+          <v-btn color="primary" variant="flat" :disabled="!canGoOn" @click="wizardNext">{{ lastQuestion ? "Start" : "Next" }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>

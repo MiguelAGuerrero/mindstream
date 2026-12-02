@@ -35,9 +35,9 @@ describe("one step, in plain words", () => {
   it("the first step asks the aim, and says it ends with it", () => {
     const { d, runId } = started();
     const v = goalStep(d, runId);
-    expect(v.step).toMatchObject({ kind: "step", text: "What do you want to end up with? Say it in a sentence." });
-    expect(v.field).toMatchObject({ name: "aim", label: "Your aim", list: false });
-    expect(v.endsWith).toEqual(["your aim"]);
+    expect(v.step).toMatchObject({ kind: "step", text: "I want to end up with…" });
+    expect(v.field).toMatchObject({ name: "aim", label: "My aim", list: false });
+    expect(v.endsWith).toEqual(["my aim"]);
     expect(v.startsFrom).toEqual([]);
     expect(v.path).toEqual(["Make something"]);
   });
@@ -46,9 +46,9 @@ describe("one step, in plain words", () => {
     let { d, runId } = started();
     d = on(d, runId, "a two-minute song");
     const v = goalStep(d, runId);
-    expect(v.step).toMatchObject({ kind: "part", text: "Shape it", about: "Who it’s for, what you’re borrowing from, the big parts, your limits, and what “done enough” means." });
-    expect(v.startsFrom).toEqual(["your aim"]);
-    expect(v.endsWith).toEqual(["who it’s for", "your outline", "what “done enough” means", "your limits"]);
+    expect(v.step).toMatchObject({ kind: "part", text: "Shape it", about: "Who it’s for, what I’m borrowing from, the big parts, my limits, and what “done enough” means." });
+    expect(v.startsFrom).toEqual(["my aim"]);
+    expect(v.endsWith).toEqual(["who it’s for", "my outline", "what “done enough” means", "my limits"]);
     expect(v.canBegin).toBe(true);
   });
 
@@ -57,12 +57,12 @@ describe("one step, in plain words", () => {
     d = on(d, runId, "a two-minute song");
     d = on(d, runId);
     const v = goalStep(d, runId);
-    expect(v.step.text).toBe("Who is “a two-minute song” for?");
-    expect(v.partAbout).toMatch(/^Who it’s for, what you’re borrowing from/);
+    expect(v.step.text).toBe("“a two-minute song” is for…");
+    expect(v.partAbout).toMatch(/^Who it’s for, what I’m borrowing from/);
     expect(v.field).toMatchObject({ name: "audience", label: "Who it’s for", list: false });
     expect(v.form.map((f) => [f.name, f.label, f.list, f.hint, !!f.here])).toEqual([
-      ["audience", "Who is “a two-minute song” for?", false, "", true],
-      ["example", "What are two or three things you’ve seen, heard or used that have something you want? One per line.", true, "Say what it is about each.", false],
+      ["audience", "“a two-minute song” is for…", false, "", true],
+      ["example", "Things I’ve seen, heard or used that have something I want", true, "Two or three, with what it is about each.", false],
     ]);
     expect(v.path).toEqual(["Make something", "Shape it"]);
     for (const t of [...shownOf(v), ...v.form.flatMap((f) => [f.label, f.hint])]) expect(t).not.toMatch(/[{}]|·/);
@@ -76,9 +76,9 @@ describe("one step, in plain words", () => {
     const at = goalStep(d, runId).step.itemId;
     d = on(d, runId, ["a lullaby", "her wedding song"]);
     const v = goalStep(d, runId);
-    expect(v.step.text).toBe("With your examples in mind, what are the three to five big parts, in order? One per line.");
-    expect(v.step.hint).toBe("It’s a guess you can change.");
-    expect(v.lists).toEqual([{ name: "example", label: "Your examples", items: ["a lullaby", "her wedding song"] }]);
+    expect(v.step.text).toBe("With my examples in mind, the big parts are, in order…");
+    expect(v.step.hint).toBe("Three to five. It’s a guess I can change.");
+    expect(v.lists).toEqual([{ name: "example", label: "My examples", items: ["a lullaby", "her wedding song"] }]);
     d = ok(d, { kind: "back", runId }).data;
     const back = goalStep(d, runId);
     expect(back.step.itemId).toBe(at);
@@ -107,14 +107,14 @@ describe("waiting, and labels inside a fix", () => {
 
   it("a step that needs the world is a wait, in plain words", () => {
     const { waits } = toFirstFix();
-    expect(waits).toEqual(["Your first go: “hum it through”. Rough is the point: leave gaps, use stand-ins.", "A night away from “voice memo 1”, so you come back to it like a stranger."]);
+    expect(waits).toEqual(["I’m on my first go: “hum it through”. Rough is the point: gaps and stand-ins are fine.", "I’m leaving “voice memo 1” for a night, to come back to it like a stranger."]);
   });
 
   it("inside a fix, what was passed in reads as what it is (“this problem”), not the routine's own name for it", () => {
     const { d, runId } = toFirstFix();
     const v = goalStep(d, runId);
-    expect(v.step.text).toBe("Is fixing “the intro drags” more than one sitting’s work? If so, what are the smaller fixes? One per line.");
-    expect(v.step.hint).toBe("Leave it empty if one sitting will do.");
+    expect(v.step.text).toBe("To fix “the intro drags”, the smaller fixes I’d make first");
+    expect(v.step.hint).toBe("Empty if one sitting will do.");
     expect(v.startsFrom).toEqual(["this problem"]);
     expect(v.field).toMatchObject({ label: "The smaller fixes", list: true });
     expect(v.partAbout).toBe("One problem fixed; a big one split into smaller fixes first.");
@@ -155,17 +155,17 @@ describe("the plan, in plain words", () => {
     const { d, routineId } = started();
     const plan = goalPlan(d, routineId);
     expect(plan.map((p) => p.text)).toEqual([
-      "What do you want to end up with? Say it in a sentence.",
+      "I want to end up with…",
       "Shape it",
-      "Imagine your aim is finished and it didn’t work out. What went wrong? One per line.",
+      "It’s later. My aim is finished and it didn’t work out, because…",
       "Get a rough one out",
       "Look at it fresh",
       "For each of the big problems: Fix a part",
-      "Is this still what you want to make? If not, what would you make instead?",
+      "What I’d rather make now is…",
       "Call it done",
-      "What would you change?",
+      "What I’d change",
     ]);
-    expect(plan[1].about).toMatch(/^Who it’s for, what you’re borrowing from/);
+    expect(plan[1].about).toMatch(/^Who it’s for, what I’m borrowing from/);
     for (const p of plan) for (const t of [p.text, p.about ?? ""]) expect(t).not.toMatch(/[{}]|·/);
   });
 });

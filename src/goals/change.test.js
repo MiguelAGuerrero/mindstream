@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { copyFromLibrary } from "../engine/library";
 import { place, readRoutine, readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
-import { applyChange, CHANGES, changeTarget, previewChange } from "./change";
+import { ANSWER_KINDS, applyChange, CHANGES, changeTarget, previewChange } from "./change";
 import { goalStep } from "./goalView";
 
 let n = 0;
@@ -26,7 +26,7 @@ describe("the step a change is for", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);
     expect(readRoutine(d, t.seq).words).toBe("Shape it");
-    expect(t).toMatchObject({ way: "Shape it", text: "Who is “a song” for?" });
+    expect(t).toMatchObject({ way: "Shape it", text: "“a song” is for…" });
   });
 });
 
@@ -35,13 +35,18 @@ describe("the changes", () => {
     expect(CHANGES.map((c) => c.label)).toEqual(["Skip it from now on", "Ask something extra here, every time", "Say it differently", "Split it into smaller steps", "Do it earlier", "Do it later", "Wait for something first"]);
   });
 
+  // Roadmap Revision 74: what an extra question's answer is, said as the person would say it.
+  it("the kinds of answer are in the first person", () => {
+    expect(ANSWER_KINDS.map((k) => k.label)).toEqual(["Something I found out", "Something to do next", "A worry or a doubt", "Something that’s working", "How it felt", "Something I decided"]);
+  });
+
   it("skip it: the step is gone from the way of working, the goal goes on from the next one, and it says so", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);
     const r = applyChange(d, t, { kind: "skip" }, env());
     expect(r.ok).toBe(true);
     expect(readRoutine(r.data, t.seq).items.map((i) => i.text)).not.toContain(readRoutine(d, t.seq).items[0].text);
-    expect(goalStep(r.data, runId).step.text).toMatch(/^What are two or three things you’ve seen/);
+    expect(goalStep(r.data, runId).step.text).toMatch(/^Things I’ve seen, heard or used/);
     expect(r.reach).toBe("now");
     expect(r.said).toBe("Skipped from now on, here and in every goal that uses “Shape it”.");
   });
@@ -53,7 +58,7 @@ describe("the changes", () => {
     const items = readRoutine(r.data, t.seq).items;
     expect(items[1]).toMatchObject({ text: "What would she hum along to?", out: "finding" });
     const after = runVerb(r.data, { kind: "next", runId }, env()).data;
-    expect(goalStep(after, runId)).toMatchObject({ step: { text: "What would she hum along to?" }, field: { label: "What you found" } });
+    expect(goalStep(after, runId)).toMatchObject({ step: { text: "What would she hum along to?" }, field: { label: "What I found" } });
   });
 
   it("say it differently, split it (the parts give what the step gave), move it: each on this step", () => {
@@ -92,9 +97,9 @@ describe("the preview", () => {
     const t = changeTarget(d, runId);
     const p = previewChange(d, t, { kind: "extra", text: "What would she hum along to?", type: "finding" }, env());
     expect(p.slice(0, 3)).toEqual([
-      { text: "Who is your aim for?", here: true },
+      { text: "My aim is for…", here: true },
       { text: "What would she hum along to?", changed: true },
-      { text: "What are two or three things you’ve seen, heard or used that have something you want? One per line." },
+      { text: "Things I’ve seen, heard or used that have something I want" },
     ]);
   });
 });

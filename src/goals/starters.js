@@ -13,12 +13,13 @@ export const SKELETONS = Object.freeze([
 /**
  * Start a goal asks where the person is, not what kind of thing they want (roadmap Revision 73): whatever the aim is
  * (a song, a certification, a move), what is in the way right now is not knowing enough, a choice, or the making
- * itself, and each starts the way of working for that. In the order a pursuit usually meets them.
+ * itself, and each starts the way of working for that. In the order a pursuit usually meets them. In the person's own
+ * voice (Revision 74): `says` finishes "Right now…", `about` says what choosing it does, `stem` begins that goal's aim.
  */
 export const IN_THE_WAY = Object.freeze([
-  { kind: "find", says: "I don’t know enough yet", about: "Finding something out: what it takes, what’s true, what’s possible" },
-  { kind: "decide", says: "I have to choose", about: "Deciding something: options to weigh, one to pick" },
-  { kind: "make", says: "I know what I want; I need to make it happen", about: "Making something: a thing, a plan, a skill, an event" },
+  { kind: "find", says: "I don’t know enough yet", about: "First I’ll find out.", stem: "I want to find out…" },
+  { kind: "decide", says: "I have to choose", about: "First I’ll decide.", stem: "I need to decide…" },
+  { kind: "make", says: "I need to make it happen", about: "I’ll start with a rough version.", stem: "I want to end up with…" },
 ]);
 
 /** The skeleton a kind of goal starts from. */

@@ -194,7 +194,7 @@ export const useGoalsStore = defineStore("goals", () => {
       const g = goalOf(l.place.goal);
       const at = g?.runId ? goalStep(runbook().data, g.runId) : null;
       // A wait says so (Goals slice 6): it stays listed, so it is there when the world has moved.
-      const next = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? `Waiting for: ${at.step.text}` : `At: ${at.step.text}`;
+      const next = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? at.step.text : `At: ${at.step.text}`;
       return { ...l, next };
     }),
   );

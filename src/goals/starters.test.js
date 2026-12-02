@@ -60,6 +60,34 @@ describe("what ships", () => {
     const jargon = /\b(routine|slot|signature|carry|carries|for each|input|output|recurs\w*|iterat\w*|prototype|critique|steelman|premortem|hypothes\w*)\b/i;
     for (const id of Object.keys(lib.data.routines)) for (const i of readRoutine(lib.data, id).items) if (!isRef(i)) expect((i.text ?? i.wait).replace(/\{[^}]*\}/g, ""), readRoutine(lib.data, id).words).not.toMatch(jargon);
   });
+
+  // Roadmap Revision 74 (reports/goals-first-person-design.md §2.5): a step is the person's own sentence to finish.
+  // "You" may stand only inside quotation marks, where the person is speaking to someone else.
+  it("speaks in the first person: no “you” outside quotation marks, no question, and a one-answer step is a sentence to finish", () => {
+    const unquoted = (s) => String(s ?? "").replace(/“[^”]*”/g, "");
+    const you = /\byou(r|rs|rself|’\w+|'\w+)?\b/i;
+    for (const d of lib.defs) expect(unquoted(d.for), `${d.name}: what it is for`).not.toMatch(you);
+    let steps = 0;
+    for (const id of Object.keys(lib.data.routines)) {
+      const s = readRoutine(lib.data, id);
+      expect(unquoted(s.words), "a name").not.toMatch(you);
+      for (const i of s.items) {
+        if (isRef(i)) continue;
+        const words = i.text ?? i.wait;
+        const where = `${s.words}: “${words}”`;
+        steps++;
+        expect(unquoted(words), where).not.toMatch(you);
+        expect(unquoted(i.hint), `${where} (hint)`).not.toMatch(you);
+        expect(words.trim(), where).not.toMatch(/\?$/);
+        expect(words, where).not.toMatch(/\bone per line\b/i);
+        // One answer (not a list, not a wait): the start of a sentence, which the box finishes.
+        if (i.wait === undefined && outOf(i) && !i.list) expect(words.trim(), where).toMatch(/…$/);
+        // A wait is what the person is doing, away from the app.
+        if (i.wait !== undefined) expect(words, where).toMatch(/^I’m /);
+      }
+    }
+    expect(steps).toBeGreaterThan(80);
+  });
 });
 
 /**
