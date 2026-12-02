@@ -20,16 +20,16 @@ export const FAMILIES = Object.freeze([
 
 /** What each type is, in a line (shown beside it when choosing). */
 export const MEANINGS = Object.freeze({
-  question: "Something you want to know",
+  question: "Something I want to know",
   doubt: "A reason something might be wrong",
-  hypothesis: "What you expect to be true, before checking",
+  hypothesis: "What I expect to be true, before checking",
   source: "Where something can be found out: a video, a paper, a person",
-  example: "Something that has what you want: a song, a site, a garden you’ve seen",
+  example: "Something that has what I want: a song, a site, a garden I’ve seen",
   finding: "What a source or an observation showed",
   quote: "Exact words from a source",
-  "experiment result": "What a test you set up showed",
+  "experiment result": "What a test I set up showed",
   data: "Observations collected in a structured way: a table, a tally",
-  claim: "Something you say is true, and how sure you are",
+  claim: "Something I say is true, and how sure I am",
   evidence: "What backs a claim up",
   counterpoint: "What cuts against a claim, or where something falls short",
   assumption: "Something taken as true without checking",
@@ -43,7 +43,7 @@ export const MEANINGS = Object.freeze({
   picture: "An image, described, with a link",
   drawing: "A sketch or diagram, described, with a link",
   piece: "The finished thing: a document, a site, a song",
-  feeling: "How something felt, or struck you",
+  feeling: "How something felt, or struck me",
   strength: "What is working, and worth keeping",
   "next step": "Something to do next",
 });

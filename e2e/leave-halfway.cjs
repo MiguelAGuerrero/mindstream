@@ -377,7 +377,7 @@ const FLOWS = {
     await page.locator(".goals__part", { hasText: "Shape it" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     let rows = await pickUp(page);
-    check(rows.length === 1 && /^At: Who is “A song for my sister” for/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
+    check(rows.length === 1 && /^At: “A song for my sister” is for…/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
     await page.reload();
     await page.waitForTimeout(800);
     check((await pickUp(page)).length === 1, "the goal did not survive a reload");
@@ -508,9 +508,9 @@ const FLOWS = {
     const step = page.locator(".goals__step");
     let inFix = false;
     for (let i = 0; i < 60 && !inFix; i++) {
-      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
       const area = step.locator("textarea").first();
-      if (await area.count()) await area.fill(/big problems/i.test(label) ? "No dates\nBooking is confusing" : /small things|working|parts|worries/i.test(label) ? `One ${label}` : `About ${label || "this"}`);
+      if (await area.count()) await area.fill(/falls short as a whole/i.test(label) ? "No dates\nBooking is confusing" : "Something about this");
       await tap(page, step.getByRole("button", { name: /^(Next|I’m back)$/ }));
       inFix = (await page.locator(".goals__crumb").allTextContents()).some((c) => /No dates/.test(c));
     }
@@ -529,10 +529,10 @@ const FLOWS = {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
     for (let i = 0; i < 120 && (await step.count()); i++) {
-      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
       const isList = await step.getByText(/one per line/i).count();
       const area = step.locator("textarea").first();
-      if ((await area.count()) && !isList) await area.fill(/do instead/i.test(label) ? "A page for the summer course only" : `About ${label || "this"}`);
+      if ((await area.count()) && !isList) await area.fill(/rather make now/i.test(label) ? "A page for the summer course only" : "Something about this");
       await tap(page, step.getByRole("button", { name: /^(Next|I’m back|Finish)$/ }));
     }
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
@@ -597,10 +597,10 @@ const FLOWS = {
     await tap(page, page.locator(".goals__open", { hasText: "Which booking tool?" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
     for (let i = 0; i < 80 && (await step.count()); i++) {
-      const label = ((await step.locator("label").first().textContent().catch(() => "")) || "").trim();
+      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
       const isList = await step.getByText(/one per line/i).count();
       const area = step.locator("textarea").first();
-      if ((await area.count()) && !isList) await area.fill(/decision|call/i.test(label) ? "The calendar tool, it is free" : `About ${label || "this"}`);
+      if ((await area.count()) && !isList) await area.fill(/going with/i.test(label) ? "The calendar tool, it is free" : "Something about this");
       await tap(page, step.getByRole("button", { name: /^(Next|I’m back|Finish)$/ }));
     }
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });

@@ -585,7 +585,7 @@ function takeUp(id) {
     <!-- Persistent: a stray tap outside closed it and lost what was typed; Cancel is the way out. -->
     <v-dialog v-model="wizard.open" max-width="560" scrollable persistent scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined" class="goals__wizard" aria-label="Start a goal">
-        <v-card-title class="px-6 pt-6 pb-0 text-wrap">Start a goal</v-card-title>
+        <v-card-title class="px-6 pt-6 pb-0 text-wrap">{{ wizard.partOf ? "I’m not sure yet" : "Start a goal" }}</v-card-title>
         <p class="px-6 goals__count">{{ wizard.at + 1 }} of {{ questions.length }}</p>
         <v-card-text class="px-6 py-3">
           <p v-if="wizard.partOf" class="goals__about">{{ wizard.partOf.ask }}</p>
