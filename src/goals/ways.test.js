@@ -61,6 +61,14 @@ describe("the ways that fit a step", () => {
     expect(waysAt(at, runId)).toEqual([]);
   });
 
+  it("a routine of a shipped way's name the person keeps is offered in its place, once", () => {
+    const { d, runId } = decideAt2();
+    const kept = copyFromLibrary(d, "way-question", env());
+    const ways = waysAt(kept.data, runId);
+    expect(ways.filter((w) => w.name === "Find the real question")).toEqual([expect.objectContaining({ routineId: kept.routineId, cue: "I don’t even know what I’m asking" })]);
+    expect(givenFor(kept.data, runId, ways[0])).toEqual([{ name: "aim", items: ["A fitness certification"] }]);
+  });
+
   it("every shipped way has a cue, in the first person", () => {
     const ways = library().defs.filter((x) => x.id.startsWith("way-"));
     for (const w of ways) {
