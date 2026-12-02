@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-02, Revision 65)
+**Date:** 2026-11-23 (last revised 2026-12-02, Revision 66)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,13 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 66 (2026-12-02): writing is a tool of its own; Focus goes back to doing. Decided; not yet built.** Miguel, after Revision 65 was built inside Focus: "if each tool seeks to do one verb right, the stepper is to present. And using a presentation tool as a means to produce content seems at odds intuitively … I'm wondering if we need a new tool or somehow instrument the app for which production is a feature per routine." The sign it was misplaced: Focus had grown a second main screen (the Document view) for a second kind of output, an artifact, beside its card, whose output is progress and a takeaway. **Decided (Miguel: "yes, new tool; keep for each in Focus for doing"):**
+- **A new tool serves `write`.** Its main screen is the document; one at a time is a mode inside it. It stands alone (opened cold) and answers ThinkPad's `write` requests; ThinkPad does not change (it asks for the verb, never a tool, as Revision 65 intended). Like Goals, it runs on the shared engine and owns its runs (marked as its own), so Focus does not list them.
+- **Focus keeps "the same steps for each" for doing** (checking four rooms, calling three people): Break down's second choice stays in Focus. Focus loses the Document view, the "Asked to write" card and `write` in the registry.
+- **Production is a property of a routine:** a routine that gives a piece of writing is a production routine wherever it runs (with Revision 63's Takes and Gives), and the writing tool can take any routine that gives text, not only a For each.
+
+**Proposed, not decided:** the tool's name; that it is separate from Goals (Goals is guided and hides the structure; the writing tool shows it); that `src/runbook/writeEach.js` and its tests carry over unchanged and the screens move from Focus to the new tool; that the Revision 65 behaviour (Pull together, Keep as a routine, Use a saved routine, going back to an item) carries over.
 
 **Revision 65 (2026-12-02): text produced by a routine, asked for with `write`. Decided; not built.** Miguel, after watching a video that takes stock of four areas of life ("rate and explain" each): ThinkPad gave no clean way to do the same thing over each item of a list. "I do like the idea of having a for each drive a text production process if the way you're going to write about each item in that list is structurally similar … it leans into computational thinking", and "the ability to use routines to produce text … that isn't having to necessarily go through the focus [runner] as the forefront UI. It could just be like a scaffold with the focus [card] being a overlay." This is production, not a move: it is not a doubt, a claim or a question, and it opens no open item on a passage. **Decided (Miguel: "yes, go with write and record it"):**
 - **ThinkPad does not run it.** It asks for it through the broker, and the For each lives in the receiver, set up there by the person's hand. The message stays linear (§4.2); ThinkPad never learns what a loop is. Considered and not taken: ThinkPad embedding the engine and keeping its own run in the pad (it would give ThinkPad a step-by-step view, against Revision 6, and a second copy of run handling).
