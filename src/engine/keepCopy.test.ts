@@ -55,7 +55,7 @@ describe('a goal’s own method kept as a way of working', () => {
     d = e.data;
     const k = keepCopy(d, id, env(), 'My way');
     const item = readRoutine(k.data, k.routineId!)!.items[0];
-    expect(isRef(item) ? '' : item.text).toContain('The thing I am making is…');
+    expect(!isRef(item) && 'text' in item ? item.text : '').toContain('The thing I am making is…');
   });
 
   it('a routine that calls itself calls its own kept copy', () => {
@@ -73,7 +73,7 @@ describe('a goal’s own method kept as a way of working', () => {
     let d = copyFromLibrary(emptyData(), 'way-shape', env()).data;
     d = copyFromLibrary(d, 'way-fresh', env()).data;
     const fresh = routineNamed(d, 'Look at it fresh')!;
-    const row = readRoutine(d, fresh.id)!.items.find((i) => !isRef(i) && typeof i.text === 'string')!;
+    const row = readRoutine(d, fresh.id)!.items.find((i) => !isRef(i) && 'text' in i)!;
     d = editRoutine(d, fresh.id, { kind: 'reword', item: row.id, text: 'Mine, reworded >strength*' }, env()).data;
     const c = copyOwned(d, library().data, 'goal-make', env(), 'goal-1');
     const k = keepCopy(c.data, c.routineId!, env(), 'My way');
