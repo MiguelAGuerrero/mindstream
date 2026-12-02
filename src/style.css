@@ -159,3 +159,24 @@ samp {
     transform: translate(-50%, -50%);
   }
 }
+
+/* Page changes swipe sideways (router/pageTransition.js sets data-swipe).
+   The whole screen moves as one picture, so nothing shifts in the layout. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  mix-blend-mode: normal;
+}
+html[data-swipe="forward"]::view-transition-old(root) { animation-name: ms-swipe-to-left; }
+html[data-swipe="forward"]::view-transition-new(root) { animation-name: ms-swipe-from-right; }
+html[data-swipe="back"]::view-transition-old(root) { animation-name: ms-swipe-to-right; }
+html[data-swipe="back"]::view-transition-new(root) { animation-name: ms-swipe-from-left; }
+@keyframes ms-swipe-to-left { to { transform: translateX(-100%); } }
+@keyframes ms-swipe-from-right { from { transform: translateX(100%); } }
+@keyframes ms-swipe-to-right { to { transform: translateX(100%); } }
+@keyframes ms-swipe-from-left { from { transform: translateX(-100%); } }
+
+/* The page area takes its new top space at once when the bar comes or goes,
+   instead of sliding down while the page swipes. */
+.v-main { transition: none !important; }

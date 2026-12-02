@@ -51,7 +51,7 @@ function goHome() {
 
 <template>
   <v-app>
-    <v-app-bar color="background" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
+    <v-app-bar class="ms-appbar" color="background" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
       <div class="ms-appbar-content">
         <div class="app-icon">
           <v-btn icon="mdi-brain" variant="text" title="Home" aria-label="Home" @click="goHome" />
@@ -73,11 +73,8 @@ function goHome() {
       class="ms-route-loading"
       aria-label="Loading"
     />
-    <router-view v-slot="{ Component }">
-      <v-fade-transition>
-        <component :is="Component" />
-      </v-fade-transition>
-    </router-view>
+    <!-- Page changes swipe via the View Transitions API (router/pageTransition.js). -->
+    <router-view />
     <PwaShell />
   </v-app>
 </template>
@@ -100,6 +97,10 @@ function goHome() {
 }
 
 .ms-appbar-end { margin-left: auto; }
+
+/* The bar appears or goes at once: its own slide would push the page down
+   while the page swipes sideways. */
+.ms-appbar { transition: none !important; }
 
 .ms-route-loading {
   position: fixed !important;

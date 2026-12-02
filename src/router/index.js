@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { installPageTransition } from "./pageTransition";
 import DashboardPage from "../dashboard/DashboardPage.vue";
 // Each tool loads only when opened (Phase 5: code-split the routes).
 const ThinkPadLayout = () => import("../thinkpad/ThinkPadLayout.vue");
@@ -16,6 +17,7 @@ const routes = [
     path: "/",
     name: "home",
     component: DashboardPage,
+    meta: { depth: 0 }, // tools default to depth 1; sets which way pages swipe
   },
   {
     path: "/thinkpad",
@@ -51,5 +53,7 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL), // "/" locally, "/mindstream/" on Pages
   routes,
 });
+
+installPageTransition(router);
 
 export default router;
