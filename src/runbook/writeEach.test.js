@@ -2,10 +2,10 @@
 // steps for each of several things, the run read as a document, and the text it
 // gives back. Pure: no store, no screen.
 import { describe, expect, it } from "vitest";
-import { readRoutine, readRun, runVerb } from "../engine/run";
+import { editRoutine, readRoutine, readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
 import { runnerView } from "../engine/runView";
-import { eachInto, writeText, writeView } from "./writeEach";
+import { backToSection, eachInto, eachRoutine, eachSetupOf, writeText, writeView } from "./writeEach";
 
 function counterEnv() {
   let n = 0;
@@ -143,6 +143,44 @@ describe("the run read as a document", () => {
   });
 });
 
+describe("going back to an item already written (tap its section)", () => {
+  function written(env) {
+    const f = focus(env);
+    let d = eachInto(f.data, f.runId, { item: "area", items: ["A", "B", "C"], steps: ["One?", "Two?"] }, env).data;
+    for (const t of ["a1", "a2", "b1", "b2", "c1"]) d = answer(d, f.runId, t, env);
+    return { d, runId: f.runId };
+  }
+  const texts = (d, runId) => writeView(d, runId).sections.map((s) => s.answers.map((a) => a.text));
+
+  it("opens its first step, and every answer stays where it was written", () => {
+    const env = counterEnv();
+    const { d, runId } = written(env);
+    const r = backToSection(d, runId, 0, env);
+    expect(r.ok, r.reason).toBe(true);
+    expect(writeView(r.data, runId).at).toEqual({ section: 0, step: 0 });
+    expect(texts(r.data, runId)).toEqual([["a1", "a2"], ["b1", "b2"], ["c1", ""]]);
+  });
+
+  it("going on again from there loses nothing", () => {
+    const env = counterEnv();
+    const { d, runId } = written(env);
+    let x = backToSection(d, runId, 1, env).data;
+    for (let i = 0; i < 2; i++) x = runVerb(x, { kind: "next", runId }, env()).data;
+    expect(writeView(x, runId).at).toEqual({ section: 2, step: 0 });
+    expect(texts(x, runId)).toEqual([["a1", "a2"], ["b1", "b2"], ["c1", ""]]);
+  });
+
+  it("refuses an item not yet reached, and one that is not there; the item it is on goes to its first step, then no change", () => {
+    const env = counterEnv();
+    const { d, runId } = written(env);
+    const here = backToSection(d, runId, 2, env);
+    expect(writeView(here.data, runId).at).toEqual({ section: 2, step: 0 });
+    expect(backToSection(here.data, runId, 2, env)).toMatchObject({ ok: true, data: here.data });
+    expect(backToSection(d, runId, 3, env)).toMatchObject({ ok: false, reason: "cannot" });
+    expect(backToSection(d, "nope", 0, env)).toMatchObject({ ok: false, reason: "gone" });
+  });
+});
+
 describe("the text it gives back (write's reply)", () => {
   it("each item a heading; with several steps, each prompt above its answer; only what was written", () => {
     const env = counterEnv();
@@ -166,5 +204,42 @@ describe("the text it gives back (write's reply)", () => {
     const d = eachInto(f.data, f.runId, { item: "area", items: AREAS, steps: STEPS }, env).data;
     expect(writeText(writeView(d, f.runId))).toBe("");
     expect(writeText(undefined)).toBe("");
+  });
+});
+
+describe("kept as a routine, and used again", () => {
+  it("Keep as a routine: a named routine of the same steps for each, which starts as a writing run", () => {
+    const env = counterEnv();
+    const r = eachRoutine(emptyData(), { words: "Taking stock", item: "area", items: ["Health", "Work"], steps: ["Rate it.", "Why?"] }, env);
+    expect(r.ok, r.reason).toBe(true);
+    const routine = readRoutine(r.data, r.routineId);
+    expect(routine).toMatchObject({ words: "Taking stock", named: true });
+    const started = runVerb(r.data, { kind: "start", routineId: r.routineId }, env());
+    expect(started.ok, started.reason).toBe(true);
+    const v = writeView(started.data, started.runId);
+    expect(v.sections.map((s) => s.text)).toEqual(["Health", "Work"]);
+    expect(v.sections[0].answers.map((a) => a.prompt)).toEqual(["Rate it.", "Why?"]);
+    expect(v.at).toEqual({ section: 0, step: 0 });
+  });
+
+  it("a name already taken gets a number; nothing to keep is refused", () => {
+    const env = counterEnv();
+    const once = eachRoutine(emptyData(), { words: "Taking stock", item: "area", items: ["Health"], steps: ["How?"] }, env);
+    const twice = eachRoutine(once.data, { words: "Taking stock", item: "area", items: ["Health"], steps: ["How?"] }, env);
+    expect(readRoutine(twice.data, twice.routineId).words).toBe("Taking stock (2)");
+    expect(eachRoutine(emptyData(), { words: "x", item: "area", items: [], steps: ["How?"] }, env)).toMatchObject({ ok: false, reason: "empty" });
+    expect(eachRoutine(emptyData(), { words: " ", item: "area", items: ["A"], steps: ["How?"] }, env)).toMatchObject({ ok: false, reason: "empty" });
+  });
+
+  it("Use a saved routine: one kept this way fills what each is called, the items and the steps; any other, its plain steps", () => {
+    const env = counterEnv();
+    const kept = eachRoutine(emptyData(), { words: "Taking stock", item: "area", items: ["Health", "Work"], steps: ["Rate it.", "Why?"] }, env);
+    expect(eachSetupOf(kept.data, kept.routineId)).toEqual({ item: "area", items: ["Health", "Work"], steps: ["Rate it.", "Why?"] });
+    const made = runVerb(kept.data, { kind: "new", words: "Review a week" }, env());
+    let d = made.data;
+    for (const text of ["What went well?", "What didn't?"]) d = editRoutine(d, made.routineId, { kind: "addStep", text }, env()).data;
+    d = editRoutine(d, made.routineId, { kind: "addWait", wait: "the weekend" }, env()).data;
+    expect(eachSetupOf(d, made.routineId)).toEqual({ item: "", items: [], steps: ["What went well?", "What didn't?"] });
+    expect(eachSetupOf(d, "nope")).toBeNull();
   });
 });

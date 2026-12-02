@@ -56,7 +56,7 @@ import { importWorkflows as bringInWorkflows } from "../workflowImport";
 import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
-import { eachInto as engineEachInto } from "../writeEach";
+import { backToSection as engineBackToSection, eachInto as engineEachInto, eachRoutine, writeView } from "../writeEach";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -472,6 +472,39 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, r.data), said, verb: "editRoutine" };
     say(said, true);
     return { ok: true, seq: r.seq };
+  }
+
+  /**
+   * Keep as a routine (write with a routine): a named routine of the same steps for each, kept to be started again. With
+   * Undo. Answers { ok, routineId }.
+   */
+  function keepEach({ words, item, items, steps } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = eachRoutine(before, { words, item, items, steps }, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    commit(r.data);
+    const said = `Kept ${q(r.data.routines[r.routineId]?.words)}`;
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "keep" };
+    say(said, true);
+    return { ok: true, routineId: r.routineId };
+  }
+
+  /**
+   * Write with a routine: back to the first step of an item already written (its section tapped), every answer kept
+   * where it was written. One write, one Undo.
+   */
+  function backToSection({ runId, section } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = engineBackToSection(before, runId, section, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    if (r.data === before) return { ok: true };
+    commit(r.data);
+    const said = `Back to ${q(writeView(r.data, runId)?.sections[section]?.text)}`;
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "back" };
+    say(said, true);
+    return { ok: true };
   }
 
   /**
@@ -1134,6 +1167,8 @@ export const useRunbookStore = defineStore("runbook", () => {
     focusOn,
     decompose,
     eachInto,
+    backToSection,
+    keepEach,
     startFromSteps,
     callInto,
     keepSteps,

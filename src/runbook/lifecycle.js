@@ -39,7 +39,7 @@ export default {
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
     // A routine is removed by the Plan edit "removeRoutine" (with Undo); it is never hard-deleted. Steps another tool
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
-    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine"], ends: ["editRoutine"] },
+    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepEach"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
     // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
     // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).
@@ -62,5 +62,6 @@ export default {
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
   // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed"],
+  // backToSection: Back, as many times as it takes (write with a routine), in a run already open; it starts nothing.
+  other: ["backToSection", "hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed"],
 };

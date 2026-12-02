@@ -18,6 +18,13 @@ describe("a reply as text", () => {
   });
 });
 
+describe("what a routine wrote (Revision 65)", () => {
+  it("starts its sections in a paragraph of their own, under the line", () => {
+    const reply = { outcome: "resolved", text: "2 of 2 written", artifact: { words: "# Health\n\n6\n\n# Work\n\n4" } };
+    expect(replyAsText(reply, { from: "Focus" })).toBe("From Focus: 2 of 2 written\n\n# Health\n\n6\n\n# Work\n\n4");
+  });
+});
+
 describe("landing in the thread", () => {
   it("writes once, after what is there", () => {
     const env = makeTestEnv();

@@ -717,6 +717,12 @@ const FLOWS = {
     const text = await page.locator(".ProseMirror").first().innerText();
     check(/Health/.test(text) && /Short on sleep/.test(text) && /Work/.test(text) && /Gone stale/.test(text), `what was written did not land: ${text}`);
     await shot(page, "write-3-landed");
+    // Pull together: ThinkPad's own Synthesize over what came back, offered once as it lands.
+    const notice = page.locator(".v-snackbar", { hasText: "2 sections came back" });
+    await notice.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, notice.getByRole("button", { name: "Pull together" }));
+    await page.locator(".drill-bar", { hasText: "Synthesis" }).first().waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "write-4-pull-together");
     await goHome(page);
     const rows = await pickUp(page);
     check(!rows.some((r) => /aiting on|Running/.test(r)), `rows remain: ${JSON.stringify(rows)}`);
@@ -755,8 +761,35 @@ const FLOWS = {
     await setUpEach(page, { item: "area", items: ["Health"], steps: ["How is it?"] });
     await page.locator('[aria-label="Writing as a document"]').waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
-    // Home names a running run by the step it is on.
-    check((await pickUp(page)).some((r) => /Running: How is it\?/.test(r)), `expected the writing on Home: ${JSON.stringify(await pickUp(page))}`);
+    // Home names a writing run by the item it is on and how much is written.
+    check((await pickUp(page)).some((r) => /Writing: Health · 0 of 1 written/.test(r)), `expected the writing on Home: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "the same steps for each kept as a routine fills the sheet next time; going back to a written item keeps its answers": async (page) => {
+    await newFocus(page, "Taking stock");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await tap(page, page.getByRole("button", { name: "The same steps for each of several things" }));
+    await tap(page, page.getByRole("checkbox", { name: "Keep as a routine for next time" }));
+    await setUpEach(page, { item: "area", items: ["Health", "Work"], steps: ["How is it?"] });
+    await writeAndNext(page, "Fine, mostly.");
+    // Tap the item already written: back to it, its answer still there.
+    await tap(page, page.getByRole("button", { name: "Go back to Health" }));
+    const open = page.locator('[aria-label="Writing as a document"] textarea').first();
+    await open.waitFor({ state: "visible", timeout: 8000 });
+    check((await open.inputValue()) === "Fine, mostly.", `going back lost the answer: "${await open.inputValue()}"`);
+    await endRun(page);
+    // Next time: a new focus, and the kept routine fills the sheet.
+    await newFocus(page, "Stock again");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await tap(page, page.getByRole("button", { name: "The same steps for each of several things" }));
+    const sheet = page.locator('[aria-label="The same steps for each"]');
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheet.getByLabel("Use a saved routine"));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Taking stock" }));
+    check((await sheet.getByRole("textbox", { name: "area 2" }).inputValue()) === "Work", "the kept routine did not fill the items");
+    check((await sheet.getByRole("textbox", { name: "Step 1" }).inputValue()) === "How is it?", "the kept routine did not fill the steps");
+    await tap(page, sheet.getByRole("button", { name: "Start" }));
+    await page.locator('[aria-label="Writing as a document"]', { hasText: "Work" }).waitFor({ state: "visible", timeout: 8000 });
   },
 
   "a focus request from ThinkPad finished with a link lands in the thread as content": async (page) => {

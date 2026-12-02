@@ -720,6 +720,20 @@ watch(
         </template>
       </v-snackbar>
 
+      <!-- Revision 65: what a routine wrote has landed; offer to pull it together (Synthesize). -->
+      <v-snackbar
+        :model-value="!!focusHandoff.landed.value"
+        :timeout="10000"
+        location="bottom"
+        content-class="ms-raised-notice"
+        @update:model-value="(v) => { if (!v) focusHandoff.landed.value = null; }"
+      >
+        <template v-if="focusHandoff.landed.value">{{ focusHandoff.landed.value.sections }} {{ focusHandoff.landed.value.sections === 1 ? "section" : "sections" }} came back</template>
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="focusHandoff.pullTogether()">Pull together</v-btn>
+        </template>
+      </v-snackbar>
+
       <!-- Notices sit just above the Write / Reflect bar, never over the thread
            strip (Back, Resolve). They close on their own timer, which a finger
            resting on them can't hold open. -->

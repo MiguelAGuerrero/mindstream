@@ -508,6 +508,18 @@ export const usePadStore = defineStore("pad", {
     },
 
     /** Open (or return to) the synthesis of the surface level, and go into it. */
+    /**
+     * Pull together (Revision 65): what a routine wrote, landed in the thread `threadId`, synthesized — the thread
+     * opened, its draft frozen (Reflect) and a synthesis started over it, as Synthesize does. It ends as any synthesis.
+     */
+    pullTogether({ threadId } = {}) {
+      if (typeof threadId !== "string" || !threadId || !this.currentPad) return;
+      if (!padForThreadOnPad(this.currentPad, threadId)) return;
+      if (this.surfaceHead !== threadId) this.navigateToThread(threadId);
+      this.enterReflect({ padLocator: threadId });
+      this.startSynthesis();
+    },
+
     startSynthesis() {
       if (!this.currentPad) return;
       const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead }, { now: nowIso(), makeId });

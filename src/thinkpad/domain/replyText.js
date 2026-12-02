@@ -19,7 +19,8 @@ export function replyAsText(reply, { from = "Another tool" } = {}) {
   const head = reply.outcome === "question" ? `${from} asks back` : reply.outcome === "abandoned" ? `${from} (not finished)` : `From ${from}`;
   lines.push(line ? `${head}: ${line}` : head);
   const words = reply.artifact?.words?.trim();
-  if (words && words !== line) lines.push(words);
+  // Words of several paragraphs (what a routine wrote, Revision 65) start a paragraph of their own.
+  if (words && words !== line) lines.push(words.includes("\n\n") ? `\n${words}` : words);
   const link = reply.artifact?.link;
   if (link?.where) lines.push(link.name && link.name !== link.where ? `${link.name}: ${link.where}` : link.where);
   for (const n of Array.isArray(reply.notes) ? reply.notes : []) if (typeof n === "string" && n.trim()) lines.push(`- ${n.trim()}`);

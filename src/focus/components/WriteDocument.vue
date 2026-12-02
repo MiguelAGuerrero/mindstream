@@ -13,7 +13,9 @@ const props = defineProps({
   /** The tool that asked for this writing, to say where it goes ("" when nobody asked). */
   asker: { type: String, default: "" },
 });
-const emit = defineEmits(["type", "next", "back", "one-at-a-time", "pause", "end"]);
+const emit = defineEmits(["type", "next", "back", "go", "one-at-a-time", "pause", "end"]);
+/** An item before the one the run is on: tapping it goes back to it (every answer stays). */
+const canGo = (n) => !!v.value.at && n < v.value.at.section;
 
 const v = computed(() => props.view);
 const steps = computed(() => v.value.sections[0]?.answers.length ?? 0);
@@ -50,7 +52,12 @@ const nextLabel = computed(() => {
       :class="{ 'write-doc__section--current': s.state === 'current' }"
       :aria-label="s.text"
     >
-      <h2 class="text-title-medium write-doc__item">{{ s.text }}</h2>
+      <h2 class="text-title-medium write-doc__item">
+        <button v-if="canGo(n)" type="button" class="write-doc__go" :aria-label="`Go back to ${s.text}`" @click="emit('go', n)">
+          {{ s.text }}<v-icon icon="mdi-pencil-outline" size="16" class="write-doc__go-icon" />
+        </button>
+        <template v-else>{{ s.text }}</template>
+      </h2>
       <template v-if="s.state === 'current'">
         <div v-for="(a, k) in s.answers" :key="k" class="write-doc__answer">
           <p class="text-label-medium write-doc__prompt" :class="{ 'write-doc__prompt--on': a.current }">{{ a.prompt }}</p>
@@ -143,6 +150,22 @@ const nextLabel = computed(() => {
 }
 .write-doc__item {
   margin: 0;
+}
+.write-doc__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.write-doc__go-icon {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .write-doc__section--current .write-doc__item {
   color: rgb(var(--v-theme-primary));

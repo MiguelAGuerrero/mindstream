@@ -11,7 +11,7 @@
 import { editRoutine, giverList, readRoutine, readRun, runVerb } from "../engine/run";
 import { isName, MAX_ITEMS, nameKey, tidyName } from "../engine/values";
 import { cleanSteps } from "../handoff/steps.js";
-import { valueName } from "./focusImport";
+import { freeName, valueName } from "./focusImport";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
 const line = (s) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim() : "");
@@ -74,6 +74,52 @@ export function eachInto(data, runId, { item, items, steps } = {}, env) {
 }
 
 /**
+ * Keep as a routine (Revision 65): a named routine (`words`; numbered when the name is taken) holding the same steps for
+ * each of `items`, as `eachInto` makes them, so starting it later is a writing run. No run is made. Refused `empty` with
+ * no name, no items or no steps. Answers { ok, data, routineId }.
+ */
+export function eachRoutine(data, { words, item, items, steps } = {}, env) {
+  const name = line(words);
+  const list = (Array.isArray(items) ? items : []).map(line).filter(Boolean).slice(0, MAX_ITEMS);
+  const prompts = cleanSteps(steps).map((s) => s.prompt);
+  if (!name || !list.length || !prompts.length) return refused(data, "empty");
+  const { one, many } = names(item);
+  const made = runVerb(data, { kind: "new", words: freeName(data, name) }, env());
+  if (!made.ok) return refused(data, made.reason ?? "cannot");
+  let next = made.data;
+  const edit = (seq, e) => {
+    const r = editRoutine(next, seq, e, env());
+    if (r.ok) next = r.data;
+    return r.ok;
+  };
+  const routineId = made.routineId;
+  if (!edit(routineId, { kind: "addEach", item: one, list: many, own: "kept" })) return refused(data, "cannot");
+  const block = readRoutine(next, routineId).items[0]?.ref;
+  if (!block || !edit(block, { kind: "keptList", items: list })) return refused(data, "cannot");
+  for (const p of prompts) if (!edit(block, { kind: "addStep", text: p })) return refused(data, "cannot");
+  const taken = new Set([one.toLowerCase(), many.toLowerCase()]);
+  for (const st of readRoutine(next, block).items) {
+    if (!edit(block, { kind: "gives", item: st.id, name: valueName(st.text, taken) })) return refused(data, "cannot");
+  }
+  return { ok: true, data: next, routineId };
+}
+
+/**
+ * Use a saved routine: what fills the sheet for the same steps for each from routine `routineId` — one kept by
+ * `eachRoutine` (or a writing run's) gives what each is called, its items and its steps; any other, its plain steps
+ * (no item name, no items). Null for no such routine.
+ */
+export function eachSetupOf(data, routineId) {
+  const routine = readRoutine(data, routineId);
+  if (!routine) return null;
+  const row = routine.items.length === 1 ? routine.items[0] : null;
+  const block = row?.ref ? readRoutine(data, row.ref) : undefined;
+  const plain = (seq) => seq.items.filter((i) => typeof i.text === "string" && !i.ref && !i.wait).map((i) => i.text);
+  if (block?.each && Array.isArray(block.each.kept)) return { item: block.each.item, items: [...block.each.kept], steps: plain(block) };
+  return { item: "", items: [], steps: plain(routine) };
+}
+
+/**
  * The run `runId` as a document: { subject, item, sections: [{ text, state, answers: [{ prompt, name, text, current }] }],
  * at: { section, step } | null, written, of, ended }. A section is `current` while the run is on it, `done` once every
  * step of it has an answer, else `todo`. Undefined for a run that is not one For each made by `eachInto`.
@@ -104,7 +150,8 @@ export function writeView(data, runId) {
     const answers = steps.map((s, k) => ({
       prompt: s.text,
       name: s.out,
-      text: n === round ? inPlace(s.out) : collected(s.out, n),
+      // (An item gone back to reads what it gave from its round's share until it is given again.)
+      text: (n === round ? inPlace(s.out) : "") || collected(s.out, n),
       current: !!at && at.section === n && at.step === k,
     }));
     const state = at && at.section === n ? "current" : answers.every((a) => a.text.trim()) ? "done" : "todo";
@@ -119,6 +166,28 @@ export function writeView(data, runId) {
     of: sections.length,
     ended,
   };
+}
+
+/**
+ * The run taken back to the first step of the item `section` (tapping a section already written): Back, as many times as
+ * it takes, so every answer stays where it was written. The item it is on, at a later step, is taken back to its first
+ * step too; at its first step, no change. Refused `cannot` for an item after the one it is on (or none such), `gone` for
+ * no such writing run. Answers { ok, data }.
+ */
+export function backToSection(data, runId, section, env) {
+  const start = writeView(data, runId);
+  if (!start || start.ended || !start.at) return refused(data, "gone");
+  if (!Number.isInteger(section) || section < 0 || section > start.at.section) return refused(data, "cannot");
+  let next = data;
+  for (let i = 0; i < 10000; i++) {
+    const at = writeView(next, runId)?.at;
+    if (!at || (at.section === section && at.step === 0)) break;
+    if (at.section < section) return refused(data, "cannot");
+    const r = runVerb(next, { kind: "back", runId }, env());
+    if (!r.ok) return refused(data, r.reason ?? "cannot");
+    next = r.data;
+  }
+  return { ok: true, data: next };
 }
 
 /**

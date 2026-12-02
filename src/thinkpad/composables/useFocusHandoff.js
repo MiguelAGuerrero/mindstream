@@ -1,4 +1,4 @@
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
 import { useHandoffStore } from "../../handoff/handoffStore.js";
@@ -85,6 +85,21 @@ export function useFocusHandoff({ surface, currentContext }) {
     };
   });
 
+  // Writing that landed this visit, offered once to be pulled together when its pad is the one open (Pull together works
+  // on what is in view). Dismissed or taken, it is not offered again; nothing of this is stored.
+  const landedAll = ref([]);
+  const landed = computed({
+    get: () => landedAll.value.find((l) => padForThread(currentContext.value, l.threadId)) ?? null,
+    set: (v) => {
+      if (v === null && landed.value) landedAll.value = landedAll.value.filter((l) => l !== landed.value);
+    },
+  });
+  function pullTogether() {
+    const l = landed.value;
+    landed.value = null;
+    if (l) padStore.pullTogether({ threadId: l.threadId });
+  }
+
   // Replies land as content: each reply to a step-through ThinkPad sent, written into the thread that asked, once.
   // Replies from before slice 5 (no `at`) keep only the chip, so nothing old is written into a thread now.
   watch(
@@ -94,7 +109,10 @@ export function useFocusHandoff({ surface, currentContext }) {
       for (const h of store.answeredFrom("thinkpad")) {
         if ((h.want !== WANTS.STEP_THROUGH && h.want !== WANTS.WRITE) || !h.reply?.at) continue;
         const text = replyAsText(h.reply, { from: getTool(h.to.tool)?.name });
-        if (text) padStore.landReply({ threadId: h.replyTo.ref, handoffId: h.id, text });
+        if (!text || !padStore.landReply({ threadId: h.replyTo.ref, handoffId: h.id, text })) continue;
+        // Revision 65: what a routine wrote is offered to be pulled together (Synthesize), once, as it lands.
+        const sections = h.want === WANTS.WRITE ? (h.reply.artifact?.words ?? "").split("\n").filter((l) => /^# /.test(l)).length : 0;
+        if (sections) landedAll.value = [...landedAll.value.filter((l) => l.threadId !== h.replyTo.ref), { threadId: h.replyTo.ref, sections }];
       }
     },
     { immediate: true },
@@ -114,5 +132,5 @@ export function useFocusHandoff({ surface, currentContext }) {
     { immediate: true },
   );
 
-  return { canFocus, focusOnThisMove, canWrite, writeThis, writeTo: writer, focusSummary };
+  return { canFocus, focusOnThisMove, canWrite, writeThis, writeTo: writer, landed, pullTogether, focusSummary };
 }

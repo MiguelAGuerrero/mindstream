@@ -9,12 +9,16 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   /** What is being worked on, shown on top. */
   subject: { type: String, default: "" },
+  /** Saved routines to take the steps from: [{ id, name, setup: { item, items, steps } }]. */
+  routines: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["start", "close"]);
 
 const item = ref("item");
 const items = ref([]);
 const steps = ref([]);
+const keep = ref(false);
+const used = ref(null);
 // A fresh sheet each time it opens (ListField reads its rows once, so it is remounted by the key).
 const round = ref(0);
 watch(
@@ -24,13 +28,24 @@ watch(
     item.value = "item";
     items.value = [];
     steps.value = [];
+    keep.value = false;
+    used.value = null;
     round.value++;
   },
 );
+/** Use a saved routine: its steps (and, for one kept this way, what each is called and its items) fill the sheet. */
+function use(id) {
+  const setup = props.routines.find((r) => r.id === id)?.setup;
+  if (!setup) return;
+  if (setup.item) item.value = setup.item;
+  if (setup.items.length) items.value = [...setup.items];
+  steps.value = [...setup.steps];
+  round.value++;
+}
 const one = computed(() => item.value.trim() || "item");
 const canStart = computed(() => items.value.length > 0 && steps.value.length > 0);
 function start() {
-  if (canStart.value) emit("start", { item: one.value, items: items.value, steps: steps.value });
+  if (canStart.value) emit("start", { item: one.value, items: items.value, steps: steps.value, keep: keep.value });
 }
 </script>
 
@@ -48,8 +63,21 @@ function start() {
           hide-details
           class="each-sheet__name"
         />
-        <ListField :key="`items-${round}`" name="each" :label="`Each ${one}`" :row-label="one" @change="(list) => (items = list)" />
-        <ListField :key="`steps-${round}`" name="steps" :label="`Steps for each ${one}`" row-label="Step" @change="(list) => (steps = list)" />
+        <ListField :key="`items-${round}`" name="each" :items="items" :label="`Each ${one}`" :row-label="one" @change="(list) => (items = list)" />
+        <ListField :key="`steps-${round}`" name="steps" :items="steps" :label="`Steps for each ${one}`" row-label="Step" @change="(list) => (steps = list)" />
+        <v-select
+          v-if="routines.length"
+          v-model="used"
+          :items="routines"
+          item-title="name"
+          item-value="id"
+          label="Use a saved routine"
+          variant="outlined"
+          density="compact"
+          hide-details
+          @update:model-value="use"
+        />
+        <v-checkbox v-model="keep" label="Keep as a routine for next time" density="compact" hide-details />
       </v-card-text>
       <v-card-actions class="px-6 pb-5">
         <span v-if="canStart" class="text-body-small text-medium-emphasis">{{ items.length }} × {{ steps.length }} {{ steps.length === 1 ? "step" : "steps" }}</span>

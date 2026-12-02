@@ -20,6 +20,7 @@ import { draftOf } from "../engine/draft";
 import { draftChanged, draftChanges } from "./routineMeta";
 import { asksOf } from "./asks";
 import { getTool } from "../handoff/toolRegistry.js";
+import { writeView } from "./writeEach";
 
 const own = (records, id) => (Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 
@@ -35,6 +36,10 @@ function waitingOn(data, run, wire) {
 
 function runNext(data, run, wire) {
   if (run.reason) return `Paused: ${run.reason}${waitingOn(data, run, wire)}`;
+  // Write with a routine (Revision 65): the item it is on and how much is written, not the step's words.
+  const w = writeView(data, run.id);
+  const on = w?.at ? w.sections[w.at.section]?.text : "";
+  if (w) return `${isRunning(data, run) ? "Writing" : "Continue writing"}${on ? `: ${on}` : ""} · ${w.written} of ${w.of} written${waitingOn(data, run, wire)}`;
   const step = runnerView(data, run.id)?.step.words ?? "";
   if (isRunning(data, run)) return `${step ? `Running: ${step}` : "Running"}${waitingOn(data, run, wire)}`;
   return `${step ? `Continue: ${step}` : "Paused"}${waitingOn(data, run, wire)}`;

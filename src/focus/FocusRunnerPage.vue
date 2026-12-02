@@ -15,7 +15,7 @@ import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
-import { writeView } from "../runbook/writeEach";
+import { eachSetupOf, writeView } from "../runbook/writeEach";
 import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
@@ -77,9 +77,19 @@ function openEach(forRequest) {
   eachSheet.subject = forRequest ? handoff.pending.value?.text ?? "" : card.value?.name ?? "";
   eachSheet.open = true;
 }
-function handleEachStart(setup) {
+/** Saved routines whose steps the sheet can use (any with plain steps; one kept as the same steps for each fills it all). */
+const eachRoutines = computed(() =>
+  !loaded.value
+    ? []
+    : Object.values(data.value.routines)
+        .filter((r) => r?.named && !r.removedAt && !r.task)
+        .map((r) => ({ id: r.id, name: r.words, setup: eachSetupOf(data.value, r.id) }))
+        .filter((r) => r.setup?.steps.length)
+        .sort((a, b) => a.name.localeCompare(b.name)));
+function handleEachStart({ keep, ...setup }) {
   eachSheet.open = false;
   writeMode.value = "doc";
+  if (keep) said(rb.keepEach({ words: eachSheet.subject, ...setup }));
   if (!eachSheet.forRequest) {
     if (runningId.value) said(rb.eachInto({ runId: runningId.value, ...setup }));
     return;
@@ -97,6 +107,7 @@ const writeOn = {
   type: (e) => handleType(e),
   next: () => handleNext(),
   back: () => said(rb.backTo({ runId: card.value.runId })),
+  go: (section) => said(rb.backToSection({ runId: card.value.runId, section })),
   "one-at-a-time": () => { writeMode.value = "one"; },
   pause: () => handlePause(),
   end: () => { ending.value = true; },
@@ -612,7 +623,7 @@ function handleUndo() {
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
     <AskSheet :open="asking" :step="card?.step.words ?? ''" :options="handoff.askOptions.value" @ask="handleAsk" @close="asking = false" />
     <GiveSheet :open="giving" :step="card?.step.words ?? ''" @give="handleGive" @close="giving = false" />
-    <EachSheet :open="eachSheet.open" :subject="eachSheet.subject" @start="handleEachStart" @close="eachSheet.open = false" />
+    <EachSheet :open="eachSheet.open" :subject="eachSheet.subject" :routines="eachRoutines" @start="handleEachStart" @close="eachSheet.open = false" />
     <FocusSettings :open="settingsOpen" :time="rb.settings.time" @time="(on) => said(rb.setRecordTime({ on }))" @close="settingsOpen = false" />
   </div>
 </template>

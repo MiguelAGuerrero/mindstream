@@ -8,7 +8,7 @@ export default {
     { what: "Reflect (a frozen draft)", start: ["enterReflect", "stampDraft"], ends: ["leaveReflect", "advanceToNextDraft"] },
     { what: "reading an earlier draft", start: ["navigateToDraft"], ends: ["exitDraftHistory"] },
     { what: "a thread on a passage", start: ["drillIntoSpan", "promoteWithinPad"], ends: ["resolveThreadIntoParent", "answerMove", "setAsideThread", "removeMove", "ascendThread"] },
-    { what: "a synthesis over the draft", start: ["startSynthesis"], ends: ["resolveThreadIntoParent", "setAsideThread", "ascendThread"] },
+    { what: "a synthesis over the draft", start: ["startSynthesis", "pullTogether"], ends: ["resolveThreadIntoParent", "setAsideThread", "ascendThread"] },
     { what: "being inside a thread", start: ["pushSurface", "navigateToThread"], ends: ["ascendThread", "jumpToSurfaceIndex", "navigateToThread"] },
     { what: "a thread set aside", start: ["setAsideThread"], ends: ["bringBackThread"] },
     { what: "a decision on an open item", start: ["disposeOpenItem"], ends: ["clearDisposition"] },

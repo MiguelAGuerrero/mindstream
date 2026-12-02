@@ -84,6 +84,8 @@ export function boardColumns(data) {
 }
 
 /** The steps of the whole run as the trail lists them (Jump to): each with its path, here / done / within. */
+const plainEach = (words) => (typeof words === "string" ? words.replace(/^(For each .+?) in \{[^{}]+\}$/, "$1") : words);
+
 export function runSteps(data, runId) {
   const all = seeItAll(data, runId);
   if (!all) return null;
@@ -100,7 +102,8 @@ export function runSteps(data, runId) {
   return {
     name: all.name,
     levels: all.levels,
-    rows: all.rows.map((r) => ({ ...r, key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
+    // A For each row in plain words, as its level is named ("For each area", not "For each area in {areas}").
+    rows: all.rows.map((r) => ({ ...r, words: plainEach(r.words), key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
   };
 }
 
@@ -115,6 +118,11 @@ function stepRecord(data, v) {
  * The card for the run that is running: the engine's `runnerView`, with what Focus adds — the run's context line and
  * where it came from (`focus`), the request it waits on, and a decision step's options.
  */
+function stepOutLabel(name) {
+  const each = /^For each (.+)$/.exec(name ?? "");
+  return each ? `Stop at this ${each[1]}` : `Finish ${name ?? ""}`;
+}
+
 export function runCard(data, runId) {
   const v = runnerView(data, runId);
   if (!v) return null;
@@ -140,6 +148,8 @@ export function runCard(data, runId) {
     // A plain step can be decomposed: broken down into smaller steps (a Plan edit of the sequence it is in).
     canDecompose: v.step.kind === "step" && !!v.step.itemId && !v.choose && !v.step.removed,
     editable: !!routine?.named,
+    // Finishing a For each early stops going through its items: "Stop at this area" (Finish <level> elsewhere).
+    stepOutLabel: v.moves?.stepOut ? stepOutLabel(v.moves.stepOut.name) : "",
   };
 }
 
