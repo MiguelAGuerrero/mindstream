@@ -398,25 +398,38 @@ describe("two tabs", () => {
 });
 
 describe("notices (slice 3)", () => {
-  it("every action says what it did; the notice offers Undo only when the slot holds it", async () => {
+  // A notice interrupts only when it carries Undo or reports what happened out of sight: a move the screen already shows
+  // says nothing (a notice that just narrated a tap covered the screen on a phone).
+  it("a notice comes with Undo; a move the screen shows says nothing, and clears the last notice", async () => {
     const a = await openPage();
     const id = await routineWithSteps(a, "Tidy", ["Desk", "Floor"]);
     expect(a.notice).toMatchObject({ text: "Added “Floor”", undo: true });
     const run = a.startRoutine({ routineId: id });
-    expect(a.notice).toMatchObject({ text: "Started “Tidy”", undo: false });
+    expect(a.notice).toBeNull();
     a.nextStep({ runId: run.runId });
-    expect(a.notice).toMatchObject({ text: "Next: “Floor”", undo: false });
+    expect(a.notice).toBeNull();
     a.jumpTo({ runId: run.runId, to: { level: 0 } });
     expect(a.notice.text).toMatch(/^Jumped from/);
     expect(a.notice.undo).toBe(true);
     a.undoLast();
-    expect(a.notice.text).toMatch(/^Undone: /);
+    expect(a.notice).toBeNull();
     a.pauseRun({ runId: run.runId, reason: "out of bags" });
-    expect(a.notice).toMatchObject({ text: "Paused “Tidy”: out of bags", undo: false });
+    expect(a.notice).toBeNull();
     a.resumeRun({ runId: run.runId });
     a.nextStep({ runId: run.runId });
-    expect(a.notice.text).toBe("Done with Tidy");
+    expect(a.notice).toBeNull();
+    expect(a.data.runs[run.runId].endedAt).toBeTruthy();
+  });
+
+  it("editing and leaving without a change says nothing", async () => {
+    const a = await openPage();
+    const id = await routineWithSteps(a, "Tidy", ["Desk"]);
     a.dismissNotice();
+    a.beginEdit({ routineId: id });
+    a.cancelDraft({ routineId: id });
+    expect(a.notice).toBeNull();
+    a.beginEdit({ routineId: id });
+    a.saveDraft({ routineId: id });
     expect(a.notice).toBeNull();
   });
 
