@@ -502,6 +502,30 @@ const FLOWS = {
     check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 71: each goal runs its own copy of its method; a change in one reaches no other, and the copies are kept
+  // with their goals, not listed in Routines.
+  "a change made in one goal stays in that goal, and goals' own methods are not listed in Routines": async (page) => {
+    await startGoal(page, "A birthday card");
+    const step = page.locator(".goals__step");
+    const words = () => step.locator(".goals__words").first().innerText();
+    const before = await words();
+    await tap(page, page.getByRole("button", { name: "More for this goal" }));
+    await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Change how this goes" }));
+    const dialog = page.locator(".v-dialog");
+    await tap(page, dialog.getByText("Skip it from now on"));
+    check(/in this goal only/.test(await dialog.innerText()), "the preview does not say the change is this goal's only");
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await page.waitForTimeout(400);
+    check((await words()) !== before, "the skip did not reach this goal");
+    await startGoal(page, "A thank-you note");
+    check((await words()) === before.replace("A birthday card", "A thank-you note"), `the other goal's change reached this one: ${await words()}`);
+    await page.goto(`${BASE}/workflows`);
+    await page.waitForTimeout(800);
+    check(!/Make something|Shape it/.test(await page.locator("main").innerText()), "a goal's own method is listed in Routines");
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected both goals on Home, saw ${JSON.stringify(await pickUp(page))}`);
+  },
+
   // Review gaps 4, 6 and 9 (reports/goals-implementation-review.md): where you are inside a breakdown, what you have
   // written so far, and a finished goal's changed aim starting a goal of its own.
   "inside a fix the goal says which problem of how many, where it is in its plan, and what was written so far": async (page) => {

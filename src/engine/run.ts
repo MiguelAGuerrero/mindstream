@@ -54,6 +54,11 @@ export interface Seq {
   /** An unnamed sequence made by Break it down: the run it belongs to, until it is kept. */
   ownerRunId?: Id;
   /**
+   * Revision 71: a routine that is one goal's own copy of its method (the goal's id). It is not in the lists, and its
+   * name is not the one name taken: every goal's "Make something" is its own.
+   */
+  ownedBy?: string;
+  /**
    * P-107: a for each block — an unnamed sequence (an older build reads it as a step broken down) whose steps are
    * done once for each item of the list `{list}` given above, each round reading the item as `{item}`. Its words
    * are the sentence, "For each <item> in {<list>}". A level of its own for values (see `isScopeSeq`).
@@ -559,6 +564,7 @@ export function readRoutine(data: Data, id: Id): Seq | undefined {
     open: r.open === true,
     home: r.home === true,
     ...(text(r.ownerRunId) && { ownerRunId: r.ownerRunId }),
+    ...(text(r.ownedBy) && { ownedBy: r.ownedBy }),
   };
   // Goals slice 1: a named routine's declared signature.
   const sig = r.named === true ? sigField(r.sig) : undefined;
@@ -2738,7 +2744,7 @@ export const routineNamed = (data: Data, words: string, but?: Id): Seq | undefin
   const n = normalizeName(words);
   for (const id of Object.keys(data.routines)) {
     const s = readRoutine(data, id);
-    if (s && s.named && !s.removedAt && s.id !== but && normalizeName(s.words) === n) return s;
+    if (s && s.named && !s.removedAt && !s.ownedBy && s.id !== but && normalizeName(s.words) === n) return s;
   }
   return undefined;
 };
@@ -3731,7 +3737,7 @@ function copyRoutine(data: Data, routine: Routine, s: Seq, typed: string, env: E
     return patched({ ...r, id, items }, patch);
   };
   // (P-115: a draft is its routine's own — never copied.)
-  const copy = dup(routine, s, { words, createdAt: env.now, removedAt: undefined, ownerRunId: undefined, home: true, draft: undefined });
+  const copy = dup(routine, s, { words, createdAt: env.now, removedAt: undefined, ownerRunId: undefined, ownedBy: undefined, home: true, draft: undefined });
   return done(putRoutine(next, copy), { routineId: copy.id });
 }
 

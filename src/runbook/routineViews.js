@@ -26,7 +26,8 @@ export function routineList(data, query = "") {
   const q = fold(query).trim();
   return Object.keys(data.routines)
     .map((id) => readRoutine(data, id))
-    .filter((r) => r && r.named && !r.removedAt && !r.task)
+    // (A goal's own copy of its method is kept with the goal, not listed here: Revision 71.)
+    .filter((r) => r && r.named && !r.removedAt && !r.task && !r.ownedBy)
     .filter((r) => !q || [r.words, savedGap(data, r.id), ...r.items.map((i) => i.text ?? i.wait ?? "")].some((t) => fold(t).includes(q)))
     .sort((a, b) => a.words.localeCompare(b.words) || (a.id < b.id ? -1 : 1))
     .map((r) => {

@@ -11,7 +11,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep } from "./goalView";
-import { ANSWER_KINDS, CHANGES, changeTarget, previewChange, rowTarget } from "./change";
+import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { SKELETONS, skeletonFor } from "./starters";
 import { library } from "../engine/library";
@@ -319,6 +319,8 @@ function changeEnter(e) {
 /** The old words are selected when the box opens, so typing replaces them; a tap puts the cursor in to edit instead. */
 const selectAll = (e) => e.target?.select?.();
 const lastChange = ref(false);
+/** Revision 71: whether the change is to this goal's own copy (else a copy goals started before it still share). */
+const changeOwned = computed(() => loaded.value && ownedOf(rb.data, changing.target));
 function keepChange() {
   const r = goals.changeHowItGoes({ id: goalId.value, target: changing.target, change: changeSpec.value, why: changing.why });
   if (!r?.ok) return said(r);
@@ -645,7 +647,7 @@ function takeUp(id) {
                 <span v-if="p.about" class="goals__row-note">{{ p.about }}</span>
               </li>
             </ol>
-            <p class="goals__about">{{ fromMine ? "This is your own way of doing it, with whatever you’ve changed." : "You can change how it goes as you work." }}</p>
+            <p class="goals__about">{{ fromMine ? "This starts from your own way of doing it, with whatever you’d changed." : "You can change how it goes as you work." }} What you change is this goal’s own.</p>
           </template>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
@@ -708,7 +710,7 @@ function takeUp(id) {
                 <span v-if="p.changed" class="goals__row-note">Changed</span>
               </li>
             </ol>
-            <p class="goals__about">{{ changing.kind === "wait" || changing.fromPlan ? "From the next time this comes up" : "From now on" }}, here and in every goal that uses “{{ changing.target?.way }}”.</p>
+            <p class="goals__about">{{ changing.kind === "wait" || changing.fromPlan ? "From the next time this comes up" : "From now on" }}, {{ changeOwned ? (changing.fromPlan ? "in this goal’s way of doing it. Start a goal from how you did this one to use it" : "in this goal only") : `here and in every goal that uses “${changing.target?.way}”` }}.</p>
             <v-text-field v-model="changing.why" label="Why? (you can skip this)" variant="outlined" hide-details class="mt-3" enterkeyhint="done" @keydown.enter="changeEnter" />
           </template>
         </v-card-text>

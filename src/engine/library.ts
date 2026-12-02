@@ -265,6 +265,36 @@ export function copyFromLibrary(data: Data, id: Id, env: Env, opts: { words?: st
  * P-105: Copy and add — the library method copied (as `copyFromLibrary`) and added as a step of `seq` (after `after`;
  * absent: at the end), in ONE write, so one Undo takes both away. Refused as either would be (nothing written).
  */
+/**
+ * Revision 71: one goal's own copy of a method — the routine `id` in `from` (the library's data, or the person's: an
+ * earlier goal's copy, or a way of working they keep) and every routine it reaches, each made anew and marked as the
+ * goal's (`ownedBy`), names kept. Nothing is shared with `from`, so a change to the copy reaches no other goal; the
+ * copies are not in the lists and take no name. A routine that calls itself (Fix a part) calls its own copy.
+ */
+export function copyOwned(data: Data, from: Data, id: Id, env: Env, owner: string): Copied {
+  const root = readRoutine(from, id);
+  if (!root || !root.named) return { ok: false, data, reason: 'gone' };
+  const routines: Record<Id, Routine> = { ...data.routines };
+  const to = new Map<Id, Id>();
+  const copy = (srcId: Id): Id => {
+    const had = to.get(srcId);
+    if (had) return had;
+    const seq = readRoutine(from, srcId)!;
+    const made = env.id();
+    to.set(srcId, made);
+    const items = seq.items.map((i: Item) => (isRef(i) && readRoutine(from, i.ref) ? { ...i, id: env.id(), ref: copy(i.ref) } : { ...i, id: env.id() }));
+    const own = JSON.parse(JSON.stringify(from.routines[srcId])) as Routine;
+    delete own.removedAt;
+    delete own.draft;
+    delete own.home;
+    delete own.ownerRunId;
+    routines[made] = { ...own, id: made, createdAt: env.now, items, ownedBy: owner };
+    return made;
+  };
+  const routineId = copy(id);
+  return { ok: true, data: { ...data, routines }, routineId };
+}
+
 export function copyAndAdd(data: Data, id: Id, seq: Id, after: Id | null | undefined, env: Env, lib: Library = library()): Copied {
   const c = copyFromLibrary(data, id, env, {}, lib);
   if (!c.ok || !c.routineId) return c;
