@@ -7,7 +7,7 @@ import { emptyData } from "../engine/types";
 import { nameKey, namesIn } from "../engine/values";
 import { routineEditor } from "../runbook/routineViews";
 import { readTyped } from "./vocabulary";
-import { SKELETONS } from "./starters";
+import { IN_THE_WAY, SKELETONS, skeletonFor } from "./starters";
 
 let n = 0;
 const env = () => ({ now: "2026-12-01T10:00:00.000Z", id: () => `s${++n}` });
@@ -129,5 +129,20 @@ describe("a goal made with Make something, run through", () => {
     const visible = (name) => visibleValue(d, readRun(d, s.runId), nameKey(name))?.items ?? [];
     expect(visible("piece")).toEqual(["song v1, on the web"]);
     for (const inside of ["draft", "outline", "counterpoint · big", "criterion · done"]) expect(visible(inside), inside).toEqual([]);
+  });
+});
+
+// Roadmap Revision 73: Start a goal asks what is in the way right now, and each answer starts one way of working.
+describe("what's in the way right now", () => {
+  it("has one answer for each way a goal can start, each in the person's words and none in the routine's", () => {
+    expect(IN_THE_WAY.map((w) => w.kind).sort()).toEqual(SKELETONS.map((s) => s.kind).sort());
+    for (const w of IN_THE_WAY) {
+      expect(skeletonFor(w.kind)).toBeTruthy();
+      expect(w.says).toMatch(/^I /);
+      expect(`${w.says} ${w.about}`).not.toMatch(/[{}]|·|routine|skeleton/i);
+    }
+  });
+  it("puts not knowing first: a pursuit usually meets it first", () => {
+    expect(IN_THE_WAY[0].kind).toBe("find");
   });
 });
