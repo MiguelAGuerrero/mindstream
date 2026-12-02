@@ -105,7 +105,7 @@ Rules that came out of checking all 132 strategies against this table:
 1. **A feeling is a gap.** Nine strategies hand back a plain `feeling`. It returns as work, and the parent works it with *Name the feeling*. That turns it into another gap (a question, a doubt, a guess about yourself), a rule to keep (`criterion`), or a smaller aim (`aim · revised`).
 2. **No side goals.** *Check the drift* and *Zoom out* used to give `aim · chase`, a separate goal that fed nothing back. They now give `aim · sub` (it is part of this production: work) or `aim · later` (not now: state, recorded in this goal's output, and offered as a goal of its own when this one ends).
 3. **"Kept on purpose" is state.** A question left open, a doubt lived with, or an option set aside is stated in the product (the write-up's "still open" section, the decision's caveats). The parent reads it there.
-4. **A method change applies to this goal at once.** *Default taken; Miguel to confirm.* Future goals that use the routine get it when the person accepts the offer, always with Undo.
+4. **A method change applies to this goal's own instance of the method.** *Decided by Miguel, roadmap Revision 71:* "method changes apply to the runtime. The templates stay the same, but the particular instantiation of that method belongs to the user, and any created routines in the process of that execution also remains to the user." The template is not changed. A change the person wants again reaches a later goal by starting it from how they did this one, or by making the run a way of working.
 5. **A state change carries forward.** *Default taken; Miguel to confirm.* When a sub-goal changes the parent's state (a firmer "done", a revised aim, a changed decision), the parent carries on from where it is with the new value. The next look (slot 4) judges against it. Steps already done are not rerun, but the parent offers to revisit any done step that read the changed value. A revised aim from below updates the parent's aim in place, rather than becoming a separate goal (today's shipped behaviour, `aim · revised` "can be a goal of its own"). The person can still choose "make it a goal of its own", which gives `aim · later` under rule 2.
 6. **Make it a way of working** is the one strategy whose only output is a method change. It returns to the library, not to one parent. It runs at the end of a goal, so its "parent" is every later goal that uses the routine.
 
@@ -370,7 +370,7 @@ Together with §3 rules 4 and 5, this is how the routine streamlines: a state ch
 
 Settled this session, in Miguel's words: goals nest and every sub-goal's output feeds its parent (Revision 66); every goal is a production, and skills are learned through the making (Revision 67); Find something out and Decide something stay as starts, as productions of knowledge and of a decision (this session).
 
-Defaults taken, for Miguel to confirm: §3 rules 4 and 5 (method changes apply to this goal at once and are offered to future goals; state changes carry forward, and a revised aim updates the parent in place).
+Decided since (Revision 71): §3 rule 4, a method change applies to the goal's own instance and the template stays the same. Default still to confirm: §3 rule 5 (state changes carry forward, and a revised aim updates the parent in place).
 
 Open:
 
