@@ -16,5 +16,6 @@ export default {
   ],
   // recordOutput keeps an output with an open goal, noteStep what was answered at a step, changeHowItGoes changes its
   // way of working (one write, with Undo, noted with the goal); none leaves anything open. The rest read.
-  other: ["hydrate", "whenSaved", "recordOutput", "noteStep", "changeHowItGoes"],
+  // keepAsWay keeps the goal's method as a routine (the runbook's, ended there) and remembers it; wayOf reads.
+  other: ["hydrate", "whenSaved", "recordOutput", "noteStep", "changeHowItGoes", "keepAsWay", "wayOf"],
 };

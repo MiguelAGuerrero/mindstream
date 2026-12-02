@@ -96,6 +96,17 @@ export function writtenSoFar(goal) {
   }));
 }
 
+/**
+ * Make it a way of working (Revision 76): the goal remembers the routine its method was kept as, in the person's
+ * routines, and the name they gave it. Kept again, the newer one is remembered. Additive.
+ */
+export function keptAs(goals, { id, routineId, name } = {}, { now } = {}) {
+  const g = own(goals, id);
+  if (!g || g.status === "removed" || !routineId) return goals;
+  if (g.keptAs?.routineId === routineId && g.keptAs?.name === name) return goals;
+  return put(goals, { ...g, keptAs: { routineId, name: String(name ?? "").slice(0, MAX_WORDS), at: now } });
+}
+
 /** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */
 export function setAsideGoal(goals, { id } = {}, { now }) {
   const g = own(goals, id);

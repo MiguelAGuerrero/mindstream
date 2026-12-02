@@ -243,4 +243,36 @@ describe("a goal", () => {
     rb.undoLast();
     expect(JSON.stringify(rb.data.routines[target.seq])).toBe(shape);
   });
+
+  // Roadmap Revision 76: Make it a way of working.
+  it("kept as a way of working: the goal's method is a routine of that name in Routines, remembered by the goal", async () => {
+    const { rb, goals } = await openPage();
+    const r = goals.startGoal({ aim: "A page for my classes", kind: "make" });
+    const before = Object.keys(rb.data.routines).length;
+    const k = goals.keepAsWay({ id: r.id, name: "How I make a page" });
+    expect(k.ok).toBe(true);
+    const kept = rb.data.routines[k.routineId];
+    expect(kept).toMatchObject({ words: "How I make a page" });
+    expect(kept.ownedBy).toBeUndefined();
+    expect(Object.keys(rb.data.routines).length).toBeGreaterThan(before);
+    expect(goals.goals[r.id].keptAs).toMatchObject({ routineId: k.routineId, name: "How I make a page" });
+    expect(goals.wayOf(goals.goals[r.id])).toBe(k.routineId);
+    // The goal's own method is still its own, and still the one it runs.
+    expect(goals.goals[r.id].routineId).not.toBe(k.routineId);
+    expect(rb.data.routines[goals.goals[r.id].routineId].ownedBy).toBe(r.id);
+  });
+
+  it("kept under a name already taken is refused, and nothing is remembered; taken back with Undo, it is no longer a way", async () => {
+    const { rb, goals } = await openPage();
+    const r = goals.startGoal({ aim: "A page for my classes", kind: "make" });
+    expect(goals.keepAsWay({ id: r.id, name: " " })).toMatchObject({ ok: false, reason: "empty" });
+    const k = goals.keepAsWay({ id: r.id, name: "My way" });
+    const again = goals.startGoal({ aim: "Another page", kind: "make" });
+    expect(goals.keepAsWay({ id: again.id, name: "my way" })).toMatchObject({ ok: false, reason: "same-name" });
+    expect(goals.goals[again.id].keptAs).toBeUndefined();
+    // A later goal started from how the first was done starts from the kept routine while it is there.
+    expect(goals.wayOf(goals.goals[r.id])).toBe(k.routineId);
+    rb.editRoutine({ routineId: k.routineId, edit: { kind: "removeRoutine" } });
+    expect(goals.wayOf(goals.goals[r.id])).toBeUndefined();
+  });
 });

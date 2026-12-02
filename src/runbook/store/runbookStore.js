@@ -35,7 +35,7 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
 import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
-import { copyOwned, library } from "../../engine/library";
+import { copyOwned, keepCopy, library } from "../../engine/library";
 import { noticeFor, runnerView } from "../../engine/runView";
 import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, saveDraft as engineSaveDraft } from "../../engine/draft";
 import { whatChanged } from "../../engine/said";
@@ -540,6 +540,23 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, next), said, verb: "copy" };
     say(said, true);
     return { ok: true, routineId: r.routineId };
+  }
+
+  /**
+   * Make it a way of working (Revision 76): a goal's own method (`routineId`, its owned routine) kept in the person's
+   * routines under `words`, with everything it calls. With Undo. Answers { ok, routineId, made } or the engine's reason
+   * ("empty", "same-name", "gone").
+   */
+  function keepWay({ routineId, words } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = keepCopy(before, routineId, makeEnv(), typeof words === "string" ? words : "");
+    if (!r.ok) return { ok: false, reason: r.reason ?? "cannot" };
+    commit(r.data);
+    const said = `Kept as ${q(readRoutine(r.data, r.routineId).words)}, in Routines`;
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "keep" };
+    say(said, true);
+    return { ok: true, routineId: r.routineId, made: r.made ?? [] };
   }
 
   // ── Goals (slice 5): a goal's run, and the tool that lists it ──
@@ -1140,7 +1157,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     startFromSteps,
     callInto,
     keepSteps,
-    copyRoutine,
+    copyRoutine, keepWay,
     editTask,
     taskOff,
     takePart,

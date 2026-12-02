@@ -286,6 +286,18 @@ function goOn() {
   settle();
 }
 // ── Change how this goes (wizard 2, Goals slice 6b) ──
+// ── Make it a way of working (Revision 76): the goal's own method kept in Routines, under a name ──
+const keeping = reactive({ open: false, name: "", error: "" });
+const keptWay = computed(() => (goal.value && loaded.value && goals.wayOf(goal.value) ? goal.value.keptAs : null));
+function startKeep() {
+  Object.assign(keeping, { open: true, name: "", error: "" });
+}
+function keep() {
+  if (!goal.value || !keeping.name.trim()) return;
+  const r = goals.keepAsWay({ id: goal.value.id, name: keeping.name });
+  if (r?.ok) keeping.open = false;
+  else keeping.error = r?.reason === "same-name" ? "That name is taken in Routines." : r?.reason === "loading" ? "" : "That can’t be kept right now.";
+}
 const changing = reactive({ open: false, at: 0, target: null, picked: "", kind: "", text: "", lines: "", type: "finding", why: "", fromSheet: false });
 const steps = computed(() => {
   const needs = CHANGES.find((c) => c.kind === changing.kind)?.needs;
@@ -475,6 +487,9 @@ function takeUp(id) {
             </ul>
             <v-btn class="mt-3" color="primary" variant="flat" @click="startChange">Change how it goes next time</v-btn>
           </template>
+          <!-- Revision 76: how this goal went, kept as a routine of the person's own. -->
+          <p v-if="keptWay" class="goals__about">Kept as <router-link class="goals__from-link" :to="{ name: 'workflows', query: { id: keptWay.routineId } }">{{ keptWay.name }}</router-link>, in Routines.</p>
+          <v-btn v-else variant="outlined" size="small" class="mt-3 goals__keep" @click="startKeep">Keep as a way of working</v-btn>
         </section>
 
         <template v-else-if="goal.status === 'aside'">
@@ -585,6 +600,7 @@ function takeUp(id) {
             </template>
             <v-list density="compact">
               <v-list-item v-if="goal.status !== 'removed'" title="Change how this goes…" @click="startChange" />
+              <v-list-item v-if="goal.status !== 'removed' && !keptWay" title="Keep as a way of working…" subtitle="How this goal goes, as a routine in Routines" @click="startKeep" />
               <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="underneath" />
               <v-list-item v-if="goal.status === 'open'" title="Set aside" @click="setAside(goal.id)" />
               <v-list-item v-if="goal.status !== 'removed'" title="Remove" @click="remove(goal.id)" />
@@ -666,7 +682,7 @@ function takeUp(id) {
           <template v-else>
             <p class="goals__q">I’ll go about it…</p>
             <v-radio-group v-model="wizard.from" hide-details>
-              <v-radio v-for="g in earlier" :key="g.id" :value="g.id" :label="`the way I did “${g.aim}”`" />
+              <v-radio v-for="g in earlier" :key="g.id" :value="g.id" :label="goals.wayOf(g) ? `my way “${g.keptAs.name}”` : `the way I did “${g.aim}”`" />
               <v-radio value="" label="the usual way" />
             </v-radio-group>
           </template>
@@ -676,6 +692,23 @@ function takeUp(id) {
           <v-spacer />
           <v-btn v-if="wizard.at > 0" variant="text" @click="wizard.at--">Back</v-btn>
           <v-btn color="primary" variant="flat" :disabled="!canGoOn" @click="wizardNext">{{ lastQuestion ? "Start" : "Next" }}</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Make it a way of working: one field. Leaving it keeps nothing. -->
+    <v-dialog v-model="keeping.open" max-width="560" persistent scrim="rgba(0,0,0,0.35)">
+      <v-card rounded="lg" variant="outlined" class="goals__wizard" aria-label="Keep as a way of working">
+        <v-card-title class="px-6 pt-6 pb-0 text-wrap">Keep as a way of working</v-card-title>
+        <v-card-text class="px-6 py-3">
+          <p class="goals__q">I’d call this way of working…</p>
+          <v-text-field v-model="keeping.name" aria-label="I’d call this way of working…" variant="outlined" autofocus enterkeyhint="done" autocapitalize="sentences" :error-messages="keeping.error ? [keeping.error] : []" @update:model-value="keeping.error = ''" @keydown.enter.prevent="keep" />
+          <p class="goals__about">How this goal goes, with what was changed in it, is kept in Routines under that name.</p>
+        </v-card-text>
+        <v-card-actions class="px-6 pb-5">
+          <v-btn variant="text" @click="keeping.open = false">Cancel</v-btn>
+          <v-spacer />
+          <v-btn color="primary" variant="flat" :disabled="!keeping.name.trim()" @click="keep">Keep</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>

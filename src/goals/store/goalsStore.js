@@ -13,7 +13,7 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
-import { createGoal, noteChange, finishGoal as finishReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { createGoal, noteChange, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
@@ -73,7 +73,26 @@ export const useGoalsStore = defineStore("goals", () => {
    * person's own routine for this kind of goal, else a copy of the skeleton; its first step given the aim. What "done
    * enough" means and the limits are kept as the wizard's answers, offered when the run asks for them.
    */
-  function startGoal({ aim, kind, done = "", limit = "", fromGoal, cameFrom, partOf, way, given } = {}) {
+/** The routine a goal's method was kept as (Revision 76), while it is still in the person's routines; else undefined. */
+  const wayOf = (g) => {
+    const r = g?.keptAs?.routineId ? readRoutine(runbook().data, g.keptAs.routineId) : undefined;
+    return r?.named && !r.removedAt && !r.ownedBy ? r.id : undefined;
+  };
+  /**
+   * Make it a way of working (Revision 76): the goal's own method kept in the person's routines under `name`, and
+   * remembered with the goal. The routine is the runbook's (its Undo and its removal are there); nothing is left open
+   * here. Answers the runbook's reason when it refuses ("empty", "same-name").
+   */
+  function keepAsWay({ id, name } = {}) {
+    if (!ready.value || !runbook().ready) return LOADING;
+    const g = goalOf(id);
+    if (!g || g.status === "removed" || !g.routineId) return { ok: false, reason: "cannot" };
+    const r = runbook().keepWay({ routineId: g.routineId, words: name });
+    if (!r.ok) return r;
+    put(keptReducer(goals.value, { id, routineId: r.routineId, name: readRoutine(runbook().data, r.routineId)?.words ?? name }, env()));
+    return { ok: true, routineId: r.routineId };
+  }
+    function startGoal({ aim, kind, done = "", limit = "", fromGoal, cameFrom, partOf, way, given } = {}) {
     if (!ready.value || !runbook().ready) return LOADING;
     // Revision 75: a way of working that fits a step, run as a part of it: titled by the step's words, started from
     // what it takes (`given`), its kind "way".
@@ -89,7 +108,7 @@ export const useGoalsStore = defineStore("goals", () => {
     const from = fromGoal ? goalOf(fromGoal) : undefined;
     const run = way
       ? runbook().startGoalRun({ routineId: way.routineId, libId: way.libId, owner: id, given })
-      : runbook().startGoalRun({ routineId: from?.routineId, libId: skeleton.id, owner: id, aim: words });
+      : runbook().startGoalRun({ routineId: wayOf(from) ?? from?.routineId, libId: skeleton.id, owner: id, aim: words });
     if (!run.ok) return run;
     const answers = {};
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
@@ -207,7 +226,7 @@ export const useGoalsStore = defineStore("goals", () => {
     }),
   );
 
-  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, noteStep, finishGoal };
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, keepAsWay, wayOf, noteStep, finishGoal };
 });
 
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));

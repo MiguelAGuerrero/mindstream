@@ -38,7 +38,8 @@ export default {
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
     // A routine is removed by the Plan edit "removeRoutine" (with Undo); it is never hard-deleted. Steps another tool
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
-    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine"], ends: ["editRoutine"] },
+    // Revision 76: a goal's own method kept as a way of working (keepWay) makes one too, with Undo.
+    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepWay"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
     // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
     // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).

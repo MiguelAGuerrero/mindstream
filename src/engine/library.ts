@@ -316,3 +316,76 @@ export function usesYour(c: Copied): string {
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
   return `, which uses your ${list}`;
 }
+
+/**
+ * Make it a way of working (Revision 76): a goal's own method (`id`: its owned routine, Revision 71) kept in the
+ * person's routines under `words`, as ordinary routines (not the goal's: listed, named, theirs to run and change).
+ * Everything it calls comes with it. A named routine it calls is the person's own routine of that name when the two
+ * are the same (used as it is, "one version per name"); when they differ, or the name is free, it is copied, under its
+ * own name if that is free and else as "‹its name› (‹words›)". Nothing is shared with the goal's copy, which is left
+ * as it was. Refused, the data unchanged: 'gone', 'empty', 'same-name'.
+ */
+export function keepCopy(data: Data, id: Id, env: Env, wordsIn: string): Copied {
+  const root = readRoutine(data, id);
+  if (!root || !root.named) return { ok: false, data, reason: 'gone' };
+  const words = tidyName(wordsIn ?? '');
+  if (!words) return { ok: false, data, reason: 'empty' };
+  if (routineNamed(data, words)) return { ok: false, data, reason: 'same-name' };
+  const routines: Record<Id, Routine> = { ...data.routines };
+  const made: string[] = [];
+  const used: string[] = [];
+  const to = new Map<Id, { id: Id; words: string }>();
+  const taken = (name: string) => !!routineNamed({ ...data, routines }, name) || made.some((m) => nameKey(m) === nameKey(name));
+  const copy = (srcId: Id, name?: string): { id: Id; words: string } => {
+    const had = to.get(srcId);
+    if (had) return had;
+    const seq = readRoutine(data, srcId)!;
+    let as = seq.words;
+    if (seq.named) {
+      if (name !== undefined) as = name;
+      else {
+        const theirs = routineNamed(data, seq.words);
+        if (theirs && sameShape(data, theirs.id, srcId)) {
+          const t = { id: theirs.id, words: theirs.words };
+          to.set(srcId, t);
+          used.push(theirs.words);
+          return t;
+        }
+        if (taken(seq.words)) as = tidyName(`${seq.words} (${words})`);
+      }
+    }
+    const made1 = { id: env.id(), words: as };
+    to.set(srcId, made1);
+    if (seq.named) made.push(as);
+    const items = seq.items.map((i: Item) => {
+      if (!isRef(i) || !readRoutine(data, i.ref)) return { ...i, id: env.id() };
+      const target = copy(i.ref);
+      const named = readRoutine(data, i.ref)?.named;
+      return { ...i, id: env.id(), ref: target.id, ...(named && { words: target.words }) };
+    });
+    const own = JSON.parse(JSON.stringify(data.routines[srcId])) as Routine;
+    delete own.removedAt;
+    delete own.draft;
+    delete own.ownerRunId;
+    delete own.ownedBy;
+    routines[made1.id] = { ...own, id: made1.id, words: as, createdAt: env.now, items, ...(seq.named && { home: true }) };
+    return made1;
+  };
+  const top = copy(id, words);
+  return { ok: true, data: { ...data, routines }, routineId: top.id, made, ...(used.length > 0 && { used }) };
+}
+
+/** What a routine is, without its ids or who holds it: its own fields and its rows, what it calls followed by name. */
+function shapeOf(data: Data, id: Id, path: Id[] = []): unknown {
+  const raw = data.routines[id] as unknown as Record<string, unknown> | undefined;
+  const seq = readRoutine(data, id);
+  if (!raw || !seq) return null;
+  if (path.includes(id)) return { again: seq.words };
+  const { id: _i, items: _it, createdAt: _c, updatedAt: _u, ownedBy: _o, ownerRunId: _r, home: _h, draft: _d, removedAt: _x, workflow: _w, starter: _s, version: _v, ...own } = raw;
+  const rows = seq.items.map((i: Item) => {
+    const { id: _id, ref, words: _words, ...rest } = i as unknown as Record<string, unknown>;
+    return isRef(i) && readRoutine(data, i.ref) ? { ...rest, calls: shapeOf(data, ref as Id, [...path, id]) } : rest;
+  });
+  return { ...own, rows };
+}
+const sameShape = (data: Data, a: Id, b: Id): boolean => JSON.stringify(shapeOf(data, a)) === JSON.stringify(shapeOf(data, b));

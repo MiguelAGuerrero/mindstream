@@ -7,6 +7,7 @@ import {
   noteChange,
   finishGoal,
   goalsView,
+  keptAs,
   noteStep,
   partsAt,
   partOfGoal,
@@ -226,5 +227,22 @@ describe("a goal worked out as part of another goal's step", () => {
     goals = removeGoal(goals, { id: parent }, env());
     expect(partOfGoal(goals, child)).toBeNull();
     expect(goals[child].status).toBe("open");
+  });
+});
+
+// Roadmap Revision 76: Make it a way of working. The goal remembers the routine its method was kept as.
+describe("a goal's method kept as a way of working", () => {
+  it("remembers the routine it was kept as, and its name", () => {
+    let { goals, id } = made();
+    goals = keptAs(goals, { id, routineId: "R9", name: "How I research" }, env());
+    expect(goals[id].keptAs).toMatchObject({ routineId: "R9", name: "How I research" });
+    expect(keptAs(goals, { id, routineId: "R9", name: "How I research" }, env())).toBe(goals);
+  });
+  it("refuses a goal that is not there, a removed one, or no routine", () => {
+    let { goals, id } = made();
+    expect(keptAs(goals, { id: "nope", routineId: "R9", name: "x" }, env())).toBe(goals);
+    expect(keptAs(goals, { id, routineId: "", name: "x" }, env())).toBe(goals);
+    goals = removeGoal(goals, { id }, env());
+    expect(keptAs(goals, { id, routineId: "R9", name: "x" }, env())).toBe(goals);
   });
 });

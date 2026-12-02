@@ -525,6 +525,50 @@ const FLOWS = {
     check((await pickUp(page)).length === 2, `expected both goals on Home, saw ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 76: Make it a way of working. A goal's own method kept in Routines under a name; backing out keeps nothing;
+  // a later goal can start from it; taken out of Routines, it is no longer offered.
+  "a goal's method kept as a way of working is in Routines by name and a later goal can start from it; backing out keeps nothing": async (page) => {
+    await startGoal(page, "A page for my pottery classes");
+    const openKeep = async () => {
+      await tap(page, page.getByRole("button", { name: "More for this goal" }));
+      await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Keep as a way of working" }));
+    };
+    const dialog = page.locator(".v-dialog");
+    // Start it and back out: nothing is kept.
+    await openKeep();
+    await dialog.locator("input").first().fill("How I make a page");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.goto(`${BASE}/workflows`);
+    await page.waitForTimeout(800);
+    check(!/How I make a page/.test(await page.locator("main").innerText()), "backing out kept a routine");
+    // Do the thing.
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
+    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
+    await openKeep();
+    check(await dialog.getByText("I’d call this way of working…").count(), "the name is not asked in the person's own words");
+    await dialog.locator("input").first().fill("How I make a page");
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await page.waitForTimeout(500);
+    await page.goto(`${BASE}/workflows`);
+    await page.waitForTimeout(800);
+    check(/How I make a page/.test(await page.locator("main").innerText()), "the kept way is not listed in Routines");
+    // A later goal can start from it, by its name.
+    await page.goto(`${BASE}/goals`);
+    await tap(page, page.getByRole("button", { name: "Start a goal" }));
+    await dialog.locator("textarea").first().fill("A page for my summer course");
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByText("I need to make it happen"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    check(await dialog.getByText("my way “How I make a page”").count(), `the kept way is not offered by name: ${JSON.stringify(await dialog.innerText())}`);
+    await tap(page, dialog.getByText("my way “How I make a page”"));
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected both goals on Home, each with its own ending, saw ${JSON.stringify(await pickUp(page))}`);
+    check((await page.getByRole("button", { name: "Set aside" }).count()) === 2, "a goal on Home has no Set aside");
+  },
+
   // Review gaps 4, 6 and 9 (reports/goals-implementation-review.md): where you are inside a breakdown, what you have
   // written so far, and a finished goal's changed aim starting a goal of its own.
   "inside a fix the goal says which problem of how many, where it is in its plan, and what was written so far": async (page) => {
