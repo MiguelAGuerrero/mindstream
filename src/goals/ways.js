@@ -65,7 +65,8 @@ const answering = (gives, need) => gives.find((g) => nameKey(g) === nameKey(need
 
 /**
  * Up to three ways that fit the step the goal's run stands on (or, in a form, the box that gives `need`): `{ libId?,
- * routineId?, name, about, cue, gives }`, the shipped ones in the library's order, then the person's own. None for a
+ * routineId?, name, about, cue, gives }`, the shipped ones in the library's order (the person's routine of the same
+ * name in its place, never both), then the person's own. None for a
  * step with no box; the ways on the path the step is in are left out.
  */
 export function waysAt(data, runId, need) {
@@ -83,9 +84,11 @@ export function waysAt(data, runId, need) {
   const shipped = lib.defs
     .filter((d) => d.id.startsWith("way-") && !onPath.has(nameKey(d.name)))
     .map((d) => {
-      const io = callIO(lib.data, d.id);
+      // The person's own routine of a shipped way's name (one they kept: Revision 76) stands in for it, once, with their changes.
+      const theirs = routineNamed(data, d.name);
+      const io = theirs ? callIO(data, theirs.id) : callIO(lib.data, d.id);
       const gives = fits(io.asks, io.gives);
-      return gives && { libId: d.id, name: d.name, about: d.for, cue: CUES[d.id] ?? d.name, gives };
+      return gives && { ...(theirs ? { routineId: theirs.id } : { libId: d.id }), name: d.name, about: d.for, cue: CUES[d.id] ?? d.name, gives };
     })
     .filter(Boolean);
   const shippedNames = new Set(lib.defs.map((d) => nameKey(d.name)));
