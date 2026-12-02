@@ -91,14 +91,14 @@ describe("a goal", () => {
     return c.routineId;
   }
 
-  it("a way of working of the kind's name the person keeps in Routines is where new goals start from, and is not changed", async () => {
+  it("a new goal starts from the template, not from a way of working of the same name kept in Routines, which is not changed", async () => {
     const { rb, goals } = await openPage();
     const mine = keptInRoutines(rb);
     rb.editRoutine({ routineId: mine, edit: { kind: "addStep", text: "Play it to someone" } });
     const steps = readRoutine(rb.data, mine).items.length;
     const b = goals.startGoal({ aim: "A poem", kind: "make" });
     expect(b.routineId).not.toBe(mine);
-    expect(readRoutine(rb.data, b.routineId).items.map((i) => i.text)).toContain("Play it to someone");
+    expect(readRoutine(rb.data, b.routineId).items.map((i) => i.text)).not.toContain("Play it to someone");
     rb.stepIn({ runId: b.runId });
     goals.changeHowItGoes({ id: b.id, target: changeTarget(rb.data, b.runId), change: { kind: "skip" } });
     expect(readRoutine(rb.data, mine).items).toHaveLength(steps);
