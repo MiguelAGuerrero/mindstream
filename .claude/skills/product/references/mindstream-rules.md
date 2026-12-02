@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 73 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 74 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -47,7 +47,7 @@ Use these to accept or reject a feature or a new tool.
 2. **Convergence is the gate.** Nothing ascends unresolved: one block, and no open items left undecided.
 3. **Fold the result, archive the process.** The parent receives the result only. The working-out stays re-openable.
 4. **One level in view.** A cue to where you are, never a permanent parent-and-child split.
-5. **The app guides, you execute.** It asks the next question or shows the next step. It never generates the answer.
+5. **The app guides, you execute.** It asks the next question or shows the next step. It never generates the answer. Since Revision 74 (Miguel; design under way, not built): prompts are worded in the first person, as the person's own sentences to finish ("I want…", "I believe…"); the app nudges toward what the person's intuition says and never prescribes how to think; at a step it can surface the routines or strategies that would resolve what the step needs.
 6. **Results come home.** A result lands at the passage or step that asked for it, however many tools it passed through.
 7. **Every session can end in a next small action.** A tool that leaves a bigger pile than you brought is working against the product.
 
