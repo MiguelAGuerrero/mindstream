@@ -6,8 +6,9 @@
 // (the way of working, not the goal's top routine), in plain words: skip it,
 // ask something extra here, say it differently, split it, do it earlier or
 // later, wait for something first. Each says whether it reaches the goal being
-// worked on ("now") or the next time the step comes up ("next"); either way
-// every goal that uses that way of working gets it. Pure: engine edits on Data.
+// worked on ("now") or the next time the step comes up ("next"). A goal's own
+// copy of its method changes for that goal only (Revision 71); a copy shared by
+// goals started before it, for every goal using it. Pure: engine edits on Data.
 // ---------------------------------------------------------------------------
 import { editRoutine, isRef, isWait, place, readRoutine, readRun, view } from "../engine/run";
 import { stepText } from "./phrases";
@@ -58,6 +59,8 @@ export function rowTarget(data, routineId, itemId) {
 }
 
 const refused = (data, reason = "cannot") => ({ ok: false, data, reason });
+/** Whether the step a change is for is in one goal's own copy of its method (Revision 71). */
+export const ownedOf = (data, t) => !!(t && readRoutine(data, t.seq)?.ownedBy) || !!(t?.wayId && readRoutine(data, t.wayId)?.ownedBy);
 const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 
 /**
@@ -134,7 +137,9 @@ export function applyChange(data, t, change, env) {
   }
   if (!r?.ok) return refused(data, r?.reason ?? "cannot");
   if (r.data === data) return refused(data);
-  const where = t.way ? `here and in every goal that uses “${t.way}”` : "here and in every goal like this one";
+  // Revision 71: a goal's own copy of its method changes for that goal only; a copy shared by goals started before it
+  // changes for every goal that uses it.
+  const where = ownedOf(data, t) ? "in this goal" : t.way ? `here and in every goal that uses “${t.way}”` : "here and in every goal like this one";
   const said = reach === "next" ? `From the next time this comes up, ${where}.` : change.kind === "skip" ? `Skipped from now on, ${where}.` : `Changed now, ${where}.`;
   return { ok: true, data: r.data, reach, said };
 }

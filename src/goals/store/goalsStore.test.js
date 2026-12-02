@@ -5,7 +5,9 @@ import { createPinia, setActivePinia } from "pinia";
 import { useGoalsStore } from "./goalsStore";
 import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { openLoopsForRunbook } from "../../runbook/openLoops";
-import { readRoutine, readRun } from "../../engine/run";
+import { readRoutine, readRun, routineNamed } from "../../engine/run";
+import { routineList } from "../../runbook/routineViews";
+import { copyFromLibrary } from "../../engine/library";
 import { goalStep } from "../goalView";
 import { changeTarget } from "../change";
 
@@ -41,23 +43,83 @@ describe("a goal", () => {
     expect(goals.openLoops.map((l) => [l.title, l.next])).toEqual([["A song for my sister", "At: Shape it"]]);
   });
 
-  it("a second goal of the same kind uses the person's own routine, so what they changed carries on", async () => {
+  // Revision 71 (Miguel): "the particular instantiation of that method belongs to the user"; the templates stay the same.
+  it("each goal runs its own copy of its method, kept with the goal and not listed in Routines", async () => {
     const { rb, goals } = await openPage();
     const a = goals.startGoal({ aim: "A song", kind: "make" });
-    rb.editRoutine({ routineId: a.routineId, edit: { kind: "addStep", text: "Play it to someone", after: null } });
     const b = goals.startGoal({ aim: "A poem", kind: "make" });
-    expect(b.routineId).toBe(a.routineId);
-    expect(Object.values(rb.data.routines).filter((x) => x.words === "Make something")).toHaveLength(1);
+    expect(b.routineId).not.toBe(a.routineId);
+    expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Make something", ownedBy: a.id });
+    expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Make something", ownedBy: b.id });
+    // Its ways of working are its own too: the Shape it each goal steps into is not the other's.
+    const shapeOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.map((i) => i.ref).filter(Boolean);
+    expect(shapeOf(a).some((ref) => shapeOf(b).includes(ref))).toBe(false);
+    expect(routineList(rb.data).map((r) => r.words)).not.toContain("Make something");
+    expect(routineNamed(rb.data, "Make something")).toBeUndefined();
   });
 
-  it("can start from how an earlier goal was done", async () => {
+  it("a change made in one goal stays in that goal; the next goal starts as the template has it", async () => {
     const { rb, goals } = await openPage();
     const a = goals.startGoal({ aim: "A song", kind: "make" });
-    rb.copyRoutine({ routineId: a.routineId, words: "Make a song" });
-    const mine = Object.values(rb.data.routines).find((x) => x.words === "Make a song").id;
-    goals.goals[a.id].routineId = mine;
+    goalStep(rb.data, a.runId).canBegin && rb.stepIn({ runId: a.runId });
+    const target = changeTarget(rb.data, a.runId);
+    const first = target.text;
+    const r = goals.changeHowItGoes({ id: a.id, target, change: { kind: "reword", text: "Who is it for, really?" } });
+    expect(r).toMatchObject({ ok: true, said: "Changed now, in this goal." });
+    expect(goalStep(rb.data, a.runId).step.text).toBe("Who is it for, really?");
+    const b = goals.startGoal({ aim: "A poem", kind: "make" });
+    rb.stepIn({ runId: b.runId });
+    expect(goalStep(rb.data, b.runId).step.text).toBe(first.replace("“A song”", "“A poem”"));
+  });
+
+  it("can start from how an earlier goal was done: a copy of that goal's own, with its changes", async () => {
+    const { rb, goals } = await openPage();
+    const a = goals.startGoal({ aim: "A song", kind: "make" });
+    rb.stepIn({ runId: a.runId });
+    goals.changeHowItGoes({ id: a.id, target: changeTarget(rb.data, a.runId), change: { kind: "reword", text: "Who is it for, really?" } });
     const b = goals.startGoal({ aim: "Another song", kind: "make", fromGoal: a.id });
-    expect(b.routineId).toBe(mine);
+    expect(b.routineId).not.toBe(a.routineId);
+    expect(readRoutine(rb.data, b.routineId).ownedBy).toBe(b.id);
+    rb.stepIn({ runId: b.runId });
+    expect(goalStep(rb.data, b.runId).step.text).toBe("Who is it for, really?");
+  });
+
+  /** The person's own "Make something" in Routines, as every goal shared before Revision 71 (the library's copy). */
+  function keptInRoutines(rb) {
+    const c = copyFromLibrary(rb.data, "goal-make", { now: new Date().toISOString(), id: () => `k${Math.random().toString(36).slice(2)}` });
+    expect(rb.applyComputed({ from: rb.data, to: c.data }).ok).toBe(true);
+    return c.routineId;
+  }
+
+  it("a new goal starts from the template, not from a way of working of the same name kept in Routines, which is not changed", async () => {
+    const { rb, goals } = await openPage();
+    const mine = keptInRoutines(rb);
+    rb.editRoutine({ routineId: mine, edit: { kind: "addStep", text: "Play it to someone" } });
+    const steps = readRoutine(rb.data, mine).items.length;
+    const b = goals.startGoal({ aim: "A poem", kind: "make" });
+    expect(b.routineId).not.toBe(mine);
+    expect(readRoutine(rb.data, b.routineId).items.map((i) => i.text)).not.toContain("Play it to someone");
+    rb.stepIn({ runId: b.runId });
+    goals.changeHowItGoes({ id: b.id, target: changeTarget(rb.data, b.runId), change: { kind: "skip" } });
+    expect(readRoutine(rb.data, mine).items).toHaveLength(steps);
+    expect(routineList(rb.data).map((r) => r.words)).toContain("Make something");
+  });
+
+  it("a goal started before Revision 71 keeps the copy it shares, and says a change reaches every goal using it", async () => {
+    const { rb, goals } = await openPage();
+    const a = goals.startGoal({ aim: "A song", kind: "make" });
+    const shared = keptInRoutines(rb);
+    goals.goals[a.id].routineId = shared;
+    rb.leaveRun({ runId: a.runId });
+    const run = rb.startRoutine({ routineId: shared });
+    expect(run.ok, run.reason).toBe(true);
+    goals.goals[a.id].runId = run.runId;
+    rb.setRunOwner({ runId: run.runId, owner: a.id });
+    rb.nextStep({ runId: run.runId });
+    rb.stepIn({ runId: run.runId });
+    const r = goals.changeHowItGoes({ id: a.id, target: changeTarget(rb.data, run.runId), change: { kind: "reword", text: "Who is it for?" } });
+    expect(r.ok, r.reason).toBe(true);
+    expect(r.said).toMatch(/every goal that uses “Shape it”/);
   });
 
   it("set aside: no longer listed on Home, its run put down; Take up lists it again", async () => {

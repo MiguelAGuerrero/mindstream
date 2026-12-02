@@ -1294,7 +1294,7 @@ export interface PlanView {
 export function routinesByAge(data: Data): { routineId: Id; name: string }[] {
   return Object.keys(data.routines)
     .map((id) => readRoutine(data, id))
-    .filter((x): x is Seq => !!x && x.named && !x.removedAt)
+    .filter((x): x is Seq => !!x && x.named && !x.removedAt && !x.ownedBy)
     .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1))
     .map((x) => ({ routineId: x.id, name: x.words }));
 }

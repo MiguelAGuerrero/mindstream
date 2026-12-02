@@ -34,8 +34,8 @@ import { acceptHMRUpdate, defineStore } from "pinia";
 import { computed, ref, shallowRef, watch } from "vue";
 import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
-import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, routineNamed, runVerb } from "../../engine/run";
-import { copyFromLibrary, library } from "../../engine/library";
+import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
+import { copyOwned, library } from "../../engine/library";
 import { noticeFor, runnerView } from "../../engine/runView";
 import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, saveDraft as engineSaveDraft } from "../../engine/draft";
 import { whatChanged } from "../../engine/said";
@@ -551,24 +551,27 @@ export const useRunbookStore = defineStore("runbook", () => {
    * and its first step given `aim` and passed, in one write. No Undo (it is started; the goal ends it). Answers
    * { ok, routineId, runId, copied }.
    */
+  /**
+   * A goal's run (Revision 71): on the goal's own copy of its method, made from `routineId` (an earlier goal's, "start
+   * from how I did it": the way changes carry on), else the library's template (`libId`), so a new goal has the
+   * template's current words. The copy is the goal's (`owner`): a change to it reaches no other goal, and neither source
+   * changes. The run is marked as the goal's, and its first step is given the aim.
+   */
   function startGoalRun({ routineId, libId, owner, aim } = {}) {
     if (!ready.value) return LOADING;
     const env = makeEnv();
     let d = data.value;
-    let rid = routineId && readRoutine(d, routineId)?.named && !readRoutine(d, routineId).removedAt ? routineId : null;
+    const live = (id) => (id && readRoutine(d, id)?.named && !readRoutine(d, id).removedAt ? id : null);
+    const theirs = live(routineId);
+    let rid = null;
     let copied = false;
-    if (!rid && libId) {
-      const name = readRoutine(library().data, libId)?.words;
-      const mine = name ? routineNamed(d, name) : null;
-      if (mine) rid = mine.id;
-      else {
-        const c = copyFromLibrary(d, libId, env);
-        if (!c.ok) return { ok: false, reason: c.reason ?? "cannot" };
-        d = c.data;
-        rid = c.routineId;
-        copied = true;
-      }
-    }
+    if (owner) {
+      const c = theirs ? copyOwned(d, d, theirs, env, owner) : libId ? copyOwned(d, library().data, libId, env, owner) : { ok: false, reason: "gone" };
+      if (!c.ok) return { ok: false, reason: c.reason ?? "cannot" };
+      d = c.data;
+      rid = c.routineId;
+      copied = true;
+    } else rid = theirs;
     if (!rid) return { ok: false, reason: "gone" };
     const started = runVerb(putDownRunning(d, null, env), { kind: "start", routineId: rid }, env);
     if (!started.ok) return { ok: false, reason: started.reason ?? "cannot" };
