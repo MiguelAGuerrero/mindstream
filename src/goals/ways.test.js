@@ -5,7 +5,7 @@ import { copyFromLibrary } from "../engine/library";
 import { place, readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
 import { goalStep } from "./goalView";
-import { CUES, givenFor, waysAt } from "./ways";
+import { CUES, FAMILIES, givenFor, waysAt, waysFor } from "./ways";
 import { library } from "../engine/library";
 
 let n = 0;
@@ -75,5 +75,57 @@ describe("the ways that fit a step", () => {
       expect(CUES[w.id], w.id).toBeTruthy();
       expect(CUES[w.id]).not.toMatch(/\byou(r)?\b/i);
     }
+  });
+});
+
+// "I'm not sure yet", then what is in the way (I don't know enough yet, I have to choose, I need to make it happen):
+// the library's strategies of that family, by cue, the ones that fit the step first. None of them is started by the
+// choice of family alone (a generic goal opened on "Find the real question" was confusing: Miguel, 2026-12-03).
+describe("the strategies for what is in the way", () => {
+  it("I don’t know enough yet: the Ask, Find and Argue ways, the one that fits first, each by its cue", () => {
+    const { d, runId } = decideAt2();
+    const ways = waysFor(d, runId, "find");
+    const heads = new Set(library().defs.filter((x) => FAMILIES.find.includes(x.heading)).map((x) => x.name));
+    expect(ways.length).toBe(heads.size);
+    for (const w of ways) expect(heads.has(w.name)).toBe(true);
+    expect(ways[0]).toMatchObject({ name: "Find the real question", fits: true, cue: "I don’t even know what I’m asking" });
+    expect(ways.filter((w) => w.fits).every((w, i) => ways[i].fits)).toBe(true);
+  });
+
+  it("I have to choose: only the Decide ways; I need to make it happen: only the Make ways", () => {
+    const { d, runId } = decideAt2();
+    const byName = (n) => library().defs.find((x) => x.name === n).heading;
+    expect(waysFor(d, runId, "decide").map((w) => byName(w.name))).toEqual(["Decide", "Decide", "Decide"]);
+    for (const w of waysFor(d, runId, "make")) expect(byName(w.name)).toBe("Make");
+  });
+
+  it("ways that can start from the step’s own words come before ways that need what isn’t there yet", () => {
+    const { d, runId } = decideAt2();
+    const ways = waysFor(d, runId, "find");
+    const at = (n) => ways.findIndex((w) => w.name === n);
+    // Find and read takes a question: the step's words serve. Put findings together needs findings: none yet.
+    expect(at("Find and read")).toBeLessThan(at("Put findings together"));
+  });
+
+  it("a way that doesn’t give what the step needs still hands back what it gives", () => {
+    const { d, runId } = decideAt2();
+    const read = waysFor(d, runId, "find").find((w) => w.name === "Find and read");
+    expect(read).toMatchObject({ fits: false, gives: "finding" });
+  });
+
+  it("what a way takes and isn’t on hand, if it is a question or an aim, is the step’s own words", () => {
+    const { d, runId } = decideAt2();
+    const read = waysFor(d, runId, "find").find((w) => w.name === "Find and read");
+    expect(givenFor(d, runId, read, "Things I’ve seen that have something I want")).toEqual([{ name: "question", items: ["Things I’ve seen that have something I want"] }]);
+    // On hand stays as written; nothing is invented for other types.
+    const together = waysFor(d, runId, "find").find((w) => w.name === "Put findings together");
+    expect(givenFor(d, runId, together, "words")).toEqual([]);
+  });
+
+  it("none on a step with no box, or for an unknown family", () => {
+    const { d, runId } = decideAt2();
+    expect(waysFor(d, runId, "nonsense")).toEqual([]);
+    const on = ok(d, { kind: "value", runId, name: "question", text: "Which one", item: goalStep(d, runId).step.itemId }).data;
+    expect(waysFor(ok(on, { kind: "next", runId }).data, runId, "find")).toEqual([]);
   });
 });

@@ -374,7 +374,8 @@ const FLOWS = {
   "a goal started and walked away from is listed on Home, set aside there, and taken up again": async (page) => {
     await startGoal(page, "A song for my sister");
     // (Goals slice 6: a way of working opens on its first step; there is no empty Begin screen.)
-    await page.locator(".goals__part", { hasText: "Shape it" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "How this works" }));
+    await page.locator(".goals__how-text", { hasText: "Shape it" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     let rows = await pickUp(page);
     check(rows.length === 1 && /^At: “A song for my sister” is for…/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
@@ -621,27 +622,29 @@ const FLOWS = {
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
     const kind = await page.locator(".goals__kind").textContent();
-    check(/from A page for my pottery classes/.test(kind), `the new goal does not say where it came from: ${JSON.stringify(kind)}`);
+    check(/From A page for my pottery classes/.test(kind), `the new goal does not say where it came from: ${JSON.stringify(kind)}`);
     await goHome(page);
     const rows = await pickUp(page);
     check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
   },
 
   // Revision 66 (review gap 10): a step worked out as a goal of its own, of another kind; what it gives comes back.
-  // Revision 75: under "I'm not sure yet", the ways that fit the step come first, by their cues; one runs as a part of
-  // the step, from what it takes, and what it gives comes back. Backing out makes nothing. "I'm waiting on something"
-  // turns the step into a wait, with Undo.
+  // Revision 75, reshaped 2026-12-03: under "I'm not sure yet", what is in the way opens its strategies by their cues,
+  // the ones that fit the step first; one runs as a part of the step, from what it takes, and what it gives comes back.
+  // Backing out makes nothing. "I'm waiting on something" turns the step into a wait, with Undo.
   "a way that fits a step: backed out of, nothing is made; run, what it gives comes back; waiting on something is a wait": async (page) => {
     await startGoal(page, "A fitness certification", "I have to choose");
     const step = page.locator(".goals__step");
     const dialog = page.locator(".v-dialog");
     await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
     const sure = () => tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
-    // Back out: the way's confirmation, Back, Cancel.
+    // Back out: the strategies, Back, Cancel.
     await sure();
-    await tap(page, dialog.getByText("I don’t even know what I’m asking"));
+    await tap(page, dialog.getByText("I don’t know enough yet"));
     await tap(page, dialog.getByRole("button", { name: "Next" }));
-    check(await dialog.getByText("Starts from: “A fitness certification”").count(), "the way does not say what it starts from");
+    const cues = await dialog.locator(".goals__ways .goals__choice strong").allTextContents();
+    check(cues[0] === "I don’t even know what I’m asking", `the way that fits the step is not first: ${JSON.stringify(cues)}`);
+    check(cues.at(-1) === "None of these", `the strategies have no way to go on without one: ${JSON.stringify(cues)}`);
     await tap(page, dialog.getByRole("button", { name: "Back" }));
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
     await goHome(page);
@@ -650,11 +653,18 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "A fitness certification" }));
     await sure();
-    await tap(page, dialog.getByText("I don’t even know what I’m asking"));
+    await tap(page, dialog.getByText("I don’t know enough yet"));
     await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByText("I don’t even know what I’m asking"));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    check(/Find the real question/.test(await page.locator(".goals__kind").first().innerText()), "the part is not named by its way");
+    // Its aim is said once: the title, not again after "Part of"; what way it is, under How this works.
+    const title = (await page.locator(".goals__aim").innerText()).trim();
+    const partLine = await page.locator(".goals__kind", { hasText: "Part of" }).innerText();
+    check(!partLine.includes(title), `the part's aim is said again after Part of: ${JSON.stringify(partLine)}`);
+    check(!(await page.locator(".goals__how-text").count()), "How this works is open before it is tapped");
+    await tap(page, step.getByRole("button", { name: "How this works" }));
+    check(/Find the real question/.test(await page.locator(".goals__how-text").innerText()), "the part is not named by its way under How this works");
     check(/“A fitness certification”/.test(await step.locator(".goals__words").first().innerText()), "the way did not start from the aim");
     await goHome(page);
     check((await pickUp(page)).length === 2, `expected the goal and its part on Home, saw ${JSON.stringify(await pickUp(page))}`);
@@ -690,13 +700,17 @@ const FLOWS = {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
     // (The first screen may be a form: each of its questions has the action; this takes the first.)
-    const asked = (await step.locator(".goals__form-field .goals__words, .goals__words").first().textContent()).trim();
+    // (The step's full words: on the page an opening that repeats the title is left out; the box's label keeps them.)
+    const asked = (await step.locator("textarea:not(.v-textarea__sizer)").first().getAttribute("aria-label")).trim();
     await tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
     const dialog = page.locator(".v-dialog");
     // It asks what is in the way first (that is why it was opened), under the step's own words; then the aim.
     await dialog.getByText("Right now…").waitFor({ state: "visible", timeout: 8000 });
     check(await dialog.getByText(asked).count(), "the sheet does not say which step it is about");
     await tap(page, dialog.getByText("I have to choose"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    // The Decide strategies, then None of these: on to my own words.
+    await tap(page, dialog.getByText("None of these"));
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     check((await dialog.locator("textarea").first().inputValue()) === asked.replace(/…$/, "").trim(), "the new goal's aim did not start from the step's words");
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
@@ -707,6 +721,8 @@ const FLOWS = {
     await step.waitFor({ state: "visible", timeout: 8000 });
     await tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
     await tap(page, dialog.getByText("I have to choose"));
+    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByText("None of these"));
     await tap(page, dialog.getByRole("button", { name: "Next" }));
     check(await dialog.getByText("I need to decide…").count(), "the aim's stem does not follow the answer chosen");
     await dialog.locator("textarea").first().fill("Which booking tool?");

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { copyFromLibrary } from "../engine/library";
 import { place, readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
-import { goalPlan, goalStep } from "./goalView";
+import { goalPlan, goalStep, withoutTitle } from "./goalView";
 
 let n = 0;
 const env = () => ({ now: "2026-12-01T10:00:00.000Z", id: () => `v${++n}` });
@@ -167,5 +167,24 @@ describe("the plan, in plain words", () => {
     ]);
     expect(plan[1].about).toMatch(/^Who it’s for, what I’m borrowing from/);
     for (const p of plan) for (const t of [p.text, p.about ?? ""]) expect(t).not.toMatch(/[{}]|·/);
+  });
+});
+
+// A step that opens by naming what it is about says it once: under a title of those same words, the naming goes
+// (Miguel, 2026-12-03: the screen said the aim three times).
+describe("a step's words under a title of the same words", () => {
+  it("“About “X”, I wonder…” under the title X is “I wonder…”", () => {
+    expect(withoutTitle("About “Things I want”, I wonder…", "Things I want")).toBe("I wonder…");
+  });
+  it("kept when the step is about something else, or has no such opening", () => {
+    expect(withoutTitle("About “Other”, I wonder…", "Things I want")).toBe("About “Other”, I wonder…");
+    expect(withoutTitle("What I’m really deciding is…", "Things I want")).toBe("What I’m really deciding is…");
+  });
+  it("“X” is for… under the title X is “It’s for…”", () => {
+    expect(withoutTitle("“A song for my sister” is for…", "A song for my sister")).toBe("It’s for…");
+    expect(withoutTitle("“A song” is for…", "A poem")).toBe("“A song” is for…");
+  });
+  it("the same words, whatever their trailing dots or spaces", () => {
+    expect(withoutTitle("About “Things I want…”, I wonder…", " Things I want ")).toBe("I wonder…");
   });
 });

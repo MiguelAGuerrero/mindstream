@@ -180,3 +180,18 @@ export function goalPlan(data, routineId, runId) {
     return mark({ kind: "step", text: t?.words ?? "" }, n);
   });
 }
+
+const bare = (s) => String(s ?? "").trim().replace(/[….\s]+$/u, "").trim().toLowerCase();
+/**
+ * A step's words shown under a title of the same words, said once (2026-12-03): "About “<title>”, I wonder…" is
+ * "I wonder…"; "“<title>” is for…" is "It’s for…". Anything else is as it was. Pure.
+ */
+export function withoutTitle(text, title) {
+  const t = String(text ?? "");
+  if (!bare(title)) return text;
+  const about = /^About “([^”]+)”,\s*(.+)$/su.exec(t);
+  if (about && bare(about[1]) === bare(title)) return about[2].charAt(0).toUpperCase() + about[2].slice(1);
+  const is = /^“([^”]+)” is (.+)$/su.exec(t);
+  if (is && bare(is[1]) === bare(title)) return `It’s ${is[2]}`;
+  return text;
+}

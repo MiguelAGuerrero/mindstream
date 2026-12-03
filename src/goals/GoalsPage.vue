@@ -10,11 +10,11 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
-import { goalPlan, goalStep } from "./goalView";
+import { goalPlan, goalStep, withoutTitle } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { IN_THE_WAY } from "./starters";
-import { givenFor, waysAt } from "./ways";
+import { FAMILIES, givenFor, waysFor } from "./ways";
 import { readRun } from "../engine/run";
 
 const route = useRoute();
@@ -44,27 +44,32 @@ function said(r, ok = "") {
 }
 
 // ── Start a goal (wizard 1) ──
-const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, ways: [], here: false });
+const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
 const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
 // Two screens (Revision 74): what I want to end up with, then what's in the way right now. A step being worked out asks
 // them the other way round: what's in the way was the reason for opening it. "Done enough" and the limits are asked
 // where they are used (Shape it); the plan is on the goal's page.
-// Revision 75: a way that fits the step goes to its own confirmation ("way") instead of the aim.
-const chosenWay = computed(() => (wizard.kind.startsWith("way:") ? wizard.ways[Number(wizard.kind.slice(4))] ?? null : null));
-const questions = computed(() =>
-  wizard.partOf ? ["kind", chosenWay.value ? "way" : "aim", ...(!chosenWay.value && earlier.value.length ? ["from"] : [])] : ["aim", "kind", ...(earlier.value.length ? ["from"] : [])],
-);
-/** What a fitting way starts from: the person's own words for what it takes. */
-const wayGiven = computed(() => (chosenWay.value && goal.value?.runId ? givenFor(rb.data, goal.value.runId, chosenWay.value) : []));
+// 2026-12-03 (Miguel): under "I'm not sure yet", what is in the way opens the library's strategies for it ("how"), by
+// cue, the ones that fit the step first; one is started as a part of the step, from the step's own words. "None of
+// these" goes on to the aim, as before.
+const chosenWay = computed(() => (wizard.partOf && wizard.how && wizard.how !== "own" ? wizard.ways[Number(wizard.how)] ?? null : null));
+const SHOWN = 4;
+const shownWays = computed(() => (wizard.more ? wizard.ways : wizard.ways.slice(0, SHOWN)));
+const questions = computed(() => {
+  if (!wizard.partOf) return ["aim", "kind", ...(earlier.value.length ? ["from"] : [])];
+  const how = FAMILIES[wizard.kind] && wizard.ways.length ? ["how"] : [];
+  const own = !how.length || wizard.how === "own" ? ["aim", ...(earlier.value.length ? ["from"] : [])] : [];
+  return ["kind", ...how, ...own];
+});
 const lastQuestion = computed(() => wizard.at >= questions.value.length - 1);
 const aimStem = computed(() => (wizard.partOf && IN_THE_WAY.find((w) => w.kind === wizard.kind)?.stem) || "I want to end up with…");
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
-  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, ways: [], here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // "It can be a goal of its own": Start a goal with what a finished goal gave as the aim. Leaving it changes nothing.
 function startFrom(g, output) {
-  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, ways: [], here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // A step worked out as a goal of its own (Revision 66): Start a goal with the step's question as the aim, of any kind;
 // what it gives when done comes back to this step. Leaving the wizard changes nothing.
@@ -78,13 +83,13 @@ function workOut(f) {
   Object.assign(wizard, {
     open: true, at: 0, aim: typed || ask.replace(/…$/, "").trim(), kind: "", done: "", limit: "", from: "", cameFrom: "",
     partOf: { goal: goal.value.id, key: f ? keyOf(f.itemId) : v.key, ask },
-    // Revision 75: the ways of working that fit this box, first; and, for the step the goal stands on, two answers that
-    // change how it goes here (It's too big, I'm waiting on something).
-    ways: need ? waysAt(rb.data, goal.value.runId, need) : [],
+    // The strategies are found once what is in the way is chosen (chooseKind); for the step the goal stands on, two
+    // answers that change how it goes here (It's too big, I'm waiting on something).
+    need: need ?? "", ways: [], how: "", more: false,
     here: !f || !!f.here,
   });
 }
-const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
+const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : question.value === "how" ? !!wizard.how : true));
 /** "Something else" (Revision 75): answers that change how this step goes, made in the change wizard with its Undo. */
 const ELSE = Object.freeze([
   { kind: "split", says: "It’s too big", about: "I’ll split it into smaller steps." },
@@ -99,7 +104,7 @@ function beginGoal() {
   const way = chosenWay.value;
   if ((!way && !wizard.aim.trim()) || !wizard.kind) return;
   const r = way
-    ? said(goals.startGoal({ way, given: wayGiven.value, partOf: { ...wizard.partOf, need: way.gives } }))
+    ? said(goals.startGoal({ way, aim: wizard.aim, given: givenFor(rb.data, goal.value.runId, way, wizard.aim), partOf: { ...wizard.partOf, need: way.gives } }))
     : said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
@@ -118,6 +123,11 @@ function chooseKind(k) {
     changing.kind = k;
     changing.at = steps.value.indexOf("detail");
     return;
+  }
+  if (k !== wizard.kind) {
+    const runId = goal.value?.runId;
+    const ways = wizard.partOf && runId ? waysFor(rb.data, runId, k, wizard.need || undefined) : [];
+    Object.assign(wizard, { ways, how: "", more: false });
   }
   wizard.kind = k;
 }
@@ -162,6 +172,25 @@ const keyOf = (itemId) => `${(view.value?.path ?? []).join(" › ")}|${itemId}`;
 const partsFor = (itemId) => (goal.value ? partsAt(goals.goals, goal.value.id, keyOf(itemId)) : []);
 const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
 const partOf = computed(() => (goal.value ? partOfGoal(goals.goals, goal.value.id) : null));
+const bareWords = (x) => String(x ?? "").trim().replace(/[….\s]+$/u, "").toLowerCase();
+const sameWords = (a, b) => bareWords(a) === bareWords(b);
+/** A step's words under the goal's title: an opening that only names the title again is left out. */
+const titled = (text) => withoutTitle(text, goal.value?.aim);
+const showHow = ref(false);
+/**
+ * Under How this works (2026-12-03): what kind of goal or way this is and what it is for, what the step is about, and
+ * how to answer: kept, but not between the question and its box.
+ */
+const howItWorks = computed(() => {
+  const v = view.value;
+  const g = goal.value;
+  if (!v || !g) return [];
+  const kind = g.kind === "way" ? g.way : KIND[g.kind];
+  const lines = [v.partAbout ? `${v.path.at(-1)}: ${v.partAbout}` : kind, v.step.about];
+  if (v.form) for (const f of v.form) lines.push(f.hint && (v.form.length > 1 ? `${titled(f.label)} ${f.hint}` : f.hint));
+  else lines.push(v.step.hint);
+  return lines.filter((x) => x && String(x).trim());
+});
 // The field starts with what was given, else what a goal worked out for this step gave, else the wizard's answer for it.
 watch(
   () => [view.value?.step.itemId, view.value?.field?.name, view.value?.key, goalId.value],
@@ -457,8 +486,9 @@ function takeUp(id) {
           <span v-for="(c, i) in view?.crumbs.slice(1) ?? []" :key="i" class="goals__crumb">› {{ c.text }}<span v-if="c.of > 1" class="goals__count-of"> · {{ c.n }} of {{ c.of }}</span></span>
         </nav>
         <h1 class="goals__aim">{{ goal.aim }}</h1>
-        <p class="goals__kind">{{ goal.kind === "way" ? goal.way : KIND[goal.kind] }}<template v-if="goals.goals[goal.cameFrom]"> · from <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></template></p>
-        <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask">: {{ partOf.ask }}</template></p>
+        <!-- The aim is said once, as the title (2026-12-03): what kind of goal it is is under How this works. -->
+        <p v-if="goals.goals[goal.cameFrom]" class="goals__kind">From <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></p>
+        <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask && !sameWords(partOf.ask, goal.aim)">: {{ partOf.ask }}</template></p>
 
         <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What came of it">
           <v-btn v-if="partOf" color="primary" variant="flat" prepend-icon="mdi-arrow-left" class="mb-2" @click="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">Back to “{{ partOf.goal.aim }}”</v-btn>
@@ -499,12 +529,9 @@ function takeUp(id) {
 
         <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
-          <p v-if="view.partAbout" class="goals__part">{{ view.path.at(-1) }}: {{ view.partAbout }}</p>
           <p v-for="u in used" :key="u" class="goals__about">As I said. {{ u }}</p>
-          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ view.step.text }}</p>
-          <p v-if="view.step.about" class="goals__about">{{ view.step.about }}</p>
+          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ titled(view.step.text) }}</p>
           <template v-if="!view.form">
-            <p v-if="view.step.hint" class="goals__hint">{{ view.step.hint }}</p>
             <div v-for="l in view.lists" :key="l.name" class="goals__given">
               <p class="goals__label">{{ l.label }}</p>
               <ul class="goals__given-list">
@@ -516,8 +543,7 @@ function takeUp(id) {
           <!-- A form: one question, one box, each its own step (Revision 64). -->
           <div v-if="view.form" class="goals__form" role="group" aria-label="These questions together">
             <div v-for="(f, fi) in view.form" :key="f.itemId" class="goals__form-field">
-              <p class="goals__words">{{ f.label }}</p>
-              <p v-if="f.hint" class="goals__hint">{{ f.hint }}</p>
+              <p class="goals__words">{{ titled(f.label) }}</p>
               <v-textarea
                 v-model="formAnswers[f.itemId]"
                 :label="f.list ? 'One per line' : undefined"
@@ -568,6 +594,13 @@ function takeUp(id) {
             </li>
           </ul>
           <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
+          <!-- What the way is and how to answer, for whoever wants it: one tap away, after the question and its box, not between them. -->
+          <template v-if="howItWorks.length">
+            <v-btn variant="text" size="small" :prepend-icon="showHow ? 'mdi-chevron-up' : 'mdi-information-outline'" class="goals__how" :aria-expanded="showHow" @click="showHow = !showHow">How this works</v-btn>
+            <div v-if="showHow" class="goals__how-text">
+              <p v-for="(h, i) in howItWorks" :key="i" class="goals__hint">{{ h }}</p>
+            </div>
+          </template>
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
@@ -647,14 +680,6 @@ function takeUp(id) {
           </template>
           <template v-else-if="question === 'kind'">
             <p class="goals__q">Right now…</p>
-            <!-- Revision 75: the ways that fit this box come first, each by its cue in my own voice. -->
-            <v-radio-group v-if="wizard.partOf && wizard.ways.length" :model-value="wizard.kind" hide-details class="goals__ways" aria-label="Ways that fit" @update:model-value="chooseKind">
-              <v-radio v-for="(w, i) in wizard.ways" :key="w.name" :value="`way:${i}`">
-                <template #label>
-                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span>{{ w.name }}{{ w.about ? ` · ${w.about}` : "" }}</span></span>
-                </template>
-              </v-radio>
-            </v-radio-group>
             <v-radio-group :model-value="wizard.kind" hide-details @update:model-value="chooseKind">
               <v-radio v-for="w in IN_THE_WAY" :key="w.kind" :value="w.kind">
                 <template #label>
@@ -673,11 +698,22 @@ function takeUp(id) {
               </v-radio-group>
             </template>
           </template>
-          <template v-else-if="question === 'way'">
-            <p class="goals__q">{{ chosenWay.name }}</p>
-            <p v-if="chosenWay.about" class="goals__about">{{ chosenWay.about }}</p>
-            <p v-for="g in wayGiven" :key="g.name" class="goals__about">Starts from: {{ g.items.map((x) => `“${x}”`).join(", ") }}</p>
-            <p class="goals__about">When it’s done, what it gives comes back here.</p>
+          <!-- The strategies for what is in the way, each by its cue in my own voice; the ones that fit the step first. -->
+          <template v-else-if="question === 'how'">
+            <p class="goals__q">Which is closest?</p>
+            <v-radio-group v-model="wizard.how" hide-details class="goals__ways" aria-label="Ways to go about it">
+              <v-radio v-for="w in shownWays" :key="w.name" :value="String(wizard.ways.indexOf(w))">
+                <template #label>
+                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span>{{ w.name }}</span></span>
+                </template>
+              </v-radio>
+              <v-radio value="own">
+                <template #label>
+                  <span class="goals__choice"><strong>None of these</strong><span>I’ll say what I want to {{ wizard.kind === "find" ? "find out" : wizard.kind === "decide" ? "decide" : "make" }}</span></span>
+                </template>
+              </v-radio>
+            </v-radio-group>
+            <v-btn v-if="!wizard.more && wizard.ways.length > SHOWN" variant="text" size="small" prepend-icon="mdi-chevron-down" class="mt-1" @click="wizard.more = true">More ways ({{ wizard.ways.length - SHOWN }})</v-btn>
           </template>
           <template v-else>
             <p class="goals__q">I’ll go about it…</p>
@@ -832,8 +868,9 @@ function takeUp(id) {
 .goals__workout { margin: 6px 0 0 -8px; }
 .goals__from-link { color: rgb(var(--v-theme-primary)); }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
-.goals__part { margin: 0 0 8px; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .goals__waiting { color: rgb(var(--v-theme-primary)); }
+.goals__how { margin: 2px 0 0 -8px; }
+.goals__how-text { margin: 0 0 4px; }
 .goals__hint { margin: 4px 0 0; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); overflow-wrap: anywhere; }
 .goals__given { margin-top: 10px; }
 .goals__given .goals__label { margin: 0 0 2px; }
