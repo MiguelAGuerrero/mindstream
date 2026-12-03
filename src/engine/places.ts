@@ -15,13 +15,21 @@
  */
 import type { Id } from './types';
 
-/** One place, as kept on a routine. */
-export interface RoutinePlace {
-  id: Id;
+/**
+ * A place: a pointer to a resource, by the person's name for it and where it is. The one shape every tool uses for a
+ * link (roadmap Revision 79): a routine's places, a reply's artifact link, ThinkPad's link on a passage. Each tool
+ * keeps its own copies and passes them as content; whether a Where opens is `openable`'s to say, nowhere else.
+ */
+export interface Place {
   /** What the person calls it ("Product design"). */
   name: string;
   /** A pasted address or plain words ("left shelf, the grey one"). */
   where: string;
+}
+
+/** One place, as kept on a routine. */
+export interface RoutinePlace extends Place {
+  id: Id;
 }
 
 /** A place as shown: `href` (the address to open) and `host` ("notion.so") only when it may be opened. */
@@ -32,6 +40,16 @@ export interface PlaceShown extends RoutinePlace {
 
 /** Words as kept: the spaces around them gone, runs of white space inside one space. */
 export const tidyPlaceText = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** What was given read as a place: its Where tidied (needed), its name tidied (the Where when it has none). Undefined when it is not one. */
+export function asPlace(raw: unknown): Place | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const where = typeof r.where === 'string' ? tidyPlaceText(r.where) : '';
+  if (!where) return undefined;
+  const name = typeof r.name === 'string' ? tidyPlaceText(r.name) : '';
+  return { name: name || where, where };
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 /** An entry this version reads as a place: an id, a name and a where, each text. */

@@ -108,7 +108,10 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
 function normalizeLink(value) {
   if (!value || typeof value !== "object") return null;
   if (value.kind === "url" && typeof value.href === "string" && /^https?:\/\//i.test(value.href)) {
-    return { kind: "url", href: value.href };
+    // A place (Revision 79): a link stored before it had a name is named by its address.
+    const text = (v) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim() : "");
+    const where = text(value.where) || value.href;
+    return { kind: "url", href: value.href, name: text(value.name) || where, where };
   }
   if (value.kind === "passage" && typeof value.ideaId === "string" && typeof value.snapshot === "string") {
     return {

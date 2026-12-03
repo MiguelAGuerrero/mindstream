@@ -26,6 +26,7 @@
 import { boardText, boardItems } from "./synthesisBoard";
 import { INTENT_CLASSES, ANNOTATION_TAG_LIST } from "../moves";
 import { formTextFromSteps } from "./formFromSteps";
+import { asPlace, openable } from "../../engine/places";
 import {
   ideasToText,
   syncIdeasFromNodes,
@@ -1537,7 +1538,6 @@ export function leaveReflect(pad, { padLocator = null } = {}, { now, makeId } = 
 // URL links out as Markdown when text leaves the pad.
 // ---------------------------------------------------------------------------
 
-const URL_PATTERN = /^https?:\/\/[^\s]+$/i;
 
 function overlaps(a, b) {
   return a.selectionStart < b.selectionEnd && b.selectionStart < a.selectionEnd;
@@ -1560,17 +1560,21 @@ function withAnnotation(pad, padLocator, doc, annotation, { now }) {
   return withPad(pad, padLocator, { ...doc, annotations: [...(doc.annotations ?? []), annotation] }, { now });
 }
 
-/** Attach a URL to a passage (a document action; opens nothing). */
-export function addLink(pad, { padLocator = null, selectionStart, selectionEnd, selectedText, href } = {}, { now, makeId } = {}) {
+/**
+ * Attach a place to a passage (a document action; opens nothing). A place is the shared shape, a name and a where
+ * (src/engine/places.ts); `href` is the address its one rule would open. Only a where that opens is taken here.
+ */
+export function addLink(pad, { padLocator = null, selectionStart, selectionEnd, selectedText, href, name, where } = {}, { now, makeId } = {}) {
   if (!pad) return pad;
   const doc = padForThread(pad, padLocator);
   if (!doc) return pad;
-  const url = typeof href === "string" ? href.trim() : "";
-  if (!URL_PATTERN.test(url)) return pad;
+  const place = asPlace({ name, where: typeof where === "string" && where.trim() ? where : href });
+  const url = place ? openable(place.where) : undefined;
+  if (!url) return pad;
   const span = rangeIn(doc, { selectionStart, selectionEnd, selectedText });
   if (!span) return pad;
   return withAnnotation(pad, padLocator, doc, {
-    id: makeId("ann"), ...span, stepId: null, createdAt: now, link: { kind: "url", href: url },
+    id: makeId("ann"), ...span, stepId: null, createdAt: now, link: { kind: "url", href: url, name: place.name, where: place.where },
   }, { now });
 }
 
@@ -1641,7 +1645,7 @@ export function linksAt(pad, padLocator = null) {
         selectionStart: a.selectionStart, selectionEnd: a.selectionEnd, selectedText: a.selectedText ?? "",
         lostAnchor: a.lost === true,
       };
-      if (a.link.kind === "url") return { ...base, href: a.link.href };
+      if (a.link.kind === "url") return { ...base, href: a.link.href, name: a.link.name ?? a.link.href, where: a.link.where ?? a.link.href };
       const target = ideasFor(a.link).find((i) => i.id === a.link.ideaId);
       return {
         ...base,
