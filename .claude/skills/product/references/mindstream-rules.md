@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 76 and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 79 and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -114,6 +114,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **"Resolve", not "Complete".** A resolution means understanding was reached, even with room for doubt. Both tools now say Resolve (runner: `resolveFocus`). The stored ThinkPad field `completedAt` keeps its name on purpose; renaming it would need a migration.
 - **Tags do not start workflows.** Question, Expand and Flag open a plain sub-pad and offer shortcuts to workflows. No workflow is bound to a tag or a type of move.
 - **A level ends in a call or a sharper question.** A sharper question is a legitimate result.
+- **A move is a pipe** (Revision 79, Miguel; decided, not built). A text routine run on a passage inside ThinkPad: guided prompts, each answer leading to the next, text in and different text out; the output is the routine's last step. Thinking that is only writing is a pipe in ThinkPad; work beyond writing goes to Focus. Still proposed: only the output resolves up, replace or beside, the tags as the reason for drilling, and the revision of "tags do not start workflows" above.
 - **Open-item gate.** A level cannot resolve while moves started there are undecided. Each is addressed, accepted as a stated caveat, lifted to an ancestor, or parked. Built in ThinkPad.
 - **Steps declare what they produce:** text or an action. ThinkPad accepts a set of steps only if all produce text; the runner accepts any. A step may also carry `expects: "decide"` (written `"call"` before Revision 45; both are read) with `options`: a decision step, finished by choosing an output (Revision 8).
 - **A workflow is only its steps** (a routine since Revision 46: its steps, its gap line and its version). No workflow-level notes; notes belong to the run. A run shows as one outline: its name once, its steps indented by level, the step it is on opened in place as the card (Revision 60, replacing Revision 8's card-plus-side-panel; settled by Miguel). Breaking down your own focus makes its steps the run's own, one level.
