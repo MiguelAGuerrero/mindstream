@@ -17,11 +17,6 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const thinkPadBlockActionsKey = new PluginKey("thinkPadBlockActions");
 
-const TAG_CONFIG = [
-  { tag: "question", glyph: "?", label: "Question", title: "Question — I'm uncertain about this" },
-  { tag: "expand",   glyph: "!", label: "Expand",   title: "Expand — this needs more thought" },
-  { tag: "converge", glyph: "⚑", label: "Flag",     title: "Flag — resolved or decided" },
-];
 
 function makeGlyphBtn(className, dataTag, title, glyph, label) {
   const btn = document.createElement("button");
@@ -42,7 +37,7 @@ function makeGlyphBtn(className, dataTag, title, glyph, label) {
 
 /** Build the inline widget DOM for one block. Vanilla DOM — no Vue. */
 function createBlockWidget(state, onBlockAction) {
-  const { nodeId, text, drill } = state;
+  const { nodeId, text, drill, moves = [] } = state;
 
   const root = document.createElement("span");
   root.className = "thinkpad-block-actions";
@@ -62,12 +57,12 @@ function createBlockWidget(state, onBlockAction) {
     );
     root.appendChild(btn);
   } else {
-    // No drill yet: show the three stance buttons.
-    for (const { tag, glyph, label, title } of TAG_CONFIG) {
+    // No drill yet: one button per move on offer (a tag that runs a routine).
+    for (const { tag, glyph, label } of moves) {
       const btn = makeGlyphBtn(
         `thinkpad-block-action thinkpad-block-action--${tag}`,
         tag,
-        title,
+        `${label}: work this paragraph through its routine`,
         glyph,
         label,
       );

@@ -67,14 +67,14 @@ import {
 } from "../domain/padDomain";
 import { answerMove as answerMoveOnPad, removeMove as removeMoveOnPad } from "../domain/moveCards";
 import { buildPadSnapshot, normalizePadRecord } from "../domain/padPersistenceMapper";
-import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap } from "../domain/tagShortcuts";
+import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap, withShippedMoves, movesOf } from "../domain/tagShortcuts";
 import { revisionHistory } from "../domain/revisionHistory";
 import { boardMaterial } from "../domain/synthesisBoard";
 
 // ThinkPad's own copy of the per-tag shortcuts (Revision 29), in this browser.
 const SHORTCUTS_KEY = "mindstream.thinkpad.tagShortcuts";
 function readShortcuts() {
-  try { return normalizeTagShortcuts(JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? "{}")); } catch { return {}; }
+  try { return withShippedMoves(normalizeTagShortcuts(JSON.parse(localStorage.getItem(SHORTCUTS_KEY) ?? "{}"))); } catch { return withShippedMoves({}); }
 }
 function writeShortcuts(map) {
   try { localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(map)); } catch { /* storage unavailable: keep in memory */ }
@@ -127,7 +127,7 @@ export const usePadStore = defineStore("pad", {
     studyTarget: null,
     // Per-tag workflow shortcuts (Revision 29), and the workflow last written
     // into a thread through "Workflow", so it can be offered as the shortcut.
-    tagShortcuts: typeof localStorage === "undefined" ? {} : readShortcuts(),
+    tagShortcuts: typeof localStorage === "undefined" ? withShippedMoves({}) : readShortcuts(),
     lastSlot: null,
   }),
 
@@ -197,6 +197,11 @@ export const usePadStore = defineStore("pad", {
 
     stagedOutputs() {
       return this.viewPad?.staged ?? [];
+    },
+
+    /** The moves on offer at a passage: each tag that has a routine (Revision 79). */
+    moves() {
+      return movesOf(this.tagShortcuts);
     },
 
     /** Whether the surface is a synthesis thread (Revisions 19-22). */
@@ -501,8 +506,9 @@ export const usePadStore = defineStore("pad", {
 
     /** Remove the shortcut declared for `tag`. */
     clearTagShortcut(tag) {
-      const next = clearTagShortcutInMap(this.tagShortcuts, tag);
-      if (next === this.tagShortcuts) return;
+      // Taking the person's own routine off a tag brings back the shipped one, if the tag ships with one.
+      const next = withShippedMoves(clearTagShortcutInMap(this.tagShortcuts, tag));
+      if (JSON.stringify(next) === JSON.stringify(this.tagShortcuts)) return;
       this.tagShortcuts = next;
       if (typeof localStorage !== "undefined") writeShortcuts(next);
     },

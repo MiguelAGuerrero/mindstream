@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut } from "./tagShortcuts";
+import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut, withShippedMoves, isShippedMove, movesOf, SHIPPED_MOVES } from "./tagShortcuts";
 
 const doubt = { label: "Doubt it", steps: [{ prompt: "What would make this false?" }, { prompt: "  " }] };
 
@@ -39,5 +39,31 @@ describe("tag shortcuts", () => {
   it('reads a stored decision step under the old marker ("call") and keeps it under the new one ("decide")', () => {
     const stored = { question: { label: "Pick", steps: [{ prompt: "Which?", expects: "call", options: ["a"] }] } };
     expect(normalizeTagShortcuts(stored).question.steps).toEqual([{ prompt: "Which?", produces: "text", expects: "decide", options: ["a"] }]);
+  });
+});
+
+describe("moves: a tag that runs a routine (Revision 79)", () => {
+  it("ships Doubt with a routine and nothing for Expand or Flag", () => {
+    const map = withShippedMoves({});
+    expect(Object.keys(map)).toEqual(["question"]);
+    expect(map.question.label).toBe("Doubt");
+    expect(map.question.steps.map((s) => s.prompt)).toEqual(SHIPPED_MOVES.question.steps.map((s) => s.prompt));
+  });
+
+  it("offers only the tags that have a routine, named by it", () => {
+    expect(movesOf(withShippedMoves({})).map((m) => [m.tag, m.label, m.glyph])).toEqual([["question", "Doubt", "?"]]);
+    const mine = setTagShortcut(withShippedMoves({}), "expand", { label: "Say more", steps: [{ prompt: "And then?" }] });
+    expect(movesOf(mine).map((m) => m.label)).toEqual(["Doubt", "Say more"]);
+    expect(movesOf({})).toEqual([]);
+  });
+
+  it("lets the person's own routine replace the shipped one, and brings the shipped one back when theirs is removed", () => {
+    const mine = setTagShortcut(withShippedMoves({}), "question", { label: "My doubt", steps: [{ prompt: "Why?" }] });
+    expect(mine.question.label).toBe("My doubt");
+    expect(isShippedMove(mine, "question")).toBe(false);
+    const back = withShippedMoves(clearTagShortcut(mine, "question"));
+    expect(back.question.label).toBe("Doubt");
+    expect(isShippedMove(back, "question")).toBe(true);
+    expect(isShippedMove(back, "expand")).toBe(false);
   });
 });

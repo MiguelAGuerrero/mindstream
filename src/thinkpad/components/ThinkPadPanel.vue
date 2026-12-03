@@ -60,6 +60,8 @@ const props = defineProps({
    * popover offers "Re-open" for any span that already has a drill.
    */
   drillThreads: { type: Array, default: () => [] },
+  /** The moves on offer at a passage: [{ tag, label, glyph }], each a tag that runs a routine. */
+  moves: { type: Array, default: () => [] },
   /** Candidate spans from parseBlocks — painted as clickable suggestion handles in
    *  cultivate mode. Each entry: { id, start, end, text }. Empty outside cultivate. */
   candidateSpans: { type: Array, default: () => [] },
@@ -192,7 +194,7 @@ const blockStates = computed(() => {
     docIdeas.value,
     props.thinkPad?.annotations ?? [],
     props.drillThreads ?? [],
-  );
+  ).map((b) => ({ ...b, moves: props.moves }));
 });
 
 const gutterRows = computed(() => {
@@ -1277,31 +1279,16 @@ defineExpose({ flushText, dismissSelection });
 
         <div class="thinkpad-mini-picker__glyphs">
           <button
+            v-for="m in moves"
+            :key="m.tag"
             type="button"
-            class="thinkpad-tag-btn thinkpad-tag-btn--question"
-            title="Question — I'm uncertain about this"
-            aria-label="Question"
-            @click="drillWithTag('question')"
+            :class="['thinkpad-tag-btn', `thinkpad-tag-btn--${m.tag}`]"
+            :title="`${m.label}: work this passage through its routine`"
+            :aria-label="m.label"
+            @click="drillWithTag(m.tag)"
           >
-            <span class="thinkpad-tag-glyph">?</span>
-          </button>
-          <button
-            type="button"
-            class="thinkpad-tag-btn thinkpad-tag-btn--expand"
-            title="Expand — this needs more thought"
-            aria-label="Expand"
-            @click="drillWithTag('expand')"
-          >
-            <span class="thinkpad-tag-glyph">!</span>
-          </button>
-          <button
-            type="button"
-            class="thinkpad-tag-btn thinkpad-tag-btn--converge"
-            title="Flag — resolved or decided"
-            aria-label="Flag"
-            @click="drillWithTag('converge')"
-          >
-            <span class="thinkpad-tag-glyph">⚑</span>
+            <span class="thinkpad-tag-glyph">{{ m.glyph }}</span>
+            <span class="thinkpad-tag-name">{{ m.label }}</span>
           </button>
           <button
             type="button"
@@ -1356,28 +1343,14 @@ defineExpose({ flushText, dismissSelection });
         @mouseleave="scheduleHoverHide"
       >
         <button
+          v-for="m in moves"
+          :key="m.tag"
           type="button"
-          class="thinkpad-tag-btn thinkpad-tag-btn--question thinkpad-tag-btn--sm"
-          title="Question"
-          @click="changeAnnotationTag('question')"
+          :class="['thinkpad-tag-btn', `thinkpad-tag-btn--${m.tag}`, 'thinkpad-tag-btn--sm']"
+          :title="m.label"
+          @click="changeAnnotationTag(m.tag)"
         >
-          <span class="thinkpad-tag-glyph">?</span>
-        </button>
-        <button
-          type="button"
-          class="thinkpad-tag-btn thinkpad-tag-btn--expand thinkpad-tag-btn--sm"
-          title="Expand"
-          @click="changeAnnotationTag('expand')"
-        >
-          <span class="thinkpad-tag-glyph">!</span>
-        </button>
-        <button
-          type="button"
-          class="thinkpad-tag-btn thinkpad-tag-btn--converge thinkpad-tag-btn--sm"
-          title="Flag"
-          @click="changeAnnotationTag('converge')"
-        >
-          <span class="thinkpad-tag-glyph">⚑</span>
+          <span class="thinkpad-tag-glyph">{{ m.glyph }}</span>
         </button>
         <div class="thinkpad-mini-picker__sep thinkpad-mini-picker__sep--v" />
         <button
@@ -1920,6 +1893,11 @@ defineExpose({ flushText, dismissSelection });
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
   flex-shrink: 0;
+}
+
+.thinkpad-tag-name {
+  font-size: 0.875rem;
+  margin-inline-start: 6px;
 }
 
 .thinkpad-tag-btn--sm {

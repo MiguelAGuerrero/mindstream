@@ -112,7 +112,10 @@ export function useThinkPadSurface() {
     const ann = (padForThread(pad, parentLocator)?.annotations ?? []).find((a) => a.id === anchor.annotationId);
     return ann ? { annotationId: ann.id, padLocator: parentLocator, tag: ann.tag ?? null } : null;
   });
-  const tagChoices = ANNOTATION_TAG_LIST.map((id) => ({ id, ...ANNOTATION_TAG_DISPLAY[id] }));
+  // A tag is offered when it is a move (it runs a routine); a tag this thread already has stays, so it can be taken off.
+  const tagChoices = computed(() => ANNOTATION_TAG_LIST
+    .filter((id) => padStore.tagShortcuts?.[id] || currentAnchor.value?.tag === id)
+    .map((id) => ({ id, ...ANNOTATION_TAG_DISPLAY[id], label: padStore.tagShortcuts?.[id]?.label ?? ANNOTATION_TAG_DISPLAY[id].label })));
   function setCurrentTag(tag) {
     const a = currentAnchor.value;
     if (!a) return;

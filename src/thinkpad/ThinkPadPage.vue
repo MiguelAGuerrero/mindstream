@@ -10,6 +10,7 @@ import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
 import SynthesisBoard from "./components/SynthesisBoard.vue";
+import { isShippedMove } from "./domain/tagShortcuts";
 import RoutineView from "../views/RoutineView.vue";
 import { arrange, viewById } from "../views/views.js";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
@@ -86,7 +87,7 @@ const showRoutineView = computed(() => routineViewOn.value && !routineAsText.val
 
 // An empty thread offers a routine to work the passage through (Revision 79): the ones ThinkPad has kept run in one
 // tap, and any other is chosen from whichever tool keeps routines. It goes away once there is writing or a routine.
-const keptRoutines = computed(() => Object.entries(padStore.tagShortcuts ?? {}).map(([tag, r]) => ({ tag, label: r.label })));
+const keptRoutines = computed(() => padStore.moves);
 const showRoutineOffer = computed(() => (
   !surface.isAtRoot && !padStore.routineHere && !padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView
   && !(padStore.viewPad?.text ?? "").trim() && (keptRoutines.value.length > 0 || workflowSlot.canUseWorkflow.value)
@@ -217,7 +218,7 @@ const sendText = ref("");
 const quoteExpanded = ref(false);
 watch(() => surface.surfaceHead, () => { quoteExpanded.value = false; });
 const workflowSlot = useWorkflowSlot();
-const tagLabel = (tag) => ({ question: "Question", expand: "Expand", converge: "Flag" })[tag] ?? tag;
+const tagLabel = (tag) => ({ question: "Doubt", expand: "Expand", converge: "Flag" })[tag] ?? tag;
 const viewingLinkId = ref(null);
 
 watch(
@@ -588,6 +589,7 @@ watch(
                     :read-only="reflect.isDraftFrozen || padStore.isDraftHistoryView"
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
                     :thread-menu="!moveCardsOn"
+                    :moves="padStore.moves"
 
                     @update:text="surface.handleThinkPadTextUpdate"
                     @update:title="surface.handleSurfaceTitleUpdate"
@@ -658,7 +660,7 @@ watch(
                       </button>
                       <!-- A declared shortcut can be taken off again. -->
                       <button
-                        v-if="!surface.isAtRoot && surface.currentAnchor?.tag && padStore.tagShortcuts[surface.currentAnchor.tag] && !padStore.isDraftHistoryView"
+                        v-if="!surface.isAtRoot && surface.currentAnchor?.tag && padStore.tagShortcuts[surface.currentAnchor.tag] && !isShippedMove(padStore.tagShortcuts, surface.currentAnchor.tag) && !padStore.isDraftHistoryView"
                         type="button"
                         class="thinkpad-bar-action thinkpad-bar-action--quiet"
                         :title="`Remove the ${tagLabel(surface.currentAnchor.tag)} shortcut`"
