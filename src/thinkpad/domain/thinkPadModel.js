@@ -27,6 +27,9 @@ import { boardText, boardItems } from "./synthesisBoard";
 import { INTENT_CLASSES, ANNOTATION_TAG_LIST } from "../moves";
 import { formTextFromSteps } from "./formFromSteps";
 import { asPlace, openable } from "../../engine/places";
+import { cleanSteps } from "../../handoff/steps.js";
+import { readRoutineText, resultOf, setAnswer } from "../../views/routineText.js";
+import { fit, preferredView, viewById, viewsThatFit } from "../../views/views.js";
 import {
   ideasToText,
   syncIdeasFromNodes,
@@ -2207,11 +2210,73 @@ export function applySlot(pad, { handoffId, steps } = {}, { now, makeId } = {}) 
 export function writeStepsInto(pad, { threadId, steps } = {}, { now, makeId } = {}) {
   let next = pad;
   const doc = padForThread(next, threadId);
-  const form = formTextFromSteps(steps);
+  // Written from the steps as they are kept (prompts tidied and capped), so the thread's routine reads its own text.
+  const kept = cleanSteps(steps);
+  const form = formTextFromSteps(kept.length ? kept : steps);
   if (!doc || !form || !threadId) return next;
   if (doc.phase === "cultivate") next = leaveReflect(next, { padLocator: threadId }, { now, makeId });
   const before = (padForThread(next, threadId)?.text ?? "").trim();
-  return setPadText(next, { padLocator: threadId, text: before ? `${before}\n\n${form}` : form }, { now, makeId });
+  next = setPadText(next, { padLocator: threadId, text: before ? `${before}\n\n${form}` : form }, { now, makeId });
+  return rememberRoutine(next, threadId, steps, { now });
+}
+
+// ---------------------------------------------------------------------------
+// A routine run in a thread, shown through a view (roadmap Revision 79;
+// docs/views-and-document-surface-proposal.md §4). The thread remembers the
+// steps written into it (its own copy) and the view it shows through. The
+// thread's text stays the source of truth: a view reads it and writes answers
+// back as text (src/views/). The last step's answer is the result. Nothing new
+// is started: this is a thread on a passage, ended as any thread is.
+// ---------------------------------------------------------------------------
+
+function rememberRoutine(pad, threadId, steps, { now } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const added = cleanSteps(steps);
+  if (!thread || !added.length) return pad;
+  const routine = { given: !!thread.parentAnchor, steps: cleanSteps([...(thread.routine?.steps ?? []), ...added]) };
+  const view = viewById(thread.view) && fit(viewById(thread.view), routine).ok ? thread.view : preferredView(routine).id;
+  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, routine, view })), { now });
+}
+
+/**
+ * The routine a thread is running: `{ routine, view, views, given, matched, result }`, or null for a plain thread.
+ * `given` is the passage it was called on; `views` the ids of the views it fits; `matched` whether the text still
+ * holds its headings; `result` the last step's answer ("" until there is one).
+ */
+export function routineAt(pad, threadId) {
+  const thread = findThreadById(pad, threadId);
+  const routine = thread?.routine;
+  if (!routine?.steps?.length) return null;
+  const anchor = thread.parentAnchor;
+  const parentDoc = anchor ? padForThread(pad, anchor.parentFrameId ?? null) : null;
+  const ann = (parentDoc?.annotations ?? []).find((a) => a.id === anchor?.annotationId);
+  const text = padForThread(pad, threadId)?.text ?? "";
+  return {
+    routine,
+    view: viewById(thread.view) ? thread.view : preferredView(routine).id,
+    views: viewsThatFit(routine).map((v) => v.id),
+    given: ann?.originalText ?? ann?.selectedText ?? "",
+    matched: readRoutineText(text, routine.steps).matched,
+    result: resultOf(text, routine.steps),
+  };
+}
+
+/** Show a routine thread through another view it fits. Same ref for a plain thread, a view it does not fit, or no change. */
+export function setThreadView(pad, { threadId, view } = {}, { now } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const v = viewById(view);
+  if (!thread?.routine || !v || !fit(v, thread.routine).ok || thread.view === v.id) return pad;
+  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, view: v.id })), { now });
+}
+
+/** Write one step's answer into the thread's text, under its prompt. Same ref when nothing changes. */
+export function setRoutineAnswer(pad, { threadId, index, answer } = {}, { now, makeId } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const doc = thread?.routine ? padForThread(pad, threadId) : null;
+  if (!doc) return pad;
+  const text = setAnswer(doc.text ?? "", thread.routine.steps, index, answer);
+  if (text === (doc.text ?? "")) return pad;
+  return setPadText(pad, { padLocator: threadId, text }, { now, makeId });
 }
 
 

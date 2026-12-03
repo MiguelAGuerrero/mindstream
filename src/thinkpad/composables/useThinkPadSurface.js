@@ -243,7 +243,8 @@ export function useThinkPadSurface() {
   function handleResolve() {
     const head = padStore.surfaceHead;
     // A synthesis board's thesis is its result (Revision 56), written before Resolve.
-    const thesis = (padStore.synthesisThread?.thesisDraft ?? "").trim();
+    // A routine's last step is its result (Revision 79): only that goes up, the rest stays as the thread's working.
+    const thesis = (padStore.synthesisThread?.thesisDraft ?? "").trim() || (padStore.routineHere?.result ?? "").trim();
     if (typeof head !== "string" || !head || (!canResolve.value && !thesis)) return;
     // The open-item gate first: every move started here must be decided.
     if (openItems.value.length) {

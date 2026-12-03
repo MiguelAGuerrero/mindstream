@@ -73,6 +73,11 @@ export function viewsThatFit(routine) {
   return LIST.filter((v) => fit(v, routine).ok);
 }
 
+/** The view a routine opens in when none was chosen: the first that arranges it (not Line) and fits, else Line. */
+export function preferredView(routine) {
+  return LIST.find((v) => v !== VIEWS.line && fit(v, routine).ok) ?? VIEWS.line;
+}
+
 /**
  * A view laid over a thread's text: `{ ok: true, slots: [{ id, label, items }] }`, each item
  * `{ from, prompt, text, editable, result }`; or `{ ok: false, reason }` when the routine does not fit, or the text

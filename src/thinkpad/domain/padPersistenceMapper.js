@@ -26,6 +26,7 @@
 import { INTENT_CLASSES } from "../moves";
 import { ideasFromText, ideasToText } from "./ideas";
 import { DISPOSITION_KINDS } from "./thinkPadModel";
+import { cleanSteps } from "../../handoff/steps.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -102,6 +103,15 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     ...(Array.isArray(value.caveats) && value.caveats.length
       ? { caveats: value.caveats.filter((c) => typeof c === "string" && c.trim()) }
       : {}),
+  };
+}
+
+function normalizeRoutine(thread) {
+  const steps = cleanSteps(thread?.routine?.steps);
+  if (!steps.length) return {};
+  return {
+    routine: { given: thread.routine.given === true, steps },
+    ...(typeof thread.view === "string" && thread.view ? { view: thread.view } : {}),
   };
 }
 
@@ -297,6 +307,8 @@ function normalizeThread(value, { now } = {}) {
     ...(value.synthesis === true ? { synthesis: true } : {}),
     // The thesis being written on a synthesis board (Revision 56).
     ...(value.synthesis === true && typeof value.thesisDraft === "string" && value.thesisDraft ? { thesisDraft: value.thesisDraft } : {}),
+    // The routine a thread is running and the view it shows through (Revision 79). A thread saved before has neither.
+    ...normalizeRoutine(value),
   };
 }
 

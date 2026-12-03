@@ -132,6 +132,61 @@ const FLOWS = {
     check((await page.locator(".ProseMirror").innerText()).includes("Some words."), "the pad did not open with its words");
   },
 
+  // Revision 79: a routine run in a thread shows through a view; only its last answer comes back; left halfway it is
+  // an ordinary thread, kept across a reload and ended from Home.
+  "a routine in a thread shows side by side, is kept when left halfway, and only its result comes back": async (page) => {
+    await padWithThread(page, { write: "" });
+    await tap(page, page.getByTitle(/^Use a routine here/));
+    await tap(page, page.locator(".rt-pick__item", { hasText: "Clarify the problem" }).locator("label").first());
+    await tap(page, page.getByRole("button", { name: "Use this routine" }));
+    const view = page.locator(".rview");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    check(await view.locator(".rview__slot--left .rview__given").count() === 1, "the passage is not in the left place");
+    check((await view.locator(".rview__slot--left .rview__given").innerText()).includes("stalled"), "the left place does not hold the passage");
+    check(await view.locator(".rview__slot--right textarea").count() === 1, "the first answer is not in the right place");
+    const fields = await view.locator("textarea").count();
+    check(fields >= 2 && await view.locator(".rview__slot--under textarea").count() === fields - 1, "the other answers are not underneath");
+    const left = await view.locator(".rview__slot--left").boundingBox();
+    const right = await view.locator(".rview__slot--right").boundingBox();
+    check(left && right && right.x >= left.x + left.width - 1 && right.x + right.width <= 391, "the two places are not side by side within the phone's width");
+
+    // Start, then walk away: one field filled.
+    await tap(page, view.locator("textarea").first());
+    await page.keyboard.type("Some weeks I did add weight.");
+    await page.waitForTimeout(500);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    await page.reload();
+    await page.waitForTimeout(1000);
+    await goHome(page);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    check((await view.locator("textarea").first().inputValue()) === "Some weeks I did add weight.", "the answer was not kept across a reload");
+
+    // The same thread as text, and back; another view, and back.
+    await tap(page, view.getByRole("button", { name: "Text" }));
+    await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".ProseMirror").innerText()).includes("Some weeks I did add weight."), "the text does not hold the answer");
+    await tap(page, page.getByTitle("Show this routine through its view"));
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, view.getByRole("button", { name: "Line" }));
+    check(await view.locator("textarea").count() === fields && !(await view.locator(".rview__slot--right").count()), "Line does not show the answers one after another");
+    await tap(page, view.getByRole("button", { name: "Side by side" }));
+    check(await view.locator(".rview__slot--right textarea").count() === 1, "Side by side did not come back");
+
+    // Finish: the last answer is the result, and only it goes up.
+    check(await view.locator(".rview__item--result textarea").count() === 1, "the last step is not marked as the result");
+    await tap(page, view.locator(".rview__item--result textarea"));
+    await page.keyboard.type("The plan is fine; my sleep is not.");
+    await page.waitForTimeout(500);
+    await tap(page, page.getByRole("button", { name: "Resolve", exact: true }));
+    await page.waitForTimeout(900);
+    const body = await page.locator("body").innerText();
+    check(body.includes("The plan is fine; my sleep is not."), "the result did not come back to the page");
+    check(!body.includes("Some weeks I did add weight."), "the working came back with the result");
+  },
+
   "a thread left unfinished can be set aside from Home": async (page) => {
     await padWithThread(page);
     await goHome(page);

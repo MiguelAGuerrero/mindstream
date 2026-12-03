@@ -48,6 +48,9 @@ import {
   applySlot as applySlotOnPad,
   dropSlot as dropSlotOnPad,
   writeStepsInto as writeStepsIntoOnPad,
+  routineAt as routineAtOnPad,
+  setThreadView as setThreadViewOnPad,
+  setRoutineAnswer as setRoutineAnswerOnPad,
   landReplyInto as landReplyIntoOnPad,
   withCaveats as withCaveatsOnPad,
   openLoopsFor as openLoopsForPad,
@@ -197,6 +200,11 @@ export const usePadStore = defineStore("pad", {
     },
 
     /** Whether the surface is a synthesis thread (Revisions 19-22). */
+    /** The routine the thread in view is running, with its view and result (Revision 79); null for a plain thread. */
+    routineHere() {
+      return this.currentPad && this.surfaceHead ? routineAtOnPad(this.currentPad, this.surfaceHead) : null;
+    },
+
     /** The synthesis thread on the surface (null when the surface is not one). */
     synthesisThread() {
       if (!this.isSynthesisSurface) return null;
@@ -514,6 +522,17 @@ export const usePadStore = defineStore("pad", {
       const shortcut = this.tagShortcuts?.[tag];
       if (!shortcut || !threadId) return;
       this._applyOnPad((pad, now) => writeStepsIntoOnPad(pad, { threadId, steps: shortcut.steps }, { now, makeId }));
+    },
+
+    /** A routine thread (Revision 79): show it through another view it fits; write one step's answer into its text. */
+    setThreadView({ view } = {}) {
+      const threadId = this.surfaceHead;
+      this._applyOnPad((pad, now) => setThreadViewOnPad(pad, { threadId, view }, { now }));
+    },
+
+    setRoutineAnswer({ index, answer } = {}) {
+      const threadId = this.surfaceHead;
+      this._applyOnPad((pad, now) => setRoutineAnswerOnPad(pad, { threadId, index, answer }, { now, makeId }));
     },
 
     /** Open (or return to) the synthesis of the surface level, and go into it. */

@@ -10,6 +10,8 @@ import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
 import SynthesisBoard from "./components/SynthesisBoard.vue";
+import RoutineView from "../views/RoutineView.vue";
+import { arrange, viewById } from "../views/views.js";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -68,6 +70,19 @@ const focusHandoff = useFocusHandoff({ surface, currentContext });
 // A synthesis opens as a board of the draft's ideas (Revision 56); "Text" shows its text.
 const synthView = ref("board");
 const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
+
+// A routine in a thread shows through its view (Revision 79); "Text" shows the thread's text, which the view arranges.
+const routineAsText = ref(false);
+watch(() => surface.surfaceHead, () => { routineAsText.value = false; });
+const routineArranged = computed(() => {
+  const r = padStore.routineHere;
+  if (!r || !r.matched || padStore.isSynthesisSurface) return null;
+  const arranged = arrange(viewById(r.view), r.routine, { given: r.given, text: padStore.viewPad?.text ?? "" });
+  return arranged.ok ? arranged : null;
+});
+const routineViews = computed(() => (padStore.routineHere?.views ?? []).map((id) => viewById(id)).filter(Boolean));
+const routineViewOn = computed(() => !!routineArranged.value && !isDraftFrozen.value && !padStore.isDraftHistoryView);
+const showRoutineView = computed(() => routineViewOn.value && !routineAsText.value);
 
 // In Reflect, the moves of this level show as comment-style cards: beside the
 // page on desktop, in a bottom sheet on phones (which have no margin).
@@ -532,6 +547,16 @@ watch(
                     @thesis="(text) => padStore.setSynthesisThesis({ text })"
                     @text="synthView = 'text'"
                   />
+                  <RoutineView
+                    v-else-if="showRoutineView"
+                    class="thinkpad-page__panel"
+                    :arranged="routineArranged"
+                    :view="padStore.routineHere.view"
+                    :views="routineViews"
+                    @answer="(a) => padStore.setRoutineAnswer(a)"
+                    @view="(view) => padStore.setThreadView({ view })"
+                    @text="routineAsText = true"
+                  />
                   <ThinkPadPanel
                     v-else
                     :key="`${currentContext.id}:${surface.surfaceHead ?? 'root'}:${padStore.viewingDraftN ?? 'live'}`"
@@ -648,6 +673,17 @@ watch(
                       >
                         <v-icon icon="mdi-format-list-numbered" size="14" />
                         <span>Routine</span>
+                      </button>
+                      <!-- A routine thread read as text: the way back to its view. -->
+                      <button
+                        v-if="routineViewOn && routineAsText"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        title="Show this routine through its view"
+                        @click="routineAsText = false"
+                      >
+                        <v-icon icon="mdi-view-split-vertical" size="14" />
+                        <span>View</span>
                       </button>
                       <button
                         v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"

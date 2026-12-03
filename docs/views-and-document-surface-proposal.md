@@ -1,6 +1,6 @@
 # Views, the document surface, and what remains of ThinkPad
 
-**Status:** proposal, 2026-12-03. Nothing here is built. It follows roadmap Revision 79.
+**Status:** proposal, 2026-12-03, following roadmap Revision 79. Slices 1 and 2 of §7 are built on the branch (see the roadmap's Revision 79 for exactly what); slice 3, the surface, is not. Decision 1 of §8 was settled differently: a place is a shared shape, its attachment a mark, "needs a source" ThinkPad's.
 **Asked by Miguel:** draft how views would be put into ThinkPad and how the document surface would be taken out of it, then see what is left. If what is left matches the model of a tool, that is a reason to go ahead.
 
 ## 1. The answer first
