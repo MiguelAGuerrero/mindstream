@@ -3,8 +3,8 @@
 // Each tag (question / expand / converge) may have one workflow as its
 // shortcut. ThinkPad keeps its own copy, a label and the steps as content, so
 // it never reads the library; a newer declaration replaces the older one.
-// A shortcut is offered on a tagged thread and never applied by tagging alone
-// (decision 22).
+// Since Revision 79 a tag with a shortcut is a move: choosing it on a passage
+// opens the thread with the routine written in (this reverses decision 22).
 // ---------------------------------------------------------------------------
 import { ANNOTATION_TAG_LIST } from "../moves";
 import { DECIDE, isDecision } from "../../handoff/steps.js";

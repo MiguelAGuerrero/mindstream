@@ -216,6 +216,38 @@ const FLOWS = {
     check((await pickUp(page)).length === 0, "the row came back after a reload");
   },
 
+  // Revision 79: a tag that has a routine is a move. One tap on a passage opens the thread with the routine in it.
+  "a move with a routine runs in one tap, and left halfway it can be ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await page.evaluate(() => localStorage.setItem("mindstream.thinkpad.tagShortcuts", JSON.stringify({
+      question: { label: "Test it", steps: [{ prompt: "What goes against this?" }, { prompt: "So what I think now is" }] },
+    })));
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("One-tap move check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("I have stalled at the same weight for a month.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.getByRole("button", { name: "Question" }));
+    const view = page.locator(".rview");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    check((await view.innerText()).includes("What goes against this?"), "the move's routine is not in the thread");
+    check(await view.locator("textarea").count() === 2, "the routine's answers are not live fields");
+    check(!(await page.locator(".routine-offer").count()), "a routine is still offered in a thread that already runs one");
+    // Start, then walk away.
+    await tap(page, view.locator("textarea").first());
+    await page.keyboard.type("Some weeks I did add weight.");
+    await page.waitForTimeout(500);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    // A tag with no routine still only makes the move, as before.
+    await page.evaluate(() => localStorage.removeItem("mindstream.thinkpad.tagShortcuts"));
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });

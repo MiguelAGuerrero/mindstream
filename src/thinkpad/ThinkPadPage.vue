@@ -112,7 +112,13 @@ const activeMoveCss = computed(() => (activeMoveId.value && moveCardsOn.value
 
 // Picking a tag in Reflect makes the move and stays on the page, with its card
 // selected. "Thread" (no tag) still opens the thread's own page.
+// A tag that has a routine is a move (Revision 79): one tap opens the thread with the routine already in it.
 function onDrillSpan(payload) {
+  if (payload?.tag && padStore.tagShortcuts?.[payload.tag]) {
+    const made = surface.handleDrillIntoSpan(payload);
+    if (made) padStore.applyTagShortcut({ tag: payload.tag, threadId: made.id });
+    return;
+  }
   if (!payload?.tag || !moveCardsOn.value) { surface.handleDrillIntoSpan(payload); return; }
   const frame = surface.handleDrillIntoSpan({ ...payload, stay: true });
   const id = frame?.parentAnchor?.annotationId ?? null;
@@ -641,7 +647,7 @@ watch(
                       </button>
                       <!-- A tag's shortcut (Revision 29): one tap writes its steps in. -->
                       <button
-                        v-if="!surface.isAtRoot && surface.currentAnchor?.tag && padStore.tagShortcuts[surface.currentAnchor.tag] && !padStore.isDraftHistoryView"
+                        v-if="!surface.isAtRoot && !padStore.routineHere && !showRoutineOffer && surface.currentAnchor?.tag && padStore.tagShortcuts[surface.currentAnchor.tag] && !padStore.isDraftHistoryView"
                         type="button"
                         class="thinkpad-bar-action"
                         :title="`Use the ${tagLabel(surface.currentAnchor.tag)} shortcut: ${padStore.tagShortcuts[surface.currentAnchor.tag].label}`"
