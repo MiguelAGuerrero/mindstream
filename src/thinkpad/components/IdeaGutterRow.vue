@@ -186,7 +186,7 @@ onBeforeUnmount(() => {
 .thinkpad-idea-gutter-row__count {
   position: absolute;
   top: -4px;
-  right: -4px;
+  right: 0;
   min-width: 12px;
   height: 12px;
   padding: 0 3px;

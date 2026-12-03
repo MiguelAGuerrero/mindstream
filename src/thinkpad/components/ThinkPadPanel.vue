@@ -76,6 +76,13 @@ const emit = defineEmits(["update:text", "update:nodes", "update:title", "extrac
 
 const bodyRef = ref(null);
 const marginsRef = ref(null);
+// The page only ever scrolls up and down. A container with overflow-y:auto can
+// still be nudged sideways (a diagonal swipe, the caret or a selection handle),
+// which clips the left edge of the text; put it straight back.
+function pinLeft(e) {
+  const el = e.currentTarget;
+  if (el && el.scrollLeft !== 0) el.scrollLeft = 0;
+}
 const scrollRef = ref(null);
 const editorWrapRef = ref(null);
 const popoverRef = ref(null);
@@ -1165,10 +1172,10 @@ defineExpose({ flushText, dismissSelection });
       <slot name="bar-end" />
       </Teleport>
     </div>
-    <div ref="bodyRef" class="thinkpad-panel__body flex-grow-1">
+    <div ref="bodyRef" class="thinkpad-panel__body flex-grow-1" @scroll.passive="pinLeft">
       <!-- Margin frame: inset from the paper edge (card mode). Content scrolls inside
            __content only — the gutter is structural space, not padding on a scroller. -->
-      <div ref="marginsRef" class="thinkpad-panel__margins">
+      <div ref="marginsRef" class="thinkpad-panel__margins" @scroll.passive="pinLeft">
         <header ref="headerRef" class="thinkpad-panel__header" :class="{ 'thinkpad-panel__header--away': paged && page > 1 }">
           <!-- Title lives in the margin frame (not the scroller) so it stays aligned
                with the writing column and remains visible while the body scrolls. -->
@@ -1195,7 +1202,7 @@ defineExpose({ flushText, dismissSelection });
             {{ currentStepTitle }}
           </p>
         </header>
-        <div ref="scrollRef" class="thinkpad-panel__scroll" :style="pagedStyle">
+        <div ref="scrollRef" class="thinkpad-panel__scroll" :style="pagedStyle" @scroll.passive="pinLeft">
           <div
             ref="editorWrapRef"
             class="thinkpad-editor-wrap"
@@ -1548,7 +1555,9 @@ defineExpose({ flushText, dismissSelection });
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  touch-action: pan-y pinch-zoom;
 }
 
 /* Pull the scroller under the title band so content passes beneath its shadow. */
@@ -2202,7 +2211,9 @@ defineExpose({ flushText, dismissSelection });
    together instead of the text sliding under a fixed title (Revision 31). */
 @media (max-width: 600px) {
   .thinkpad-panel--card.thinkpad-panel--writing .thinkpad-panel__margins {
+    overflow-x: hidden;
     overflow-y: auto;
+    touch-action: pan-y pinch-zoom;
   }
   .thinkpad-panel--card.thinkpad-panel--writing .thinkpad-panel__scroll {
     flex: none;
