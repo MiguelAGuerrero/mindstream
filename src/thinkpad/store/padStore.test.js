@@ -165,6 +165,16 @@ describe("padStore", () => {
     expect(store.currentPad.title).toBe("A");
   });
 
+  it("closePad puts the open pad down without removing it", () => {
+    const store = usePadStore();
+    const pad = store.createNewPad({ title: "Kept" });
+    store.closePad();
+    expect(store.currentPadId).toBeNull();
+    expect(store.pads.map((p) => p.id)).toContain(pad.id);
+    // Coming back opens a blank pad (the document list), not the last one.
+    expect(store.ensureBlankPad().id).not.toBe(pad.id);
+  });
+
   it("deletePad removes from pool and updates active selection", () => {
     const store = usePadStore();
     const a = store.createNewPad({ title: "A" });

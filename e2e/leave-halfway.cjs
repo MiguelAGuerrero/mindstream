@@ -93,6 +93,24 @@ async function padWithThread(page, { write = "A first thought." } = {}) {
 }
 
 const FLOWS = {
+  // Out to Home in the app (no reload) and back: ThinkPad opens on the document list, not the last pad.
+  "leaving a pad for Home and opening ThinkPad again shows the document list": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Left for Home");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Some words.");
+    await page.waitForTimeout(500);
+    await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "Home" }));
+    await page.waitForURL((u) => new URL(u).pathname === "/", { timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Open ThinkPad" }));
+    await page.locator(".thinkpad-welcome").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".thinkpad-doc-card", { hasText: "Left for Home" }).count(), "the pad left for Home is not on the document list");
+    await tap(page, page.locator(".thinkpad-doc-card", { hasText: "Left for Home" }));
+    check((await page.locator(".ProseMirror").innerText()).includes("Some words."), "the pad did not open with its words");
+  },
+
   "a thread left unfinished can be set aside from Home": async (page) => {
     await padWithThread(page);
     await goHome(page);
