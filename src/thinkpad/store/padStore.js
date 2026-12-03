@@ -318,6 +318,15 @@ export const usePadStore = defineStore("pad", {
       return true;
     },
 
+    /** Leaving ThinkPad: save the open pad and put it down, so coming back
+     *  opens on the document list instead of the last pad (a reload already did). */
+    closePad() {
+      this.persistCurrent();
+      this.studyTarget = null;
+      this.viewingDraftN = null;
+      this.currentPadId = null;
+    },
+
     activatePad(padId) {
       if (!this.setActivePad(padId)) return false;
       return this.currentPad != null;

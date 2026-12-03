@@ -93,6 +93,45 @@ async function padWithThread(page, { write = "A first thought." } = {}) {
 }
 
 const FLOWS = {
+  // Revision 77: New and Open are in ThinkPad's bar; each opens, and each backs out by tap.
+  "New and Open in ThinkPad's bar open and close by tap, and leave nothing waiting": async (page) => {
+    await padWithThread(page);
+    const bar = page.locator(".thinkpad-appbar-content");
+    for (const name of ["Home", "New pad", "Open a pad"]) {
+      const box = await bar.getByRole("button", { name }).boundingBox();
+      check(box && box.x >= 0 && box.x + box.width <= 390, `"${name}" is off the edge of the bar: ${JSON.stringify(box)}`);
+    }
+    await tap(page, bar.getByRole("button", { name: "Open a pad" }));
+    await page.getByRole("button", { name: "Close" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Close" }));
+    await tap(page, bar.getByRole("button", { name: "New pad" }));
+    await page.locator(".thinkpad-new-dialog").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Just start writing" }));
+    await page.waitForTimeout(400);
+    await tap(page, bar.getByRole("button", { name: "Open a pad" }));
+    await tap(page, page.locator(".v-dialog .thinkpad-doc-card, .v-dialog [class*=card]", { hasText: "Leave-halfway check" }));
+    check(await page.locator(".drill-bar, .ProseMirror").count(), "the pad did not reopen from Open");
+    await goHome(page);
+  },
+
+  // Out to Home in the app (no reload) and back: ThinkPad opens on the document list, not the last pad.
+  "leaving a pad for Home and opening ThinkPad again shows the document list": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Left for Home");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Some words.");
+    await page.waitForTimeout(500);
+    await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "Home" }));
+    await page.waitForURL((u) => new URL(u).pathname === "/", { timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Open ThinkPad" }));
+    await page.locator(".thinkpad-welcome").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".thinkpad-doc-card", { hasText: "Left for Home" }).count(), "the pad left for Home is not on the document list");
+    await tap(page, page.locator(".thinkpad-doc-card", { hasText: "Left for Home" }));
+    check((await page.locator(".ProseMirror").innerText()).includes("Some words."), "the pad did not open with its words");
+  },
+
   "a thread left unfinished can be set aside from Home": async (page) => {
     await padWithThread(page);
     await goHome(page);

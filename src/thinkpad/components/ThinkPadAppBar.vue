@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { VAppBar } from "vuetify/components";
 import { useDisplay } from "vuetify";
@@ -21,6 +22,14 @@ const router = useRouter();
 const padStore = usePadStore();
 const sessionUi = useSessionUi();
 const { canInstall, install } = usePwa();
+
+const canExport = computed(() => Boolean(padStore.currentPad && padStore.currentPadMarkdown.trim()));
+
+// New and Open sit in the bar, not under ⋯, on phones too (Revision 77).
+function newPad() {
+  padStore.newBlankPad();
+  if (smAndDown.value) sessionUi.newPadDialogOpen = true;
+}
 
 function goHome() {
   router.push({ name: "home" });
@@ -48,19 +57,19 @@ function exportPad() {
     :class="props.compact ? 'thinkpad-appbar--compact' : undefined"
   >
     <!-- Phones: one thin bar. Home, the page's own actions (moved in from the
-         page, see ThinkPadPanel), and New / Open / Export under a menu. -->
+         page, see ThinkPadPanel), New and Open (Revision 77), and Export under ⋯. -->
     <div v-if="!props.compact" class="thinkpad-appbar-content thinkpad-appbar-content--thin">
       <v-btn icon="mdi-brain" variant="text" size="small" title="Home" aria-label="Home" @click="goHome" />
       <div id="thinkpad-bar-host" class="thinkpad-bar-host" />
-      <v-menu location="bottom end">
+      <v-btn icon="mdi-plus" variant="text" size="small" title="New pad" aria-label="New pad" @click="newPad" />
+      <v-btn icon="mdi-folder-open-outline" variant="text" size="small" title="Open a pad" aria-label="Open a pad" @click="sessionUi.documentPickerOpen = true" />
+      <v-menu v-if="canExport || canInstall" location="bottom end">
         <template #activator="{ props: menuProps }">
-          <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" title="New, open, export" aria-label="More" />
+          <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" title="Export, install" aria-label="More" />
         </template>
         <v-list density="compact" min-width="180">
-          <v-list-item prepend-icon="mdi-plus" title="New" @click="padStore.newBlankPad(); if (smAndDown) sessionUi.newPadDialogOpen = true" />
-          <v-list-item prepend-icon="mdi-folder-open-outline" title="Open…" @click="sessionUi.documentPickerOpen = true" />
           <v-list-item
-            v-if="padStore.currentPad && padStore.currentPadMarkdown.trim()"
+            v-if="canExport"
             prepend-icon="mdi-download-outline"
             title="Export as Markdown"
             @click="exportPad"

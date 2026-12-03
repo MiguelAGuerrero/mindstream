@@ -4,6 +4,7 @@ import ThinkPadAppBar from "./components/ThinkPadAppBar.vue";
 import DecomposeHandoffPanel from "./components/DecomposeHandoffPanel.vue";
 import { provideSessionUi } from "./composables/useSessionUi";
 import { useThinkPadBootstrap } from "./composables/useThinkPadBootstrap";
+import { usePadStore } from "./store/padStore";
 
 // Shell content column max-width (px) — owned by the ThinkPad route layout.
 // Wide enough for the page (816) plus the move margin beside it in Reflect.
@@ -19,8 +20,13 @@ useThinkPadBootstrap();
 // phones; desktop too since Revision 56).
 provide("thinkpadBarHost", computed(() => true));
 
+const padStore = usePadStore();
+
 onUnmounted(() => {
   sessionUi.padExpanded = false;
+  // Out to Home and back opens on the document list, not the last pad.
+  // A row on Home still opens its own pad (?pad=…).
+  padStore.closePad();
 });
 </script>
 
