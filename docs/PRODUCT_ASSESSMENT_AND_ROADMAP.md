@@ -1,6 +1,6 @@
 # Mindstream — Product Assessment and Roadmap
 
-**Date:** 2026-11-23 (last revised 2026-12-03, Revision 79)
+**Date:** 2026-11-23 (last revised 2026-12-03, Revision 80)
 **Assessed at:** commit `b0fa956` (v0.1.0 plus the ThinkPad pruning batches and the Focus "complete" rename)
 **Scope decisions (confirmed with Miguel):**
 
@@ -44,6 +44,8 @@
 - Correction: §3.4 said Font Awesome shipped in the bundle. It did not (nothing imported it), so removing it did not shrink the build.
 - The runner's stack still labelled a resolved context "Completed"; it now says "Resolved". D10 (a deprecated Vuetify prop on `/workflows`) is fixed.
 - New defect D9 logged. The phase-order question is open in §6.
+
+**Revision 80 (2026-12-03): what Mindstream is converging on; proposed, not decided.** Miguel, after a goal ("decorate my Gatorade jug") felt like a form: Shape it asked five planning questions at once, quoted "Somewhere on etsy" as if it were an answer, and gave no place to stop, go look, and come back. **Confirmed by Miguel as his meaning:** a goal is a problem worked recursively; each level down is a sub-problem whose output feeds its parent; each parent has an integration point where results are judged and the next move decided; stop points for work done away from the app; structure reacts to choices, no AI; a step's output is one line. **Raised by Miguel as a proposal to sharpen the identity, not to overturn it:** ThinkPad as the medium where all thinking lands, the other tools as generators onto it, a goal as a line in a pad (like Obsidian: independent plugins, one shared medium). Written up in `docs/convergence-proposal.md` with its open questions; prior art in `reports/convergence-comparables.md`; a tap-through mock of the jug linked there. Nothing in the body of this document changes until Miguel decides.
 
 **Revision 79 (2026-12-03): ThinkPad's moves become pipes; decided, not built.** Miguel, from his own use: he drills with Flag or a plain thread and never reaches for Question or Expand, because a doubt or an idea is simply what he writes once inside the thread; the tag at best records why he drilled. A move must give something a blank thread cannot. **Decided by Miguel:**
 - **A pipe.** A move is a text routine run on a passage inside ThinkPad: a guided sequence of prompts that structures his thinking, each written answer leading to the next, with text in and different text out. It is ThinkPad's own way of running a routine whose steps all produce text (decisions 13, 15 and 19 stand: a document, not a stepper).
