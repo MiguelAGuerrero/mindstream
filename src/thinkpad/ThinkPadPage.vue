@@ -84,6 +84,14 @@ const routineViews = computed(() => (padStore.routineHere?.views ?? []).map((id)
 const routineViewOn = computed(() => !!routineArranged.value && !isDraftFrozen.value && !padStore.isDraftHistoryView);
 const showRoutineView = computed(() => routineViewOn.value && !routineAsText.value);
 
+// An empty thread offers a routine to work the passage through (Revision 79): the ones ThinkPad has kept run in one
+// tap, and any other is chosen from whichever tool keeps routines. It goes away once there is writing or a routine.
+const keptRoutines = computed(() => Object.entries(padStore.tagShortcuts ?? {}).map(([tag, r]) => ({ tag, label: r.label })));
+const showRoutineOffer = computed(() => (
+  !surface.isAtRoot && !padStore.routineHere && !padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView
+  && !(padStore.viewPad?.text ?? "").trim() && (keptRoutines.value.length > 0 || workflowSlot.canUseWorkflow.value)
+));
+
 // In Reflect, the moves of this level show as comment-style cards: beside the
 // page on desktop, in a bottom sheet on phones (which have no margin).
 const MOVE_MARGIN_WIDTH = 280;
@@ -665,7 +673,7 @@ watch(
                       </button>
                       <!-- Slot a workflow into this thread: its steps come back as headings. -->
                       <button
-                        v-if="!surface.isAtRoot && !padStore.isSynthesisSurface && !padStore.isDraftHistoryView && workflowSlot.canUseWorkflow.value"
+                        v-if="!surface.isAtRoot && !showRoutineOffer && !padStore.isSynthesisSurface && !padStore.isDraftHistoryView && workflowSlot.canUseWorkflow.value"
                         type="button"
                         class="thinkpad-bar-action"
                         title="Use a routine here: choose kept steps, written into this thread"
@@ -707,6 +715,24 @@ watch(
                       </button>
                     </template>
                   </ThinkPadPanel>
+                  <div v-if="showRoutineOffer" class="routine-offer" role="group" aria-label="Work it through with a routine">
+                    <span class="routine-offer__lead">Or work it through with a routine</span>
+                    <div class="routine-offer__choices">
+                      <button
+                        v-for="k in keptRoutines"
+                        :key="k.tag"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        @click="padStore.applyTagShortcut({ tag: k.tag, threadId: surface.surfaceHead })"
+                      >{{ k.label }}</button>
+                      <button
+                        v-if="workflowSlot.canUseWorkflow.value"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        @click="workflowSlot.useWorkflow({ threadId: surface.surfaceHead, title: surface.currentGoal })"
+                      >Choose a routine</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <MoveMargin
@@ -979,6 +1005,27 @@ watch(
   min-height: 0;
   min-width: 0;
   max-height: min(v-bind(pageMaxHeight), 100%);
+}
+
+/* The offer of a routine in an empty thread: under the page, within thumb reach. */
+.routine-offer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: var(--ms-border);
+}
+
+.routine-offer__lead {
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.routine-offer__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .thinkpad-page--expanded {
@@ -1579,6 +1626,24 @@ watch(
     width: auto;
     margin: 4px 8px;
     padding: 2px 4px 2px 10px;
+  }
+  /* Opened, the path goes under the strip on rows of its own; Set aside and Resolve stay on the screen. */
+  .drill-bar--context-open {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .drill-bar--context-open .drill-bar__intent {
+    flex: 1 1 0;
+  }
+  .drill-bar--context-open .drill-bar__thread {
+    order: 1;
+    flex: 1 1 100%;
+    min-width: 0;
+    padding-block: 4px 6px;
+  }
+  .drill-bar--context-open .drill-crumb {
+    min-width: 0;
+    max-width: 100%;
   }
   .drill-bar__intent {
     min-height: 40px;

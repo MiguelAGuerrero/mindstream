@@ -136,7 +136,9 @@ const FLOWS = {
   // an ordinary thread, kept across a reload and ended from Home.
   "a routine in a thread shows side by side, is kept when left halfway, and only its result comes back": async (page) => {
     await padWithThread(page, { write: "" });
-    await tap(page, page.getByTitle(/^Use a routine here/));
+    // An empty thread offers a routine in the page, not in a bar.
+    check(!(await page.getByTitle(/^Use a routine here/).count()), "the bar still has a Routine button while the page offers one");
+    await tap(page, page.locator(".routine-offer").getByRole("button", { name: "Choose a routine" }));
     await tap(page, page.locator(".rt-pick__item", { hasText: "Clarify the problem" }).locator("label").first());
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
     const view = page.locator(".rview");
@@ -185,6 +187,22 @@ const FLOWS = {
     const body = await page.locator("body").innerText();
     check(body.includes("The plan is fine; my sleep is not."), "the result did not come back to the page");
     check(!body.includes("Some weeks I did add weight."), "the working came back with the result");
+  },
+
+  // Reported by Miguel on his phone: with the thread bar opened, Resolve and Set aside were pushed off the screen.
+  "the thread bar opened on a phone keeps Back, Set aside, Resolve and Peek on the screen": async (page) => {
+    await padWithThread(page);
+    await tap(page, page.locator(".drill-bar__intent"));
+    await page.locator(".drill-bar__thread").waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(400);
+    const { width } = page.viewportSize();
+    for (const name of ["Back", "Set aside", /^Resolve/, /^Peek/]) {
+      const box = await page.locator(".drill-bar").getByRole("button", { name }).first().boundingBox();
+      check(box && box.x >= 0 && box.x + box.width <= width + 0.5, `"${name}" is off the screen with the thread bar opened (${box ? Math.round(box.x) : "no box"})`);
+    }
+    await tap(page, page.locator(".drill-bar").getByRole("button", { name: "Set aside" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "Set aside from the opened bar did not end the thread");
   },
 
   "a thread left unfinished can be set aside from Home": async (page) => {
