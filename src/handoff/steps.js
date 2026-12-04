@@ -15,6 +15,9 @@
 //                                 Empty or absent → a short free answer.
 //   gives:    string              a short name for what the step gives ("The
 //                                 claim"); absent → it is known by its prompt.
+//   optionsFrom: number           the step is a choice from a list the person
+//                                 wrote: the lines of that earlier step's
+//                                 answer are the options (Revision 79).
 //   takes:    ("given" | number)[] what the step works on: what the routine
 //                                 was given, or the output of an earlier step
 //                                 (by index). Absent → the step before it, or
@@ -73,6 +76,7 @@ export function cleanStep(step) {
     const takes = [...new Set(raw.takes.filter((t) => t === GIVEN || (Number.isInteger(t) && t >= 0)))];
     out.takes = takes;
   }
+  if (Number.isInteger(raw.optionsFrom) && raw.optionsFrom >= 0) out.optionsFrom = raw.optionsFrom;
   return out;
 }
 

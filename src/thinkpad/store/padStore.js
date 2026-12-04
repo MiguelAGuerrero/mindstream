@@ -68,7 +68,7 @@ import {
 } from "../domain/padDomain";
 import { answerMove as answerMoveOnPad, removeMove as removeMoveOnPad } from "../domain/moveCards";
 import { buildPadSnapshot, normalizePadRecord } from "../domain/padPersistenceMapper";
-import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap, withShippedMoves, movesOf } from "../domain/tagShortcuts";
+import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap, withShippedMoves, movesOf, moveSteps } from "../domain/tagShortcuts";
 import { revisionHistory } from "../domain/revisionHistory";
 import { boardMaterial } from "../domain/synthesisBoard";
 
@@ -200,7 +200,7 @@ export const usePadStore = defineStore("pad", {
       return this.viewPad?.staged ?? [];
     },
 
-    /** The moves on offer at a passage: each tag that has a routine (Revision 79). */
+    /** The moves on offer at a passage: each tag that has a routine, then the routines that tag nothing (Revision 79). */
     moves() {
       return movesOf(this.tagShortcuts);
     },
@@ -529,6 +529,13 @@ export const usePadStore = defineStore("pad", {
       const shortcut = this.tagShortcuts?.[tag];
       if (!shortcut || !threadId) return;
       this._applyOnPad((pad, now) => writeStepsIntoOnPad(pad, { threadId, steps: shortcut.steps }, { now, makeId }));
+    },
+
+    /** Run a move in a thread: write its routine in, by the move's id (a tag, or a routine that tags nothing). */
+    applyMove({ id, threadId } = {}) {
+      const steps = moveSteps(this.tagShortcuts, id);
+      if (!steps.length || !threadId) return;
+      this._applyOnPad((pad, now) => writeStepsIntoOnPad(pad, { threadId, steps }, { now, makeId }));
     },
 
     /** A routine thread (Revision 79): show it through another view it fits; write one step's answer into its text. */

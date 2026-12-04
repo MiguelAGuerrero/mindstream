@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSteps } from "../handoff/steps.js";
 import { writeRoutineText, readRoutineText } from "./routineText.js";
-import { givesName, takesOf, passed, pipeState, passStep } from "./pipe.js";
+import { givesName, takesOf, passed, pipeState, passStep, linesOf as _linesOf, optionsOf as _optionsOf } from "./pipe.js";
 
 const steps = cleanSteps([
   { prompt: "Strip it to the bare claim", gives: "The claim", takes: ["given"] },
@@ -114,5 +114,36 @@ describe("changing an earlier answer", () => {
     const again = passStep(routine, changed, 2, "C");
     expect(again.before).toEqual({ 3: "d" });
     expect(again.at).toBe(3);
+  });
+});
+
+describe("a choice from a list the person wrote (Revision 79)", () => {
+  const routine = { given: true, steps: [
+    { prompt: "List the options", gives: "The options" },
+    { prompt: "Name the best", gives: "The best", optionsFrom: 0 },
+    { prompt: "Write it up", gives: "The write-up" },
+  ] };
+
+  it("reads an answer's lines as a list, without list marks, blanks or repeats", () => {
+    expect(_linesOf("- Stay\n\n2. Move out\n* stay\n  Wait a year ")).toEqual(["Stay", "Move out", "Wait a year"]);
+    expect(_linesOf("")).toEqual([]);
+  });
+
+  it("offers the lines of the earlier step as the options, and writes when there are none", () => {
+    expect(_optionsOf(routine, 1, ["Stay\nMove out"])).toEqual(["Stay", "Move out"]);
+    expect(_optionsOf(routine, 1, [""])).toEqual([]);
+    expect(_optionsOf(routine, 2, ["Stay"])).toEqual([]);
+    expect(_optionsOf({ steps: [{ prompt: "a", optionsFrom: 0 }] }, 0, ["x"])).toEqual([]);
+  });
+
+  it("shows the choice in the pipe once the list is written, and what is chosen goes on to the next step", () => {
+    let state = { text: "", at: 0, before: {} };
+    const blank = pipeState(routine, {});
+    expect(blank.matched).toBe(false);
+    state = passStep(routine, { text: "# List the options\n\n# Name the best\n\n# Write it up\n", at: 0 }, 0, "Stay\nMove out");
+    const pipe = pipeState(routine, state);
+    expect(pipe.steps[1].options).toEqual(["Stay", "Move out"]);
+    state = passStep(routine, state, 1, "Move out");
+    expect(pipeState(routine, state).steps[2].takes).toEqual([{ label: "The best", text: "Move out" }]);
   });
 });

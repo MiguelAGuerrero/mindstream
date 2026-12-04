@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut, withShippedMoves, isShippedMove, movesOf, SHIPPED_MOVES } from "./tagShortcuts";
+import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut, withShippedMoves, isShippedMove, movesOf, moveSteps, SHIPPED_MOVES, SHIPPED_ROUTINES } from "./tagShortcuts";
 
 const doubt = { label: "Doubt it", steps: [{ prompt: "What would make this false?" }, { prompt: "  " }] };
 
@@ -51,10 +51,10 @@ describe("moves: a tag that runs a routine (Revision 79)", () => {
   });
 
   it("offers only the tags that have a routine, named by it", () => {
-    expect(movesOf(withShippedMoves({})).map((m) => [m.tag, m.label, m.glyph])).toEqual([["question", "Doubt", "?"]]);
+    expect(movesOf(withShippedMoves({})).filter((m) => m.tag).map((m) => [m.tag, m.label, m.glyph])).toEqual([["question", "Doubt", "?"]]);
     const mine = setTagShortcut(withShippedMoves({}), "expand", { label: "Say more", steps: [{ prompt: "And then?" }] });
-    expect(movesOf(mine).map((m) => m.label)).toEqual(["Doubt", "Say more"]);
-    expect(movesOf({})).toEqual([]);
+    expect(movesOf(mine).filter((m) => m.tag).map((m) => m.label)).toEqual(["Doubt", "Say more"]);
+    expect(movesOf({}).filter((m) => m.tag)).toEqual([]);
   });
 
   it("lets the person's own routine replace the shipped one, and brings the shipped one back when theirs is removed", () => {
@@ -65,5 +65,36 @@ describe("moves: a tag that runs a routine (Revision 79)", () => {
     expect(back.question.label).toBe("Doubt");
     expect(isShippedMove(back, "question")).toBe(true);
     expect(isShippedMove(back, "expand")).toBe(false);
+  });
+});
+
+describe("moves that tag nothing (Revision 79)", () => {
+  it("offers the shipped routines after the tags' moves, each with when to use it", () => {
+    const moves = movesOf(withShippedMoves({}));
+    expect(moves.map((m) => m.label)).toEqual(["Doubt", "Find the question", "Decide", "Weigh options"]);
+    expect(moves.every((m) => m.when && m.steps > 1)).toBe(true);
+    expect(moves.slice(1).every((m) => m.tag === null)).toBe(true);
+  });
+
+  it("gives a move's steps by its id, the person's own routine for a tag first", () => {
+    expect(moveSteps(withShippedMoves({}), "decide").length).toBe(9);
+    expect(moveSteps(withShippedMoves({}), "question")[0].prompt).toBe(SHIPPED_MOVES.question.steps[0].prompt);
+    const mine = withShippedMoves({ question: { label: "Mine", steps: [{ prompt: "One", produces: "text" }] } });
+    expect(moveSteps(mine, "question").map((s) => s.prompt)).toEqual(["One"]);
+    expect(moveSteps(mine, "nothing")).toEqual([]);
+  });
+
+  it("is well formed: every step names what it gives, takes only what came before, and the first takes the passage", () => {
+    for (const r of [...SHIPPED_ROUTINES, SHIPPED_MOVES.question]) {
+      expect(r.steps[0].takes).toEqual(["given"]);
+      r.steps.forEach((s, i) => {
+        expect(s.gives, `${r.label} step ${i + 1}`).toBeTruthy();
+        expect(s.takes.length).toBeGreaterThan(0);
+        for (const t of s.takes) expect(t === "given" || t < i).toBe(true);
+        if (s.optionsFrom != null) expect(s.optionsFrom).toBeLessThan(i);
+        expect(s.prompt).not.toMatch(/optional|if any|\bI\b/i);
+      });
+      expect(new Set(r.steps.map((s) => s.gives)).size).toBe(r.steps.length);
+    }
   });
 });

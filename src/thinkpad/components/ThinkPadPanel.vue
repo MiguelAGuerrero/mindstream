@@ -87,6 +87,8 @@ const titleRef = ref(null);
 const localTitle = ref(props.title ?? "");
 // "heading" (short, label-like) vs "quote" (long, sentence-like). Reactive to
 // live typing so the title morphs as it crosses the length boundary.
+// The moves that tag the passage: only these can restyle an existing mark or sit beside a paragraph.
+const tagMoves = computed(() => props.moves.filter((m) => m.tag));
 const titleMode = computed(() => titleDisplayMode(localTitle.value));
 const selectionState = ref(null);
 const popoverPos = ref({ top: 0, left: 0 });
@@ -194,7 +196,7 @@ const blockStates = computed(() => {
     docIdeas.value,
     props.thinkPad?.annotations ?? [],
     props.drillThreads ?? [],
-  ).map((b) => ({ ...b, moves: props.moves }));
+  ).map((b) => ({ ...b, moves: tagMoves.value }));
 });
 
 const gutterRows = computed(() => {
@@ -882,7 +884,7 @@ function refocusDrill(drill) {
  * The tag becomes metadata on the drill annotation — a first-level signal of
  * the user's relationship to this thought before the deeper work begins.
  */
-function drillWithTag(tag) {
+function drillWithMove(m) {
   if (!selectionState.value) return;
   const title = selectionState.value.text;
   flushText();
@@ -891,7 +893,8 @@ function drillWithTag(tag) {
     selectionStart: selectionState.value.start,
     selectionEnd: selectionState.value.end,
     selectedText: selectionState.value.text,
-    tag,
+    tag: m.tag ?? undefined,
+    move: m.id,
   });
   dismissSelection();
 }
@@ -1277,19 +1280,22 @@ defineExpose({ flushText, dismissSelection });
           </div>
         </div>
 
-        <div class="thinkpad-mini-picker__glyphs">
+        <!-- The moves: each runs its routine on the passage in one tap (Revision 79). -->
+        <div v-if="moves.length" class="thinkpad-pick-moves" role="group" aria-label="Work this passage through a routine">
           <button
             v-for="m in moves"
-            :key="m.tag"
+            :key="m.id"
             type="button"
-            :class="['thinkpad-tag-btn', `thinkpad-tag-btn--${m.tag}`]"
+            :class="['thinkpad-pick-move', m.tag ? `thinkpad-pick-move--${m.tag}` : '']"
             :title="`${m.label}: work this passage through its routine`"
             :aria-label="m.label"
-            @click="drillWithTag(m.tag)"
+            @click="drillWithMove(m)"
           >
-            <span class="thinkpad-tag-glyph">{{ m.glyph }}</span>
-            <span class="thinkpad-tag-name">{{ m.label }}</span>
+            <span class="thinkpad-pick-move__name">{{ m.label }}</span>
+            <span v-if="m.when" class="thinkpad-pick-move__when">{{ m.when }}</span>
           </button>
+        </div>
+        <div class="thinkpad-mini-picker__glyphs">
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--thread"
@@ -1298,6 +1304,7 @@ defineExpose({ flushText, dismissSelection });
             @click="focusSelection"
           >
             <v-icon icon="mdi-arrow-top-right" size="16" />
+            <span class="thinkpad-tag-name">Thread</span>
           </button>
           <v-menu location="bottom end" offset="4" content-class="thinkpad-pick-more">
             <template #activator="{ props: moreProps }">
@@ -1343,7 +1350,7 @@ defineExpose({ flushText, dismissSelection });
         @mouseleave="scheduleHoverHide"
       >
         <button
-          v-for="m in moves"
+          v-for="m in tagMoves"
           :key="m.tag"
           type="button"
           :class="['thinkpad-tag-btn', `thinkpad-tag-btn--${m.tag}`, 'thinkpad-tag-btn--sm']"
@@ -1790,6 +1797,40 @@ defineExpose({ flushText, dismissSelection });
   display: flex;
   align-items: center;
   gap: 3px;
+}
+
+.thinkpad-pick-moves {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.thinkpad-pick-move {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+
+.thinkpad-pick-move__name {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.thinkpad-pick-move__when {
+  font-size: 0.78rem;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+  white-space: normal;
 }
 
 .thinkpad-mini-picker__sep {

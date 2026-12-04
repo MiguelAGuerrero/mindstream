@@ -244,7 +244,7 @@ const FLOWS = {
     await page.waitForTimeout(600);
     await tap(page, page.locator(".ProseMirror p"), { at: "start" });
     // Only what runs a routine is offered: Doubt ships with one; Expand and Flag have none.
-    const picker = page.locator(".thinkpad-mini-picker__glyphs");
+    const picker = page.locator(".thinkpad-mini-picker");
     check(await picker.getByRole("button", { name: "Doubt" }).count() === 1, "Doubt is not offered at the passage");
     for (const gone of ["Expand", "Flag", "Question"]) check(!(await picker.getByRole("button", { name: gone, exact: true }).count()), `"${gone}" is offered though it runs nothing`);
     check(await picker.getByRole("button", { name: "Thread" }).count() === 1, "a plain thread is no longer offered");
@@ -269,6 +269,47 @@ const FLOWS = {
     await tap(page, view.locator("textarea").first());
     await page.keyboard.type("Some weeks I did add weight.");
     await page.waitForTimeout(500);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Revision 79: a move need not tag the passage, and a choice can be made from a list the person wrote.
+  "a routine that tags nothing runs in one tap, chooses from a list written earlier, and can be ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Written-list choice check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("I keep going back and forth on whether to move.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    const picker = page.locator(".thinkpad-mini-picker");
+    await picker.waitFor({ state: "visible", timeout: 8000 });
+    // Every move, the plain thread and the way out of the picker are on the screen at phone width.
+    for (const name of ["Doubt", "Find the question", "Decide", "Weigh options", "Thread", "Dismiss"]) {
+      const box = await picker.getByRole("button", { name, exact: true }).boundingBox();
+      check(box && box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 844, `"${name}" is not on the screen in the passage picker: ${JSON.stringify(box)}`);
+    }
+    await tap(page, picker.getByRole("button", { name: "Decide", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    check((await view.locator(".pipe__now").innerText()).includes("State the decision to be made"), "the routine's first step is not open");
+    check((await view.locator(".pipe__now .pipe__taken").innerText()).includes("back and forth"), "the first step does not work on the passage");
+    const answers = ["Whether to move this year.", "Move\nStay\nDo nothing", "A case for each.", "Where each loses."];
+    for (const a of answers) {
+      await view.locator("textarea").fill(a);
+      await tap(page, view.getByRole("button", { name: "Next" }));
+    }
+    // The fifth step is a choice, and its options are the lines written at the second.
+    const radios = view.getByRole("radio");
+    check(!(await view.locator("textarea").count()) && await radios.count() === 3, `the leading option is not a choice of the three written, saw ${await radios.count()}`);
+    check((await radios.allInnerTexts()).join("|") === "Move|Stay|Do nothing", `the options are not the list written: ${(await radios.allInnerTexts()).join("|")}`);
+    await tap(page, view.getByRole("radio", { name: "Stay", exact: true }));
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    check((await view.locator(".pipe__now .pipe__taken").first().innerText()).includes("Stay"), "the next step does not work on what was chosen");
+    // Walk away with four steps still to go.
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
     await assertEveryRowCanBeEnded(page);

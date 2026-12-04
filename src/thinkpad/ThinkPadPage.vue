@@ -108,9 +108,11 @@ const activeMoveCss = computed(() => (activeMoveId.value && moveCardsOn.value
 // selected. "Thread" (no tag) still opens the thread's own page.
 // A tag that has a routine is a move (Revision 79): one tap opens the thread with the routine already in it.
 function onDrillSpan(payload) {
-  if (payload?.tag && padStore.tagShortcuts?.[payload.tag]) {
-    const made = surface.handleDrillIntoSpan(payload);
-    if (made) padStore.applyTagShortcut({ tag: payload.tag, threadId: made.id });
+  const move = payload?.move ?? (payload?.tag && padStore.tagShortcuts?.[payload.tag] ? payload.tag : null);
+  if (move) {
+    const { move: _move, ...span } = payload;
+    const made = surface.handleDrillIntoSpan(span);
+    if (made) padStore.applyMove({ id: move, threadId: made.id });
     return;
   }
   if (!payload?.tag || !moveCardsOn.value) { surface.handleDrillIntoSpan(payload); return; }
@@ -719,10 +721,10 @@ watch(
                     <div class="routine-offer__choices">
                       <button
                         v-for="k in keptRoutines"
-                        :key="k.tag"
+                        :key="k.id"
                         type="button"
                         class="thinkpad-bar-action"
-                        @click="padStore.applyTagShortcut({ tag: k.tag, threadId: surface.surfaceHead })"
+                        @click="padStore.applyMove({ id: k.id, threadId: surface.surfaceHead })"
                       >{{ k.label }}</button>
                       <button
                         v-if="workflowSlot.canUseWorkflow.value"

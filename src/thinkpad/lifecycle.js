@@ -23,7 +23,7 @@ export default {
   // Actions that start nothing: loading, choosing what is on screen, editing text in place.
   other: [
     "loadPads", "setActivePad", "activatePad", "closePad", "persistCurrent", "dismissStudyBeat",
-    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "writeSynthesisBoard", "setSynthesisThesis", "applyTagShortcut",
+    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "writeSynthesisBoard", "setSynthesisThesis", "applyTagShortcut", "applyMove",
     // A routine thread (Revision 79) is a thread on a passage: choosing its view and typing an answer edit it in place.
     "setThreadView", "setRoutineAnswer", "passRoutineStep",
     // A reply another tool sent back, written into the thread that asked (slice 5): text, like any written.

@@ -36,6 +36,30 @@ export function takesOf(routine, index) {
   return [index - 1];
 }
 
+const MAX_LINES = 12;
+
+/** The lines of an answer as a list: list marks and numbers dropped, blanks and repeats dropped. */
+export function linesOf(answer) {
+  const seen = new Set();
+  return String(answer ?? "")
+    .split("\n")
+    .map((line) => line.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, "").trim())
+    .filter((line) => line && !seen.has(line.toLowerCase()) && seen.add(line.toLowerCase()))
+    .slice(0, MAX_LINES);
+}
+
+/**
+ * What a step that is a choice chooses from: its own options, else the lines the person wrote at the earlier step
+ * it names (`optionsFrom`). Empty means the step is written, not chosen.
+ */
+export function optionsOf(routine, index, answers) {
+  const step = stepsOf(routine)[index];
+  if (Array.isArray(step?.options) && step.options.length) return step.options;
+  const from = step?.optionsFrom;
+  if (Number.isInteger(from) && from >= 0 && from < index) return linesOf(answers?.[from]);
+  return [];
+}
+
 /** How many steps have been passed: what is kept, else the answered steps from the start (a thread from before). */
 export function passed(routine, answers, at) {
   const n = stepsOf(routine).length;
@@ -66,7 +90,7 @@ export function pipeState(routine, { text = "", given = "", givenLabel = "The pa
       ? { label: givenLabel, text: String(given ?? "") }
       : { label: givesName(steps[t]), text: read.answers[t] ?? "" })),
     last: index === steps.length - 1,
-    options: Array.isArray(step.options) ? step.options : [],
+    options: optionsOf(routine, index, read.answers),
   }));
   const finished = done >= steps.length;
   return { matched: true, at: done, finished, steps: out, result: finished ? (read.answers[steps.length - 1] ?? "") : "" };
