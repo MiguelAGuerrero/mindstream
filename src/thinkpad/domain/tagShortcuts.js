@@ -7,30 +7,22 @@
 // opens the thread with the routine written in (this reverses decision 22).
 // ---------------------------------------------------------------------------
 import { ANNOTATION_TAG_LIST, ANNOTATION_TAG_DISPLAY } from "../moves";
-import { DECIDE, isDecision } from "../../handoff/steps.js";
-
-function cleanSteps(steps) {
-  if (!Array.isArray(steps)) return [];
-  return steps
-    .map((s) => ({
-      prompt: String(s?.prompt ?? "").trim(),
-      produces: s?.produces === "action" ? "action" : "text",
-      ...(isDecision(s) ? { expects: DECIDE, options: Array.isArray(s.options) ? s.options.map(String) : [] } : {}),
-    }))
-    .filter((s) => s.prompt);
-}
+import { cleanSteps } from "../../handoff/steps.js";
 
 /**
  * The moves ThinkPad ships with (Revision 79): a tag and the routine it runs. A tag with no routine is not a move
- * and is not offered. Doubt's steps are the ones Miguel walked through; a person's own declaration replaces them.
+ * and is not offered. Doubt's steps are an illustration of a pipe (each works on what an earlier one gave), drafted
+ * for Miguel to reword; a person's own declaration replaces them.
  */
 export const SHIPPED_MOVES = Object.freeze({
   question: {
     label: "Doubt",
     steps: [
-      { prompt: "What I believe that goes against this is…", produces: "text" },
-      { prompt: "Where the two clash is…", produces: "text" },
-      { prompt: "So what I think now is…", produces: "text" },
+      { prompt: "Strip it to the bare claim", gives: "The claim", takes: ["given"] },
+      { prompt: "Turn that into its opposite", gives: "Its opposite", takes: [0] },
+      { prompt: "Make the best case for the opposite", gives: "The best case for the opposite", takes: [1] },
+      { prompt: "Say what the claim has to give up", gives: "What the claim gives up", takes: [0, 2] },
+      { prompt: "Rewrite the claim", gives: "The claim, rewritten", takes: [0, 3] },
     ],
   },
 });

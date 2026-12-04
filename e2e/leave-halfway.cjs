@@ -134,26 +134,28 @@ const FLOWS = {
 
   // Revision 79: a routine run in a thread shows through a view; only its last answer comes back; left halfway it is
   // an ordinary thread, kept across a reload and ended from Home.
-  "a routine in a thread shows side by side, is kept when left halfway, and only its result comes back": async (page) => {
+  "a routine in a thread unfolds one step at a time, is kept when left halfway, and only its result comes back": async (page) => {
     await padWithThread(page, { write: "" });
     // An empty thread offers a routine in the page, not in a bar.
     check(!(await page.getByTitle(/^Use a routine here/).count()), "the bar still has a Routine button while the page offers one");
     await tap(page, page.locator(".routine-offer").getByRole("button", { name: "Choose a routine" }));
     await tap(page, page.locator(".rt-pick__item", { hasText: "Clarify the problem" }).locator("label").first());
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
-    const view = page.locator(".rview");
-    await view.waitFor({ state: "visible", timeout: 8000 });
-    check(await view.locator(".rview__slot--left .rview__given").count() === 1, "the passage is not in the left place");
-    check((await view.locator(".rview__slot--left .rview__given").innerText()).includes("stalled"), "the left place does not hold the passage");
-    check(await view.locator(".rview__slot--right textarea").count() === 1, "the first answer is not in the right place");
-    const fields = await view.locator("textarea").count();
-    check(fields >= 2 && await view.locator(".rview__slot--under textarea").count() === fields - 1, "the other answers are not underneath");
-    const left = await view.locator(".rview__slot--left").boundingBox();
-    const right = await view.locator(".rview__slot--right").boundingBox();
-    check(left && right && right.x >= left.x + left.width - 1 && right.x + right.width <= 391, "the two places are not side by side within the phone's width");
+    const pipe = page.locator(".pipe");
+    await pipe.waitFor({ state: "visible", timeout: 8000 });
+    // One step is open, working on the passage; the rest can be read, never answered.
+    check(await pipe.locator("textarea").count() === 1, "more than one step takes an answer at once");
+    check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes("stalled"), "the first step does not work on the passage");
+    const total = 1 + await pipe.locator(".pipe__locked").count();
+    check(total >= 2, "the later steps are not listed");
+    await tap(page, pipe.locator(".pipe__locked-row").first());
+    check((await pipe.locator(".pipe__peek").innerText()).includes("Finish step 1"), "looking ahead does not say what has to be finished first");
+    check(await pipe.locator("textarea").count() === 1, "looking ahead opened a field");
+    const box = await pipe.locator(".pipe__now").boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 391, "the open step does not fit the phone's width");
 
-    // Start, then walk away: one field filled.
-    await tap(page, view.locator("textarea").first());
+    // Start, then walk away: half an answer typed, not passed.
+    await tap(page, pipe.locator("textarea"));
     await page.keyboard.type("Some weeks I did add weight.");
     await page.waitForTimeout(500);
     await goHome(page);
@@ -163,30 +165,44 @@ const FLOWS = {
     await page.waitForTimeout(1000);
     await goHome(page);
     await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
-    await view.waitFor({ state: "visible", timeout: 8000 });
-    check((await view.locator("textarea").first().inputValue()) === "Some weeks I did add weight.", "the answer was not kept across a reload");
+    await pipe.waitFor({ state: "visible", timeout: 8000 });
+    check((await pipe.locator("textarea").inputValue()) === "Some weeks I did add weight.", "the answer was not kept across a reload");
 
-    // The same thread as text, and back; another view, and back.
-    await tap(page, view.getByRole("button", { name: "Text" }));
+    // The same thread as text, and back.
+    await tap(page, pipe.getByRole("button", { name: "Text" }));
     await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
     check((await page.locator(".ProseMirror").innerText()).includes("Some weeks I did add weight."), "the text does not hold the answer");
-    await tap(page, page.getByTitle("Show this routine through its view"));
-    await view.waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, view.getByRole("button", { name: "Line" }));
-    check(await view.locator("textarea").count() === fields && !(await view.locator(".rview__slot--right").count()), "Line does not show the answers one after another");
-    await tap(page, view.getByRole("button", { name: "Side by side" }));
-    check(await view.locator(".rview__slot--right textarea").count() === 1, "Side by side did not come back");
+    await tap(page, page.getByTitle("Show this routine step by step"));
+    await pipe.waitFor({ state: "visible", timeout: 8000 });
 
-    // Finish: the last answer is the result, and only it goes up.
-    check(await view.locator(".rview__item--result textarea").count() === 1, "the last step is not marked as the result");
-    await tap(page, view.locator(".rview__item--result textarea"));
-    await page.keyboard.type("The plan is fine; my sleep is not.");
-    await page.waitForTimeout(500);
+    // Go through it: each step works on what the one before gave.
+    const walk = async (from, last) => {
+      for (let n = from; n <= total; n += 1) {
+        await tap(page, pipe.locator("textarea"));
+        await page.keyboard.type(n === total ? last : `Answer ${n}.`);
+        await tap(page, pipe.getByRole("button", { name: n === total ? "Finish" : "Next" }));
+        if (n < total) check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes(n === 1 ? "Some weeks" : `Answer ${n}.`), `step ${n + 1} does not work on what step ${n} gave`);
+      }
+    };
+    await tap(page, pipe.getByRole("button", { name: "Next" }));
+    check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes("Some weeks I did add weight."), "step 2 does not work on what step 1 gave");
+    await walk(2, "A first result.");
+    check(await pipe.locator(".pipe__done--result").count() === 1 && !(await pipe.locator("textarea").count()), "the finished pipe does not show its result");
+
+    // Change an earlier answer: the later steps are gone through again.
+    await tap(page, pipe.locator(".pipe__done").first());
+    await pipe.locator("textarea").fill("Most weeks I added nothing.");
+    await tap(page, pipe.getByRole("button", { name: "Next" }));
+    check(await pipe.locator(".pipe__locked").count() === total - 2 && await pipe.locator("textarea").count() === 1, "changing step 1 did not send the later steps round again");
+    check((await pipe.locator(".pipe__before").innerText()).includes(total === 2 ? "A first result." : "Answer 2."), "what the step held last time is not shown");
+    await walk(2, "The plan is fine; my sleep is not.");
+
+    // Finish: the last output is the result, and only it goes up.
     await tap(page, page.getByRole("button", { name: "Resolve", exact: true }));
     await page.waitForTimeout(900);
     const body = await page.locator("body").innerText();
     check(body.includes("The plan is fine; my sleep is not."), "the result did not come back to the page");
-    check(!body.includes("Some weeks I did add weight."), "the working came back with the result");
+    check(!body.includes("Most weeks I added nothing."), "the working came back with the result");
   },
 
   // Reported by Miguel on his phone: with the thread bar opened, Resolve and Set aside were pushed off the screen.
@@ -233,10 +249,11 @@ const FLOWS = {
     for (const gone of ["Expand", "Flag", "Question"]) check(!(await picker.getByRole("button", { name: gone, exact: true }).count()), `"${gone}" is offered though it runs nothing`);
     check(await picker.getByRole("button", { name: "Thread" }).count() === 1, "a plain thread is no longer offered");
     await tap(page, page.getByRole("button", { name: "Doubt" }));
-    const view = page.locator(".rview");
+    const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
-    check((await view.innerText()).includes("What I believe that goes against this is"), "the move's routine is not in the thread");
-    check(await view.locator("textarea").count() === 3, "the routine's answers are not live fields");
+    check((await view.locator(".pipe__now").innerText()).includes("Strip it to the bare claim"), "the move's first step is not open");
+    check((await view.locator(".pipe__now .pipe__taken").innerText()).includes("stalled"), "the first step does not work on the passage");
+    check(await view.locator("textarea").count() === 1 && await view.locator(".pipe__locked").count() === 4, "the move does not unfold one step at a time");
     check(!(await page.locator(".routine-offer").count()), "a routine is still offered in a thread that already runs one");
     // Start, then walk away.
     await tap(page, view.locator("textarea").first());

@@ -50,6 +50,7 @@ import {
   writeStepsInto as writeStepsIntoOnPad,
   routineAt as routineAtOnPad,
   setThreadView as setThreadViewOnPad,
+  passRoutineStep as passRoutineStepOnPad,
   setRoutineAnswer as setRoutineAnswerOnPad,
   landReplyInto as landReplyIntoOnPad,
   withCaveats as withCaveatsOnPad,
@@ -539,6 +540,12 @@ export const usePadStore = defineStore("pad", {
     setRoutineAnswer({ index, answer } = {}) {
       const threadId = this.surfaceHead;
       this._applyOnPad((pad, now) => setRoutineAnswerOnPad(pad, { threadId, index, answer }, { now, makeId }));
+    },
+
+    /** Pass a step of the pipe in view with its answer; an earlier step changed sends the later ones round again. */
+    passRoutineStep({ index, answer } = {}) {
+      const threadId = this.surfaceHead;
+      this._applyOnPad((pad, now) => passRoutineStepOnPad(pad, { threadId, index, answer }, { now, makeId }));
     },
 
     /** Open (or return to) the synthesis of the surface level, and go into it. */

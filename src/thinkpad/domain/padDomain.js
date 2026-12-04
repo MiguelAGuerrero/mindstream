@@ -80,6 +80,7 @@ export {
   routineAt,
   setThreadView,
   setRoutineAnswer,
+  passRoutineStep,
   landReplyInto,
   hasLanded,
   withCaveats,

@@ -110,7 +110,15 @@ function normalizeRoutine(thread) {
   const steps = cleanSteps(thread?.routine?.steps);
   if (!steps.length) return {};
   return {
-    routine: { given: thread.routine.given === true, steps },
+    routine: {
+      given: thread.routine.given === true,
+      steps,
+      // How far the pipe has got, and answers set aside by a change. A thread saved before has neither.
+      ...(Number.isInteger(thread.routine.at) ? { at: Math.max(0, Math.min(steps.length, thread.routine.at)) } : {}),
+      ...(thread.routine.before && typeof thread.routine.before === "object"
+        ? { before: Object.fromEntries(Object.entries(thread.routine.before).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v)) }
+        : {}),
+    },
     ...(typeof thread.view === "string" && thread.view ? { view: thread.view } : {}),
   };
 }

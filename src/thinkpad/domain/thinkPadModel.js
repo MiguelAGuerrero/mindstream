@@ -29,6 +29,7 @@ import { formTextFromSteps } from "./formFromSteps";
 import { asPlace, openable } from "../../engine/places";
 import { cleanSteps } from "../../handoff/steps.js";
 import { readRoutineText, resultOf, setAnswer } from "../../views/routineText.js";
+import { pipeState, passStep } from "../../views/pipe.js";
 import { fit, preferredView, viewById, viewsThatFit } from "../../views/views.js";
 import {
   ideasToText,
@@ -2233,7 +2234,15 @@ function rememberRoutine(pad, threadId, steps, { now } = {}) {
   const thread = findThreadById(pad, threadId);
   const added = cleanSteps(steps);
   if (!thread || !added.length) return pad;
-  const routine = { given: !!thread.parentAnchor, steps: cleanSteps([...(thread.routine?.steps ?? []), ...added]) };
+  // A second routine follows the first: what its steps take from one another is counted from where it starts.
+  const old = thread.routine?.steps ?? [];
+  const shifted = added.map((s) => (Array.isArray(s.takes) ? { ...s, takes: s.takes.map((t) => (Number.isInteger(t) ? t + old.length : t)) } : s));
+  const routine = {
+    ...(thread.routine ?? {}),
+    given: !!thread.parentAnchor,
+    steps: cleanSteps([...old, ...shifted]),
+    ...(old.length ? {} : { at: 0 }),
+  };
   const view = viewById(thread.view) && fit(viewById(thread.view), routine).ok ? thread.view : preferredView(routine).id;
   return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, routine, view })), { now });
 }
@@ -2251,14 +2260,35 @@ export function routineAt(pad, threadId) {
   const parentDoc = anchor ? padForThread(pad, anchor.parentFrameId ?? null) : null;
   const ann = (parentDoc?.annotations ?? []).find((a) => a.id === anchor?.annotationId);
   const text = padForThread(pad, threadId)?.text ?? "";
+  const given = ann?.originalText ?? ann?.selectedText ?? "";
+  const pipe = pipeState(routine, { text, given, at: routine.at, before: routine.before });
   return {
     routine,
     view: viewById(thread.view) ? thread.view : preferredView(routine).id,
     views: viewsThatFit(routine).map((v) => v.id),
     given: ann?.originalText ?? ann?.selectedText ?? "",
     matched: readRoutineText(text, routine.steps).matched,
-    result: resultOf(text, routine.steps),
+    result: pipe.result,
+    pipe,
   };
+}
+
+/**
+ * Pass a step of a thread's pipe with its answer (src/views/pipe.js): the open step moves on by one; an earlier step
+ * with a different answer sets aside every later answer, to be gone through again. Same ref when it cannot be passed.
+ */
+export function passRoutineStep(pad, { threadId, index, answer } = {}, { now, makeId } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const doc = thread?.routine ? padForThread(pad, threadId) : null;
+  if (!doc) return pad;
+  const r = thread.routine;
+  const next = passStep(r, { text: doc.text ?? "", at: r.at, before: r.before }, index, answer);
+  if (!next) return pad;
+  const same = next.text === (doc.text ?? "") && next.at === r.at && JSON.stringify(next.before) === JSON.stringify(r.before ?? {});
+  if (same) return pad;
+  let out = next.text === (doc.text ?? "") ? pad : setPadText(pad, { padLocator: threadId, text: next.text }, { now, makeId });
+  out = withThreads(out, patchThreadById(out.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, at: next.at, before: next.before } })), { now });
+  return out;
 }
 
 /** Show a routine thread through another view it fits. Same ref for a plain thread, a view it does not fit, or no change. */
@@ -2269,11 +2299,12 @@ export function setThreadView(pad, { threadId, view } = {}, { now } = {}) {
   return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, view: v.id })), { now });
 }
 
-/** Write one step's answer into the thread's text, under its prompt. Same ref when nothing changes. */
+/** Write the open step's answer into the thread's text as it is typed (no other step takes one). Same ref when nothing changes. */
 export function setRoutineAnswer(pad, { threadId, index, answer } = {}, { now, makeId } = {}) {
   const thread = findThreadById(pad, threadId);
   const doc = thread?.routine ? padForThread(pad, threadId) : null;
   if (!doc) return pad;
+  if (pipeState(thread.routine, { text: doc.text ?? "", at: thread.routine.at }).at !== index) return pad;
   const text = setAnswer(doc.text ?? "", thread.routine.steps, index, answer);
   if (text === (doc.text ?? "")) return pad;
   return setPadText(pad, { padLocator: threadId, text }, { now, makeId });

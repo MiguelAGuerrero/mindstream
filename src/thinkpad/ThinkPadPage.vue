@@ -11,8 +11,7 @@ import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
 import SynthesisBoard from "./components/SynthesisBoard.vue";
 import { isShippedMove } from "./domain/tagShortcuts";
-import RoutineView from "../views/RoutineView.vue";
-import { arrange, viewById } from "../views/views.js";
+import PipeSteps from "../views/PipeSteps.vue";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -72,17 +71,11 @@ const focusHandoff = useFocusHandoff({ surface, currentContext });
 const synthView = ref("board");
 const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
 
-// A routine in a thread shows through its view (Revision 79); "Text" shows the thread's text, which the view arranges.
+// A routine in a thread runs as a pipe, one step at a time (Revision 79); "Text" shows the thread's text, where the answers live.
 const routineAsText = ref(false);
 watch(() => surface.surfaceHead, () => { routineAsText.value = false; });
-const routineArranged = computed(() => {
-  const r = padStore.routineHere;
-  if (!r || !r.matched || padStore.isSynthesisSurface) return null;
-  const arranged = arrange(viewById(r.view), r.routine, { given: r.given, text: padStore.viewPad?.text ?? "" });
-  return arranged.ok ? arranged : null;
-});
-const routineViews = computed(() => (padStore.routineHere?.views ?? []).map((id) => viewById(id)).filter(Boolean));
-const routineViewOn = computed(() => !!routineArranged.value && !isDraftFrozen.value && !padStore.isDraftHistoryView);
+const routinePipe = computed(() => (padStore.routineHere?.pipe?.matched ? padStore.routineHere.pipe : null));
+const routineViewOn = computed(() => !!routinePipe.value && !isDraftFrozen.value && !padStore.isDraftHistoryView);
 const showRoutineView = computed(() => routineViewOn.value && !routineAsText.value);
 
 // An empty thread offers a routine to work the passage through (Revision 79): the ones ThinkPad has kept run in one
@@ -562,14 +555,12 @@ watch(
                     @thesis="(text) => padStore.setSynthesisThesis({ text })"
                     @text="synthView = 'text'"
                   />
-                  <RoutineView
+                  <PipeSteps
                     v-else-if="showRoutineView"
                     class="thinkpad-page__panel"
-                    :arranged="routineArranged"
-                    :view="padStore.routineHere.view"
-                    :views="routineViews"
-                    @answer="(a) => padStore.setRoutineAnswer(a)"
-                    @view="(view) => padStore.setThreadView({ view })"
+                    :pipe="routinePipe"
+                    @draft="(a) => padStore.setRoutineAnswer(a)"
+                    @pass="(a) => padStore.passRoutineStep(a)"
                     @text="routineAsText = true"
                   />
                   <ThinkPadPanel
@@ -695,11 +686,11 @@ watch(
                         v-if="routineViewOn && routineAsText"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Show this routine through its view"
+                        title="Show this routine step by step"
                         @click="routineAsText = false"
                       >
-                        <v-icon icon="mdi-view-split-vertical" size="14" />
-                        <span>View</span>
+                        <v-icon icon="mdi-format-list-numbered" size="14" />
+                        <span>Steps</span>
                       </button>
                       <button
                         v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"
