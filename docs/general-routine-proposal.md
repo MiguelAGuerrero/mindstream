@@ -1,6 +1,6 @@
 # The general routine: one loop for working any problem, at any depth
 
-**Status:** proposal, 2026-12-04. Follows `docs/convergence-proposal.md` (Revision 80). Built up in conversation with Miguel from the Gatorade jug report; grounded in three research passes (§8). **Decided by Miguel:** this is the general routine he is after; the prediction step stays, because inquiry needs a reflection step that keeps the person engaged with the method. Everything else here is proposed.
+**Status:** proposal, 2026-12-04. Follows `docs/convergence-proposal.md` (Revision 80). Built up in conversation with Miguel from the Gatorade jug report; grounded in three research passes (§8). **Decided by Miguel:** this is the general routine he is after; the prediction step stays, because inquiry needs a reflection step that keeps the person engaged with the method. After a fresh review (§10): EXPECT is asked on every pass, pre-filled from the last; review points 2 to 5 are adopted (two families of what is in the way, the added kinds, closing a whole tree, no same-question copies, card fields). Everything else here is proposed.
 
 ## 1. The problem it solves
 
@@ -25,39 +25,52 @@ Every level is a card. Its header always says where the person is:
 Goal › What will it look like? › What styles do I like?      the path (about 3 deep at most)
 FOR:        unblocks "What will it look like?"
 DONE WHEN:  I can name 2–3 things I like
-WORKING ON: I don't know → Find out · pass 2
+WORKING ON: Find out · pass 2
 ```
+
+A card holds these fields (review point 5): its question; what it is for (the parent step it unblocks); DONE WHEN; limits, if any (time, money, a date); the kind of work it is; and, per pass, the expectation, the line produced, the verdict, and a resume line if it stopped.
 
 The loop at a card:
 
 ```
-1 ORIENT      What am I answering, what is it for, what counts as done?  (asked once, editable)
+1 ORIENT      What am I answering, what is it for, what counts as done? Any limits?   (asked once, editable)
 2 IN THE WAY  nothing → answer it
-              I don't know         → Find out
-              I can't choose       → Choose
-              I haven't tried it   → Try it            (may stop: done away from the app)
-              It's too big         → Break it down
-              I have no ideas      → A simpler or related problem
-              It's the wrong question → Reframe
-              (each opens the same card one level down, FOR this step)
-3 EXPECT      "I expect…"                                    one line, every pass
-4 WORK        the person's strategy for that kind → one line
-5 COMPARE     What happened, against what I expected? Settled / new question / didn't help
-6 DECIDE      the control check: what am I doing, why, does it help?
-              settled      → return the line up; the parent reviews it (in the spirit of an After Action Review: what I expected, what I got, why, so…)
-              new question → work it one level down, or replace this question
-              didn't help  → go again, or pivot: reframe · change strategy · change "done" · set aside
-              after a few passes with nothing new, the app asks: progress, or patching?
+              Work: opens one card one level down, FOR this step, only for a different question (review point 4)
+                I don't know            → Find out
+                I can't choose          → Choose
+                I haven't tried it      → Try it
+                I need to practise      → Practise
+                Something else…         → a card in my own words
+              In place: no card opens; this card stops, with a resume line
+                I'm waiting on someone or something → Wait
+                I just need to do it    → Do it
+              (a card's own kind is its work: at a Choose card, "I can't choose" is the card itself, not a copy of it)
+3 EXPECT      "I expect…"     every pass, pre-filled from the last pass; confirm or change it
+4 WORK        the person's strategy for this kind → one line
+5 COMPARE + DECIDE   one row of taps (review point 1); words only when surprised
+              as expected   → settled: return the line up; the parent reviews it (in the spirit of an After Action Review: what I expected, what I got, why, so…)
+              surprised     → say what, then settled, go again, or a new question
+              closer        → go again (the normal day of practice: neither settled nor stuck)
+              didn't help   → go again, or change the problem (below)
+              new question  → work it one level down, or replace this question
+              after three "didn't help" in a row, the app asks: progress, or patching?
+   CHANGE THE PROBLEM (review point 2: moves on the problem, offered beside the pivots, at any DECIDE)
+              Break it down    → this step becomes several cards in order
+              Simpler first    → a simpler or related problem, worked first, beside it
+              Reframe          → replace the question; the old one kept as "was: …"
+              Change strategy  → a different way of doing this kind of work
+              Change "done"    → edit DONE WHEN
+              Set aside        → the card and everything under it, one Undo (review point 3)
 END           at the top, DONE WHEN is met → the final line lands in the pad; look back; keep the method if wanted
 ```
 
 Rules:
 
 1. **One question, one box, one line out.** A card's output is the line its last DECIDE returns.
-2. **A child exists only to unblock its parent's step.** It opens knowing what it is for and what counts as done. If the parent's step is answered another way, reframed or set aside, the child is no longer needed and is closed with it (the lifecycle rule in `CLAUDE.md`).
-3. **No conditionals in a routine.** The sequence never branches on an empty box. Choosing what is in the way is a diagnosis made by the person at a step, not a branch written in advance.
+2. **A child exists only to unblock its parent's step.** It opens knowing what it is for and what counts as done. If the parent's step is answered another way, reframed or set aside, the child is no longer needed: it is set aside with it in the same write, with one Undo for the whole tree, never deleted (the lifecycle rule in `CLAUDE.md`). Home shows one row per goal: the deepest open card and its path under it, ended from there.
+3. **A routine branches only on a choice the person makes.** The sequence never branches on an empty box. What is in the way, and the verdict, are choices made at a step, not branches written in advance.
 4. **A step stays open until it is answered.** Several passes, and several sub-problems, can sit under one step in order. That is how iteration shows.
-5. **Values pass by position.** A card sees its parent's question and every line above it in the outline. Type names (picture, decision) are labels on lines, not wiring.
+5. **Between cards, values pass by position; inside a strategy, steps keep names.** A card sees its parent's question and every line above it in the outline; a strategy's own steps still name what they give, so the engine's signatures keep working inside it. "I'm not sure yet" offers strategies by the kind of work, not by value type.
 6. **Every stop leaves a resume line**: "Next I will… (when, where)". A stopped card is *incubating*, listed on Home under its path, and on return shows the goal, the path, the last line and the note, unchanged.
 7. **The path is always visible.** Past about three levels, the app suggests going up or reframing rather than going deeper. (Three is an inference: Cowan's limit concerns items held in attention, not how deeply goals nest.)
 
@@ -126,3 +139,12 @@ Three research passes (2026-12-04; write-ups kept with the session, to be commit
 3. Where the card lives: in a pad (convergence proposal) or on Goals' page first.
 4. What happens to goals started on the old skeletons.
 5. The depth nudge: about three levels is an inference, not a measured limit.
+
+## 10. Fresh review (2026-12-04)
+
+A reviewer with no part in the design read the proposal, the library and the lifecycle rule, and played five personas through it (a maker at the gym, a student, a job decision, a guitar learner, someone low on energy who abandons halfway). Summary:
+
+- **Right shape.** Meeting a sub-problem when stuck fixes what the jug lacked. The stop, the resume line and the visible path did real work in every run.
+- **Adopted (Miguel):** (1) EXPECT every pass, pre-filled; compare and decide merged into one row of verdicts, with "closer" added; (2) what is in the way split into work (opens a card) and moves on the problem (beside the pivots), with Practise, Wait, Do it and Something else added; (3) a whole tree is set aside together with one Undo, and Home shows one row per goal (today's code already breaks this: roadmap defect D15); (4) a card's own kind is its work, so a sub-card opens only for a different question; (5) the card's fields are explicit.
+- **Library fit.** Most `way-*` routines become default strategies nearly unchanged (`way-sketch` for no ideas, `goal-decide` for Choose once its "Empty if none" is a choice). The reflection routines merge into the fixed phases, keeping their best wording: `way-guess` into EXPECT ("I'd change my mind if…"), `way-fresh` into COMPARE for a draft, `way-done` into END ("compared to nothing, not to perfect"). `goal-fix` and `goal-look` dissolve into the loop; `way-shape` dissolves into DONE WHEN, a Find out card and Break it down; `goal-make` becomes suggested top-level steps. No default strategy exists yet for a simpler problem, Break it down, Wait, Practise, or changing DONE WHEN.
+- **Still open:** the card header is six to eight lines at 390 px.
