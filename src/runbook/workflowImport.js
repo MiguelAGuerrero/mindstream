@@ -27,7 +27,7 @@
 // ---------------------------------------------------------------------------
 import { editRoutine, readRoutine, runVerb } from "../engine/run";
 import { cleanSteps } from "../handoff/steps.js";
-import { freeName } from "./focusImport";
+import { freeName, patchItem } from "./focusImport";
 import { markDecisions } from "./fromSteps";
 import { tidyGap } from "./routineMeta";
 import { STARTER_ROUTINES } from "./starters";
@@ -67,6 +67,12 @@ function routineOf(data, wf, env, fields) {
     next = r.data;
   }
   next = markDecisions(next, made.routineId, wf.steps, env);
+  // What a step gives and works on, as a pipe (Revision 79): kept on its item, a field the engine keeps and does not read.
+  const madeItems = readRoutine(next, made.routineId)?.items ?? [];
+  wf.steps.forEach((s, k) => {
+    const pipe = { ...(s.gives && { gives: s.gives }), ...(Array.isArray(s.takes) && { takes: s.takes }), ...(Number.isInteger(s.optionsFrom) && { optionsFrom: s.optionsFrom }) };
+    if (madeItems[k] && Object.keys(pipe).length) next = patchItem(next, made.routineId, madeItems[k].id, { pipe });
+  });
   const rec = { ...next.routines[made.routineId], ...fields };
   if (!rec.gap) delete rec.gap;
   if (rec.version === 1) delete rec.version;

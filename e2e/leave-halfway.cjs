@@ -196,7 +196,7 @@ const FLOWS = {
         await tap(page, pipe.locator("textarea"));
         await page.keyboard.type(n === total ? last : `Answer ${n}.`);
         await tap(page, pipe.getByRole("button", { name: n === total ? "Finish" : "Next" }));
-        if (n < total) check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes(n === 1 ? "Some weeks" : `Answer ${n}.`), `step ${n + 1} does not work on what step ${n} gave`);
+        if (n < total) check((await pipe.locator(".pipe__now .pipe__taken").allInnerTexts()).join(" | ").includes(n === 1 ? "Some weeks" : `Answer ${n}.`), `step ${n + 1} does not work on what step ${n} gave`);
       }
     };
     await tap(page, pipe.getByRole("button", { name: "Next" }));
@@ -713,13 +713,13 @@ const FLOWS = {
   // Runbook merge, slice 4: Workflows is the routine library.
   "starting a routine from the library leaves nothing waiting, and its run is ended from Home": async (page) => {
     await page.goto(`${BASE}/workflows`);
-    await tap(page, page.getByRole("button", { name: "Start Research and synthesize" }));
-    await page.locator(".srun-focus", { hasText: "Define the research question" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Start Plan execution" }));
+    await page.locator(".srun-focus", { hasText: "State the outcome to reach" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     const rows = await pickUp(page);
     check(!rows.some((r) => /Waiting on/.test(r)), `something is waiting: ${JSON.stringify(rows)}`);
-    check(rows.some((r) => /Running: Define the research question/.test(r)), `expected the run on Home, saw ${JSON.stringify(rows)}`);
-    await tap(page, page.locator(".home-loops__row", { hasText: "Research and synthesize" }));
+    check(rows.some((r) => /Running: State the outcome to reach/.test(r)), `expected the run on Home, saw ${JSON.stringify(rows)}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Plan execution" }));
     await endRun(page);
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
@@ -1263,10 +1263,10 @@ const FLOWS = {
     await tap(page, page.locator(".home-loops__row", { hasText: "Plan the move" }));
     await tap(page, page.getByRole("button", { name: "Break down" }));
     await tap(page, page.locator(".composer-sources__pick"));
-    await tap(page, page.locator(".v-radio", { hasText: "Make a decision" }));
+    await tap(page, page.locator(".v-radio", { hasText: "Plan execution" }), { at: "start" });
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: /^Start/ }));
-    await page.locator(".srun-focus", { hasText: "State the decision to be made." }).waitFor({ state: "visible", timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "State the outcome to reach, with its date" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), `still waiting: ${JSON.stringify(await pickUp(page))}`);
   },
