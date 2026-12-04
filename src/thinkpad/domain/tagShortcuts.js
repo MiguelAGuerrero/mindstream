@@ -11,18 +11,20 @@ import { cleanSteps } from "../../handoff/steps.js";
 
 /**
  * The moves ThinkPad ships with (Revision 79): a tag and the routine it runs. A tag with no routine is not a move
- * and is not offered. Doubt's steps are an illustration of a pipe (each works on what an earlier one gave), drafted
- * for Miguel to reword; a person's own declaration replaces them.
+ * and is not offered. Doubt's steps follow an independent review of the first draft (a rival with content, not a
+ * negation; a weighing; three outcomes, chosen; a result shaped like the passage). No step is optional: where
+ * nothing stands against the claim, the step says so and the verdict records it. A person's own declaration replaces them.
  */
 export const SHIPPED_MOVES = Object.freeze({
   question: {
     label: "Doubt",
     steps: [
-      { prompt: "Strip it to the bare claim", gives: "The claim", takes: ["given"] },
-      { prompt: "Turn that into its opposite", gives: "Its opposite", takes: [0] },
-      { prompt: "Make the best case for the opposite", gives: "The best case for the opposite", takes: [1] },
-      { prompt: "Say what the claim has to give up", gives: "What the claim gives up", takes: [0, 2] },
-      { prompt: "Rewrite the claim", gives: "The claim, rewritten", takes: [0, 3] },
+      { prompt: "Say its one claim in a plain sentence", gives: "The claim", takes: ["given"] },
+      { prompt: "Say what would be true instead if the claim were wrong", gives: "The rival", takes: [0] },
+      { prompt: "Make the best case for the rival, as someone who holds it would", gives: "The case against", takes: [0, 1] },
+      { prompt: "Say what in that case the claim cannot answer, or that it answers all of it", gives: "What stands against it", takes: [0, 2] },
+      { prompt: "Decide what that does to the claim", gives: "The verdict", takes: [0, 3], expects: "decide", options: ["It holds", "It needs narrowing", "It falls"] },
+      { prompt: "Rewrite the passage to say that", gives: "The passage, rewritten", takes: ["given", 3, 4] },
     ],
   },
 });

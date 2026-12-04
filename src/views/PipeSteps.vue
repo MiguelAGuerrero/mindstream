@@ -33,6 +33,11 @@ function onInput(step, event) {
   // Only the open step is saved as it is typed; a change to an earlier one counts when it is passed.
   if (step.state === "open") emit("draft", { index: step.index, answer: event.target.value });
 }
+// A step that is a choice: its output is the option picked, nothing is written.
+function choose(step, option) {
+  drafts[step.index] = option;
+  if (step.state === "open") emit("draft", { index: step.index, answer: option });
+}
 function pass(step) {
   const answer = (drafts[step.index] ?? "").trim();
   if (!answer) return;
@@ -71,12 +76,24 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
           {{ step.prompt }}
           <span v-if="step.last" class="pipe__result-tag">the result</span>
         </label>
-        <div v-if="step.options.length" class="pipe__hint">Choose: {{ step.options.join(" / ") }}</div>
         <div v-if="step.before && step.state === 'open'" class="pipe__before">
           <div class="pipe__label">Last time</div>
           <div>{{ step.before }}</div>
         </div>
+        <div v-if="step.options.length" class="pipe__choices" role="radiogroup" :aria-label="step.prompt">
+          <button
+            v-for="o in step.options"
+            :key="o"
+            type="button"
+            role="radio"
+            class="pipe__choice"
+            :class="{ 'pipe__choice--on': (drafts[step.index] ?? '').trim() === o }"
+            :aria-checked="(drafts[step.index] ?? '').trim() === o"
+            @click="choose(step, o)"
+          >{{ o }}</button>
+        </div>
         <textarea
+          v-else
           :id="`pipe-step-${step.index}`"
           class="pipe__field"
           rows="3"
@@ -238,6 +255,31 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
   font-size: 0.875rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.pipe__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pipe__choice {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: var(--ms-border);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The option picked: outlined and in the accent, never filled. */
+.pipe__choice--on {
+  border: 1px solid rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-primary));
+  font-weight: 500;
 }
 
 .pipe__field {

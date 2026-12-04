@@ -100,12 +100,32 @@ describe("a routine as steps another tool receives", () => {
     d = editRoutine(d, R, { kind: "addAny", parts: ["x", "y"] }, env()).data;
     expect(routineSteps(d, R)).toEqual([
       { prompt: "Clear the inbox", produces: "action" },
-      { prompt: "Pick three things", produces: "text", expects: "decide", options: ["A"] },
+      { prompt: "Pick three things", produces: "text", expects: "decide", options: ["A"], gives: "three" },
       { prompt: "Wait for: the reply", produces: "text" },
       { prompt: "In any order", produces: "text" },
     ]);
     expect(routineTag(d, R)).toBe(`rt:${R}@v1`);
     expect(routineOfTag(routineTag(d, R))).toBe(R);
     expect(routineOfTag("wf:abc@v2")).toBeNull();
+  });
+
+  it("carries what each step gives and reads: a name given earlier is that step, any other is what the routine is given", () => {
+    const { data, env, R } = world(); // two steps; the second gives {three}
+    let d = data;
+    const add = (text, name) => {
+      d = editRoutine(d, R, { kind: "addStep", text }, env()).data;
+      const id = readRoutine(d, R).items.at(-1).id;
+      if (name) d = editRoutine(d, R, { kind: "gives", item: id, name }, env()).data;
+    };
+    add("Say {passage} as one claim", "claim");
+    add("Weigh {claim} against {three}");
+    add("And then");
+    expect(routineSteps(d, R).map((s) => [s.prompt, s.gives, s.takes])).toEqual([
+      ["Clear the inbox", undefined, undefined],
+      ["Pick three things", "three", undefined],
+      ["Say passage as one claim", "claim", ["given"]],
+      ["Weigh claim against three", undefined, [2, 1]],
+      ["And then", undefined, undefined],
+    ]);
   });
 });

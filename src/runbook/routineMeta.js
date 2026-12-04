@@ -24,8 +24,9 @@
 // fields as they are; an item made in the draft keeps its id when Save replays it.
 // ---------------------------------------------------------------------------
 import { draftOf } from "../engine/draft";
-import { readRoutine } from "../engine/run";
-import { cleanOptions, cleanSteps, DECIDE, isDecision } from "../handoff/steps.js";
+import { readRoutine, outOf } from "../engine/run";
+import { namesIn, nameKey } from "../engine/values";
+import { GIVEN, cleanOptions, cleanSteps, DECIDE, isDecision } from "../handoff/steps.js";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const MAX_GAP = 280;
@@ -215,21 +216,35 @@ function itemWords(data, item) {
 /**
  * The routine as the shared list of steps (handoff/steps.js) a reply carries: its first layer, each row one step (a
  * step broken down, a block or a call by its words), with produces and decisions. Capped as every list of steps is.
+ *
+ * What a step gives and reads goes with it (Revision 79, a routine run as a pipe): the name it gives (`>name`) is its
+ * `gives`; each `{name}` its words read is a `takes`, pointing at the earlier step that gave that name, or at what
+ * the routine is given when no step did. A step that reads no name says nothing, and takes the step before it. The
+ * braces come off the words: what is read is shown beside the step, by name.
  */
 export function routineSteps(data, routineId) {
   const s = readRoutine(data, routineId);
   if (!s) return [];
   const raw = Array.isArray(own(data.routines, routineId)?.items) ? own(data.routines, routineId).items : [];
   const byId = new Map(raw.filter((i) => i && typeof i.id === "string").map((i) => [i.id, i]));
-  return cleanSteps(
-    s.items.map((i) => {
-      const rec = byId.get(i.id) ?? i;
-      const m = itemMeta(rec);
-      return {
-        prompt: itemWords(data, i),
-        produces: m.produces,
-        ...(m.decide && { expects: DECIDE, ...(m.options.length && { options: m.options }) }),
-      };
-    }),
-  );
+  const gave = new Map(); // a name's key → the index of the latest step that gave it
+  const steps = [];
+  for (const i of s.items) {
+    const rec = byId.get(i.id) ?? i;
+    const m = itemMeta(rec);
+    const words = itemWords(data, i);
+    if (!String(words ?? "").trim()) continue; // dropped by cleanSteps: it takes no place in the list
+    const read = typeof i.text === "string" ? namesIn(i.text) : [];
+    const takes = [...new Set(read.map((n) => (gave.has(n.key) ? gave.get(n.key) : GIVEN)))];
+    const gives = outOf(rec) ?? outOf(i);
+    steps.push({
+      prompt: read.reduce((w, n) => w.split(`{${n.name}}`).join(n.name), words),
+      produces: m.produces,
+      ...(m.decide && { expects: DECIDE, ...(m.options.length && { options: m.options }) }),
+      ...(gives && { gives }),
+      ...(takes.length && { takes }),
+    });
+    if (gives) gave.set(nameKey(gives), steps.length - 1);
+  }
+  return cleanSteps(steps);
 }

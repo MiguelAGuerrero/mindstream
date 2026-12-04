@@ -251,11 +251,21 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Doubt" }));
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
-    check((await view.locator(".pipe__now").innerText()).includes("Strip it to the bare claim"), "the move's first step is not open");
+    check((await view.locator(".pipe__now").innerText()).includes("Say its one claim in a plain sentence"), "the move's first step is not open");
     check((await view.locator(".pipe__now .pipe__taken").innerText()).includes("stalled"), "the first step does not work on the passage");
-    check(await view.locator("textarea").count() === 1 && await view.locator(".pipe__locked").count() === 4, "the move does not unfold one step at a time");
+    check(await view.locator("textarea").count() === 1 && await view.locator(".pipe__locked").count() === 5, "the move does not unfold one step at a time");
+    // No step is optional, and a choice gives its option: go through to the verdict and pick one.
+    for (let n = 1; n <= 4; n += 1) {
+      await view.locator("textarea").fill(`Answer ${n}.`);
+      await tap(page, view.getByRole("button", { name: "Next" }));
+    }
+    check(!(await view.locator("textarea").count()) && await view.getByRole("radio").count() === 3, "the verdict is not a choice of three");
+    check(await view.getByRole("button", { name: "Next" }).isDisabled(), "a choice can be passed without choosing");
+    await tap(page, view.getByRole("radio", { name: "It needs narrowing" }));
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    check((await view.locator(".pipe__now").innerText()).includes("It needs narrowing"), "the last step does not work on the verdict");
     check(!(await page.locator(".routine-offer").count()), "a routine is still offered in a thread that already runs one");
-    // Start, then walk away.
+    // Walk away at the last step, half written.
     await tap(page, view.locator("textarea").first());
     await page.keyboard.type("Some weeks I did add weight.");
     await page.waitForTimeout(500);
