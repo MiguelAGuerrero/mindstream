@@ -316,6 +316,46 @@ const FLOWS = {
     check((await pickUp(page)).length === 0, "the set-aside synthesis is still listed on Home");
   },
 
+  // Revision 81: a synthesis gathers its evidence under the idea, folded in Reflect.
+  // Ending it: Ungroup (Undo puts it back); an edit while writing keeps the group.
+  "a synthesis keeps its evidence folded under the idea, and Ungroup with Undo ends and restores it": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
+    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.getByRole("checkbox", { name: /Overload/ }));
+    await tap(page, page.getByRole("checkbox", { name: /Volume/ }));
+    await tap(page, page.getByRole("button", { name: "Synthesize 2" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Train volume up.");
+    await page.waitForTimeout(700);
+    await tap(page, page.getByRole("button", { name: /^Resolve/ }));
+    await tap(page, page.locator(".phase-pill__reveal"));
+    const visible = async () => (await page.locator(".ProseMirror p:visible").allInnerTexts()).map((t) => t.replace(/^[▸▾]\s*\d*/, "").trim());
+    check(JSON.stringify(await visible()) === JSON.stringify(["Train volume up.", "Sleep eight hours."]), `evidence not folded under the idea: ${await visible()}`);
+    await tap(page, page.getByRole("button", { name: "Show the evidence (2)" }));
+    check((await visible()).length === 4, "the evidence did not open");
+    // An edit while writing keeps the group.
+    await tap(page, page.getByRole("button", { name: /Write/ }).last());
+    await page.waitForTimeout(600);
+    check(await page.locator("p.thinkpad-evidence").count() === 2, "writing does not show the evidence indented");
+    await tap(page, page.locator(".ProseMirror p").first());
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Weekly.");
+    await page.waitForTimeout(900);
+    await tap(page, page.getByTitle(/^Reflect/));
+    // Still grouped (it stays open as it was left).
+    await page.getByRole("button", { name: "Fold the evidence" }).waitFor({ state: "visible", timeout: 8000 });
+    // Ungroup from the idea's own menu; Undo brings the group back.
+    await tap(page, page.locator(".ProseMirror p").first().getByText("Weekly."));
+    await tap(page, page.getByRole("button", { name: "More for this passage" }));
+    await tap(page, page.getByText("Ungroup evidence"));
+    check(await page.locator(".thinkpad-fold").count() === 0, "Ungroup left a fold");
+    check((await visible()).length === 4, "Ungroup lost a paragraph");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(await page.locator(".thinkpad-fold").count() === 1, "Undo did not bring the group back");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "a resolved synthesis is still listed on Home");
+  },
+
   "a thread can be set aside from inside it": async (page) => {
     await padWithThread(page);
     await tap(page, page.getByRole("button", { name: "Set aside" }));

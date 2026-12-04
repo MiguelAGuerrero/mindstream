@@ -73,6 +73,19 @@ const synthPickOpen = ref(false);
 function startSynthesis(ideaIds) {
   padStore.startSynthesis({ ideaIds });
 }
+// Ungroup an idea's evidence (Revision 81): the paragraphs stay; Undo puts the group back.
+const ungrouped = ref(null);
+function ungroupIdea({ ideaId, padLocator }) {
+  const evidence = padStore.viewPad?.groups?.[ideaId] ?? [];
+  if (!evidence.length) return;
+  padStore.setIdeaGroup({ padLocator, ideaId, evidence: [] });
+  ungrouped.value = { ideaId, padLocator, evidence };
+}
+function undoUngroup() {
+  const u = ungrouped.value;
+  if (u) padStore.setIdeaGroup(u);
+  ungrouped.value = null;
+}
 
 // A routine in a thread shows through its view (Revision 79); "Text" shows the thread's text, which the view arranges.
 const routineAsText = ref(false);
@@ -596,6 +609,7 @@ watch(
 
                     @reopen-drill="onReopenDrill"
                     @reorder-block="({ fromIdx, toIdx, padLocator }) => padStore.reorderBlock({ padLocator, fromIdx, toIdx })"
+                    @ungroup-idea="ungroupIdea"
                     @idea-peek="reflect.setPeekedStepId"
                     @link-span="(span) => { linkPending = span; }"
                     @source-span="(span) => padStore.markNeedsSource({ padLocator: surface.surfaceHead, ...span })"
@@ -635,7 +649,7 @@ watch(
                         v-if="isDraftFrozen && !padStore.isDraftHistoryView && !padStore.isSynthesisSurface"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Synthesize — replace picked paragraphs with one broader idea"
+                        title="Synthesize — gather picked paragraphs under one broader idea"
                         :disabled="padStore.synthesisCandidates.filter((c) => !c.busy).length < 2"
                         @click="synthPickOpen = true"
                       >
@@ -784,6 +798,13 @@ watch(
         <template v-else-if="surface.leftOpen?.status === 'aside'">Set aside. Its writing is kept.</template>
         <template v-if="surface.leftOpen?.undo" #actions>
           <v-btn variant="text" color="primary" @click="undoSetAside">Undo</v-btn>
+        </template>
+      </v-snackbar>
+
+      <v-snackbar :model-value="!!ungrouped" timeout="6000" location="bottom" @update:model-value="(v) => { if (!v) ungrouped = null; }">
+        Ungrouped. The paragraphs stay where they are.
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="undoUngroup">Undo</v-btn>
         </template>
       </v-snackbar>
 

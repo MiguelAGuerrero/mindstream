@@ -1,6 +1,6 @@
 <script setup>
-// The paragraphs a synthesis replaces (Revision 80), shown read-only above
-// the box where the broader idea is written. Collapses to one line.
+// The paragraphs a synthesis gathers as its evidence (Revisions 80, 81), shown
+// read-only above the box where the broader idea is written. Collapses to one line.
 import { ref } from "vue";
 
 defineProps({
@@ -11,15 +11,18 @@ const open = ref(true);
 </script>
 
 <template>
-  <section class="spicks" aria-label="Paragraphs this replaces">
+  <section class="spicks" aria-label="Evidence for this idea">
     <button type="button" class="spicks__head" :aria-expanded="open" @click="open = !open">
       <v-icon icon="mdi-set-merge" size="16" />
-      <span>Replaces {{ picks.length }} paragraphs</span>
+      <span>Evidence · {{ picks.length }} paragraphs</span>
       <v-spacer />
       <v-icon :icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="18" />
     </button>
     <ol v-if="open" class="spicks__list">
-      <li v-for="(p, i) in picks" :key="p.ideaId ?? i" class="spicks__item">{{ p.text }}</li>
+      <li v-for="(p, i) in picks" :key="p.ideaId ?? i" class="spicks__item">
+        {{ p.text }}
+        <span v-if="p.under?.length" class="spicks__under">+{{ p.under.length }} under it</span>
+      </li>
     </ol>
   </section>
 </template>
@@ -52,4 +55,5 @@ const open = ref(true);
   opacity: 0.85;
   white-space: pre-wrap;
 }
+.spicks__under { display: block; font-size: 0.75rem; opacity: 0.7; }
 </style>

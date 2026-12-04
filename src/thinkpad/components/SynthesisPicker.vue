@@ -1,5 +1,6 @@
 <script setup>
-// Synthesize (Revision 80): pick the paragraphs that share one broader idea.
+// Synthesize (Revisions 80, 81): pick the paragraphs that share one broader idea.
+// They become its evidence; an idea picked here brings its own evidence along.
 // A sheet on phones, a dialog on desktop. Tap a paragraph to pick it; two or
 // more start the synthesis. Cancel, the scrim or Back close it and nothing is
 // made. A paragraph already in an open synthesis cannot be picked again.
@@ -9,7 +10,7 @@ import { VBottomSheet, VDialog } from "vuetify/components";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  /** [{ id, text, busy }] in document order. */
+  /** Top-level paragraphs [{ id, text, under, busy }] in document order. */
   candidates: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["update:modelValue", "start"]);
@@ -65,6 +66,7 @@ function start() {
           />
           <span class="spick__text">{{ c.text }}</span>
           <span v-if="c.busy" class="spick__note">In a synthesis</span>
+          <span v-else-if="c.under" class="spick__note">+{{ c.under }} under it</span>
         </button>
       </div>
       <div class="spick__actions">

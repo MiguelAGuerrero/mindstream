@@ -19,6 +19,8 @@ import { textToDocJSON, docJSONToText, docJSONToNodes, posToChar, charToPos, tex
 import { ThinkPadHighlights } from "../editor/thinkPadHighlightExtension";
 import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../domain/spanPick";
 import { ThinkPadBlockActions } from "../editor/thinkPadBlockActionsExtension";
+import { ThinkPadOutline } from "../editor/thinkPadOutlineExtension";
+import { outlineOf } from "../domain/outline";
 import { computeBlockActionStates, computeGutterRows } from "../domain/blockActions";
 import { readDocIdeas } from "../domain/ideas";
 import IdeaGutter from "./IdeaGutter.vue";
@@ -72,7 +74,7 @@ const props = defineProps({
   hint: { type: String, default: "" },
 });
 
-const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span"]);
+const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span", "ungroup-idea"]);
 
 const bodyRef = ref(null);
 const marginsRef = ref(null);
@@ -128,6 +130,30 @@ const docIdeas = computed(() => {
   if (live.length > 0) return live;
   return storedIdeas.value;
 });
+
+// The outline (Revision 81): an idea's evidence indented under it, folded in Reflect.
+const outlineEntries = computed(() => outlineOf(docIdeas.value, props.thinkPad?.groups));
+const openIdeas = ref(new Set());
+function toggleIdea(id) {
+  const next = new Set(openIdeas.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  openIdeas.value = next;
+}
+/** The idea a pick sits in, when it has evidence under it (for Ungroup). Any words of it will do. */
+const selectedIdea = computed(() => {
+  const sel = selectionState.value;
+  if (!sel || !props.candidateSpans?.length) return null;
+  const idx = props.candidateSpans.findIndex((s) => s.start <= sel.start && sel.end <= s.end);
+  const entry = idx < 0 ? null : outlineEntries.value[idx];
+  return entry && entry.size > 0 ? entry : null;
+});
+function ungroupSelected() {
+  const entry = selectedIdea.value;
+  if (!entry) return;
+  emit("ungroup-idea", { ideaId: entry.id, padLocator: props.padLocator });
+  dismissSelection();
+}
 
 const popoverStyle = computed(() => ({
   top: `${popoverPos.value.top}px`,
@@ -428,6 +454,7 @@ const editor = useEditor({
       blockStates: [],
       onBlockAction: handleBlockAction,
     }),
+    ThinkPadOutline.configure({ onToggle: (id) => toggleIdea(id) }),
   ],
   onUpdate({ editor: ed }) {
     if (programmaticContent) return;
@@ -684,6 +711,10 @@ watch(editor, (ed) => {
 
 // Push block state changes into the extension whenever reflect mode, annotations,
 // drill threads, or the doc itself changes.
+watch([outlineEntries, () => props.reflectMode, openIdeas, editor], ([entries, fold, open, ed]) => {
+  ed?.commands.setOutline({ entries, fold, open });
+}, { immediate: true });
+
 watch(blockStates, (states) => {
   editor.value?.commands.setBlockStates(states);
 }, { deep: true });
@@ -1323,6 +1354,7 @@ defineExpose({ flushText, dismissSelection });
                 <v-list-item prepend-icon="mdi-arrow-up" title="Move up" :disabled="selectedBlockIdx === 0" @click="reorderBlockUp" />
                 <v-list-item prepend-icon="mdi-arrow-down" title="Move down" :disabled="selectedBlockIdx >= (candidateSpans?.length ?? 0) - 1" @click="reorderBlockDown" />
               </template>
+              <v-list-item v-if="selectedIdea" prepend-icon="mdi-format-indent-decrease" title="Ungroup evidence" @click="ungroupSelected" />
               <template v-if="!overlappingDrills.length">
                 <v-list-item prepend-icon="mdi-link-variant" title="Link" @click="linkSelection" />
                 <v-list-item prepend-icon="mdi-book-search-outline" title="Needs source" @click="sourceSelection" />
@@ -2014,6 +2046,35 @@ defineExpose({ flushText, dismissSelection });
 /* Re-open action inside the popover */
 .thinkpad-selection-popover__action--reopen :deep(.v-list-item-title) {
   color: rgb(var(--v-theme-primary));
+}
+
+/* ── The outline (Revision 81): evidence indented under its idea ───────── */
+.thinkpad-editor :deep(p.thinkpad-evidence) {
+  border-left: 2px solid rgba(var(--v-theme-primary), 0.35);
+  padding-left: 12px;
+}
+.thinkpad-editor :deep(p.thinkpad-evidence--d1) { margin-left: 4px; }
+.thinkpad-editor :deep(p.thinkpad-evidence--d2) { margin-left: 20px; }
+.thinkpad-editor :deep(p.thinkpad-evidence--d3) { margin-left: 36px; }
+.thinkpad-editor :deep(p.thinkpad-evidence--d4) { margin-left: 52px; }
+.thinkpad-editor :deep(p.thinkpad-evidence--folded) { display: none; }
+.thinkpad-editor :deep(.thinkpad-fold) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 28px;
+  margin-right: 6px;
+  padding: 0 8px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.5);
+  border-radius: 14px;
+  background: transparent;
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.8rem;
+  line-height: 1;
+  vertical-align: 2px;
+  cursor: pointer;
+  user-select: none;
 }
 
 /* ── Block action widgets ────────────────────────────────────────────── */
