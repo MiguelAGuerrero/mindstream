@@ -69,6 +69,8 @@ export {
   linksAt,
   textWithLinks,
   startSynthesis,
+  pendingSyntheses,
+  findThreadById,
   synthesisPicks,
   synthesisBusyIdeaIds,
   composeSynthesis,
@@ -91,6 +93,7 @@ export {
   advanceToNextDraft,
   // Block reorder
   reorderBlock,
+  moveUnits,
   // Open-item gate (capture-templates-proposal §8)
   DISPOSITION_KINDS,
   openItems,

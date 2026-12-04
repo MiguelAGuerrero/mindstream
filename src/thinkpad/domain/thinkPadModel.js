@@ -465,7 +465,7 @@ export function setStepTitleById(pad, { stepId = null, title = "" } = {}, { now 
 // ---------------------------------------------------------------------------
 
 /** Find a thread anywhere in the tree by id, or null. */
-function findThreadById(pad, threadId) {
+export function findThreadById(pad, threadId) {
   if (!pad || !threadId) return null;
   let found = null;
   function visit(thread) {
@@ -1794,6 +1794,39 @@ export function synthesisPicks(pad, threadId) {
   return paragraphsIn(ann.source ?? ann.selectedText).map((t) => ({ ideaId: null, text: t }));
 }
 
+/**
+ * The syntheses of one level that are not in its text yet (Revision 82), in
+ * text order: started and being written (`staged: false`, with the words typed
+ * so far in `draft`), or inserted and waiting for the next draft (`staged: true`,
+ * with the idea in `idea`). Each names its picks and every paragraph id they
+ * cover (the picks and the evidence under them), so the page can show the idea
+ * where it will land with the picks folded under it.
+ */
+export function pendingSyntheses(pad, padLocator = null) {
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return [];
+  const threads = padLocator == null ? (pad.threads ?? []) : (findThreadById(pad, padLocator)?.subThreads ?? []);
+  const byAnchor = new Map(threads.filter((t) => t.synthesis && t.parentAnchor).map((t) => [t.parentAnchor.annotationId, t]));
+  const stagedBy = new Map((doc.staged ?? []).filter((st) => st.annotationId).map((st) => [st.annotationId, st]));
+  return (doc.annotations ?? [])
+    .filter((a) => a.synthesis === true && Array.isArray(a.picks) && a.picks.length && a.resolved !== true
+      && a.hidden !== true && !a.disposition && !a.lost && byAnchor.has(a.id))
+    .sort((x, y) => x.selectionStart - y.selectionStart)
+    .map((a) => {
+      const thread = byAnchor.get(a.id);
+      const st = stagedBy.get(a.id);
+      return {
+        annotationId: a.id,
+        threadId: thread.id,
+        picks: a.picks,
+        coveredIds: a.picks.flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean),
+        staged: !!st,
+        idea: st ? (st.text ?? "") : "",
+        draft: thread.doc?.text ?? "",
+      };
+    });
+}
+
 /** After a synthesis was written into a level: keep ids by words, and gather the picks under the idea. */
 function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }) {
   const doc = padForThread(pad, padLocator);
@@ -1900,6 +1933,11 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
     }
     reordered = [...ideas.slice(0, a[0]), ...ideas.slice(b[0], b[1]), ...ideas.slice(a[0], a[1]), ...ideas.slice(b[1])];
   }
+  return withIdeaOrder(pad, padLocator, base, ideas, reordered, { now });
+}
+
+/** Write a new order of a level's paragraphs: text, annotations and the frozen draft follow. */
+function withIdeaOrder(pad, padLocator, base, ideas, reordered, { now }) {
   const newText = ideasToText(reordered);
   const newAnnotations = remapAnnotationsForIdeaReorder(base.annotations, ideas, reordered);
 
@@ -1923,6 +1961,35 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
     frozenText,
     frozenIdeas,
   }, { now });
+}
+
+/**
+ * Move several picked paragraphs one place up or down together (Revision 82).
+ * Each brings the evidence under it; picks that are apart are gathered first,
+ * at the first pick's place (up) or the last pick's place (down). Only
+ * top-level paragraphs move this way. Same pad when nothing would change.
+ */
+export function moveUnits(pad, { padLocator = null, ideaIds = [], dir } = {}, { now, makeId } = {}) {
+  if (!pad || (dir !== "up" && dir !== "down")) return pad;
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return pad;
+  const base = ensureDocIdeas(doc, { makeId });
+  const ideas = (base.ideas ?? []).filter((i) => (i.text ?? "").trim().length > 0);
+  const wanted = new Set(Array.isArray(ideaIds) ? ideaIds : []);
+  const units = topUnits(ideas, base.groups);
+  const picked = units.filter((u) => wanted.has(u.id));
+  if (!picked.length) return pad;
+  const rest = units.filter((u) => !wanted.has(u.id));
+  const firstAt = units.indexOf(picked[0]);
+  const lastAt = units.indexOf(picked[picked.length - 1]);
+  const before = (at) => units.slice(0, at).filter((u) => !wanted.has(u.id)).length;
+  const at = dir === "up" ? Math.max(0, before(firstAt) - 1) : Math.min(rest.length, before(lastAt) + 1);
+  const order = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
+  if (order.every((u, k) => u === units[k])) return pad;
+  const byId = new Map(ideas.map((i) => [i.id, i]));
+  const reordered = order.flatMap((u) => [u, ...u.under].map((e) => byId.get(e.id)));
+  if (reordered.length !== ideas.length || reordered.some((i) => !i)) return pad;
+  return withIdeaOrder(pad, padLocator, base, ideas, reordered, { now });
 }
 
 // ---------------------------------------------------------------------------
@@ -2131,6 +2198,7 @@ export function drillThreadsAt(pad, padLocator = null) {
         caveats: Array.isArray(ann?.caveats) ? ann.caveats.length : 0,
         // Decided at the level that holds it (accepted / lifted / parked), or null.
         disposition: ann?.disposition?.kind ?? null,
+        synthesis: t.synthesis === true,
       };
     });
 }
@@ -2379,7 +2447,8 @@ export function openLoopsFor(pad) {
       // Set aside (or otherwise decided) where it was started: not unfinished,
       // and neither is anything under it.
       if (t.disposition) continue;
-      if (t.status !== "resolved") {
+      // A synthesis is found where it sits, in the document (Revision 82): no row of its own.
+      if (t.status !== "resolved" && !t.synthesis) {
         loops.push({
           tool: "thinkpad",
           id: `${pad.id}:${t.threadId}`,

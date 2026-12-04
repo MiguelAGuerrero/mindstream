@@ -70,15 +70,13 @@ describe("openLoopsFor", () => {
     expect(openLoopsFor(aside).map((l) => l.title)).toEqual(["Knee-friendly lifts"]);
   });
 
-  it("a synthesis thread can be set aside too", () => {
+  it("a synthesis has no row: it is found where it sits in the document (Revision 82)", () => {
     const env = makeTestEnv();
     let p = createPad({ title: "Plateau", now: env.now }, env);
     p = setPadText(p, { text: "One idea.\n\nAnother idea." }, env);
     p = enterReflect(p, {}, env);
     const started = startSynthesis(p, { ideaIds: padForThread(p, null).frozenIdeas.map((i) => i.id) }, env);
-    const withSynthesis = started.pad ?? started;
-    const [loop] = openLoopsFor(withSynthesis);
-    expect(loop).toBeTruthy();
-    expect(openLoopsFor(setAsideThread(withSynthesis, { threadId: loop.place.thread }, env))).toEqual([]);
+    expect(started.frame).toBeTruthy();
+    expect(openLoopsFor(started.pad)).toEqual([]);
   });
 });

@@ -43,6 +43,9 @@ import {
   startSynthesis as startSynthesisOnPad,
   synthesisPicks as synthesisPicksOnPad,
   synthesisBusyIdeaIds as synthesisBusyIdeaIdsOnPad,
+  pendingSyntheses as pendingSynthesesOnPad,
+  moveUnits as moveUnitsOnPad,
+  findThreadById as findThreadByIdOnPad,
   setIdeaGroup as setIdeaGroupOnPad,
   addPendingSlot as addPendingSlotOnPad,
   applySlot as applySlotOnPad,
@@ -229,6 +232,23 @@ export const usePadStore = defineStore("pad", {
       const busy = new Set(synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead));
       return topUnits(doc.frozenIdeas ?? doc.ideas ?? [], doc.groups)
         .map((u) => ({ id: u.id, text: u.text, under: u.under.length, busy: busy.has(u.id) }));
+    },
+
+    /** Syntheses of the level in view not yet in its text: being written, or inserted for the next draft (Revision 82). */
+    pendingSynthesesHere() {
+      if (!this.currentPad || this.isDraftHistoryView) return [];
+      return pendingSynthesesOnPad(this.currentPad, this.surfaceHead);
+    },
+
+    /** Top-level paragraphs of the level in view, for selecting in place: [{ id, under, busy }] (Revision 82). */
+    unitsHere() {
+      const doc = this.viewPad;
+      if (!this.currentPad || !doc) return [];
+      const reflect = doc.phase === "cultivate";
+      const busy = new Set(reflect ? synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead) : []);
+      return topUnits(reflect ? (doc.frozenIdeas ?? doc.ideas ?? []) : (doc.ideas ?? []), doc.groups)
+        .filter((u) => (u.text ?? "").trim())
+        .map((u) => ({ id: u.id, under: u.under.map((e) => e.id), busy: busy.has(u.id) }));
     },
 
     /** Links on the surface (URLs and passage snapshots), in document order. */
@@ -526,13 +546,82 @@ export const usePadStore = defineStore("pad", {
       this._applyOnPad((pad, now) => setRoutineAnswerOnPad(pad, { threadId, index, answer }, { now, makeId }));
     },
 
-    /** Start a synthesis on paragraphs picked at the surface level, and go into it. */
-    startSynthesis({ ideaIds = [] } = {}) {
-      if (!this.currentPad) return;
+    /**
+     * Start a synthesis on paragraphs picked at the surface level. It is written
+     * in place (Revision 82): the surface stays; `enter` goes into its thread.
+     * Returns the synthesis thread's id, or null.
+     */
+    startSynthesis({ ideaIds = [], enter = false } = {}) {
+      if (!this.currentPad) return null;
       const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead, ideaIds }, { now: nowIso(), makeId });
-      if (!frame) return;
+      if (!frame) return null;
       if (pad !== this.currentPad) this._replaceCurrent(pad);
-      this.navigateToThread(frame.id);
+      if (enter) this.navigateToThread(frame.id);
+      return frame.id;
+    },
+
+    /** Keep the words of a synthesis being written in place (its thread's text). */
+    setSynthesisDraft({ threadId, text = "" } = {}) {
+      if (!this.currentPad || !findThreadByIdOnPad(this.currentPad, threadId)?.synthesis) return;
+      this.setPadText({ padLocator: threadId, text });
+    },
+
+    /**
+     * Insert a synthesis written in place (Revision 82). In Reflect it waits for
+     * the next draft, shown where it will land; a level being written takes it
+     * at once. Returns true when it went in.
+     */
+    insertSynthesis({ threadId, result } = {}) {
+      if (!this.currentPad) return false;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      const text = typeof result === "string" ? result.trim() : "";
+      if (!frame?.synthesis || !text || openItemsOnPad(this.currentPad, threadId).length) return false;
+      const anchor = frame.parentAnchor;
+      const childStep = frame.steps?.[0];
+      if (!anchor?.annotationId || !childStep) return false;
+      const now = nowIso();
+      const parentFrameId = anchor.parentFrameId ?? null;
+      let pad = setPadTextOnPad(this.currentPad, { padLocator: threadId, text }, { now, makeId });
+      if (padForThreadOnPad(pad, parentFrameId)?.phase !== "cultivate") {
+        const direct = resolveThreadIntoParentOnPad(pad, { threadId, result: text }, { now, makeId });
+        if (!direct.resolved) return false;
+        this._replaceCurrent(direct.pad);
+        return true;
+      }
+      pad = setStepOutputOnPad(pad, { stepId: childStep.id, output: text }, { now });
+      pad = stageStepOutputOnPad(pad, { stepId: childStep.id, annotationId: anchor.annotationId, text, padLocator: parentFrameId }, { now, makeId });
+      this._replaceCurrent(pad);
+      return true;
+    },
+
+    /** Take an inserted synthesis back out of the next draft: it is being written again. */
+    unstageSynthesis({ threadId } = {}) {
+      if (!this.currentPad) return;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      if (!frame?.synthesis || !frame.parentAnchor) return;
+      const padLocator = frame.parentAnchor.parentFrameId ?? null;
+      const staged = (padForThreadOnPad(this.currentPad, padLocator)?.staged ?? [])
+        .filter((st) => st.annotationId === frame.parentAnchor.annotationId);
+      if (!staged.length) return;
+      const childStep = frame.steps?.[0];
+      this._applyOnPad((pad, now) => {
+        let next = staged.reduce((p, st) => unstageOutputOnPad(p, { padLocator, stagedId: st.id }, { now }), pad);
+        if (childStep) next = setStepOutputOnPad(next, { stepId: childStep.id, output: null }, { now });
+        return next;
+      });
+    },
+
+    /** Drop a synthesis started by mistake, before a word of it was written. */
+    discardSynthesis({ threadId } = {}) {
+      if (!this.currentPad) return;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      if (!frame?.synthesis || (frame.doc?.text ?? "").trim()) return;
+      this._applyOnPad((pad, now) => discardThreadOnPad(pad, threadId, { now }));
+    },
+
+    /** Move picked paragraphs of a level up or down together (Revision 82). */
+    moveUnits({ padLocator = null, ideaIds = [], dir } = {}) {
+      this._applyOnPad((pad, now) => moveUnitsOnPad(pad, { padLocator, ideaIds, dir }, { now, makeId }));
     },
 
     /** Set or end (empty evidence) the evidence gathered under an idea (Revision 81). */
