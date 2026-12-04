@@ -39,7 +39,9 @@ import {
   remapAnnotationsForIdeaReorder,
   ideaRanges,
   ideasFromText,
+  reconcileIdeasByText,
 } from "./ideas";
+import { outlineOf, topUnits, liveGroups } from "./outline";
 
 const DEFAULT_CONFIG = Object.freeze({
   timing: Object.freeze({ enabled: true, timeboxMinutes: 10 }),
@@ -1435,7 +1437,9 @@ export function advanceToNextDraft(pad, { padLocator = null } = {}, { now, makeI
   // truth; text is derived) back in step with it, keeping ids paragraph by paragraph.
   const advancedDoc = padForThread(next, padLocator);
   const revealedText = advancedDoc.text ?? "";
-  const ideas = reconcileIdeasFromText(advancedDoc.ideas ?? [], revealedText, { makeId });
+  // By words, not place (Revision 81): a result that adds a paragraph must not
+  // shift every id after it, or an idea's evidence would name the wrong paragraphs.
+  const ideas = reconcileIdeasByText(advancedDoc.ideas ?? [], revealedText, { makeId });
   const restampedDoc = {
     ...advancedDoc,
     ideas,
@@ -1682,33 +1686,33 @@ export function textWithLinks(pad, padLocator = null) {
 }
 
 // ---------------------------------------------------------------------------
-// Synthesize: pick paragraphs, replace them with a broader idea (Revision 80).
+// Synthesize: pick paragraphs, write a broader idea over them (Revisions 80, 81).
 //
-// A synthesis is a thread opened on two or more paragraphs picked in Reflect
-// (thread and anchor carry `synthesis: true`; the anchor keeps `picks`, a
-// snapshot of each picked paragraph). The anchor spans from the first pick to
-// the last. Resolving writes the idea in the first pick's place, removes the
-// other picks, and keeps the paragraphs between them that were not picked.
-// Threads still open on a picked paragraph move onto the idea without asking:
-// they remember the passage they were opened on (`originalText`) and their
-// results are added beside it. Threads on paragraphs not picked stay put.
-// Replaces the whole-draft board with themes (Revisions 18 to 22, 56).
+// A synthesis is a thread opened on two or more top-level paragraphs picked in
+// Reflect (thread and anchor carry `synthesis: true`; the anchor keeps `picks`,
+// a snapshot of each pick and of the evidence already under it). The anchor
+// spans from the first pick to the end of the last. Resolving writes the idea
+// in the first pick's place, gathers the picks right after it as its evidence
+// (`doc.groups`, read through `outline.js`), and lets the paragraphs between
+// them that were not picked follow. Nothing is removed: the argument keeps its
+// evidence. Threads open on any paragraph stay on it.
 // ---------------------------------------------------------------------------
 
 const paragraphsIn = (text) => (typeof text === "string" ? text : "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 
-/** The text a synthesis writes over its span: the idea, then the paragraphs not picked. */
+/** The text a synthesis writes over its span: the idea, the picks with their evidence, then what was not picked. */
 export function composeSynthesis(spanText, picks, idea) {
   const head = (idea ?? "").trim();
   if (!Array.isArray(picks)) return head; // saved before picks: the idea replaces the whole span
-  const remaining = picks.map((p) => (p.text ?? "").trim());
+  const gathered = picks.flatMap((p) => [p.text, ...(p.under ?? []).map((u) => u.text)]).map((t) => (t ?? "").trim()).filter(Boolean);
+  const remaining = [...gathered];
   const kept = [];
   for (const para of paragraphsIn(spanText)) {
     const i = remaining.indexOf(para);
     if (i === -1) kept.push(para);
     else remaining.splice(i, 1);
   }
-  return [head, ...kept].filter(Boolean).join("\n\n");
+  return [head, ...gathered, ...kept].filter(Boolean).join("\n\n");
 }
 
 function synthesisThreadsAt(pad, padLocator) {
@@ -1742,13 +1746,18 @@ export function startSynthesis(pad, { padLocator = null, ideaIds = [] } = {}, { 
   if (!doc || doc.phase !== "cultivate") return noop;
   const text = doc.frozenText ?? doc.text ?? "";
   const wanted = new Set(Array.isArray(ideaIds) ? ideaIds : []);
-  const picks = levelRanges(doc).filter((r) => wanted.has(r.id) && r.text.trim());
-  if (picks.length < 2 || picks.length !== wanted.size) return noop;
-  if (picks.some((r) => text.slice(r.start, r.end) !== r.text)) return noop;
+  const ranges = levelRanges(doc);
+  const byId = new Map(ranges.map((r) => [r.id, r]));
+  // Only top-level paragraphs can be picked; each brings the evidence under it.
+  const units = topUnits(doc.frozenIdeas ?? doc.ideas ?? [], doc.groups).filter((u) => wanted.has(u.id));
+  if (units.length < 2 || units.length !== wanted.size) return noop;
+  if (units.some((u) => [u, ...u.under].some((e) => !byId.has(e.id) || text.slice(byId.get(e.id).start, byId.get(e.id).end) !== e.text))) return noop;
   const busy = new Set(synthesisBusyIdeaIds(pad, padLocator));
-  if (picks.some((r) => busy.has(r.id))) return noop;
+  if (units.some((u) => busy.has(u.id))) return noop;
+  const picks = units.map((u) => byId.get(u.id));
   const first = picks[0];
-  const last = picks[picks.length - 1];
+  const lastUnit = units[units.length - 1];
+  const last = byId.get((lastUnit.under.at(-1) ?? lastUnit).id);
   const d = drillIntoSpan(pad, {
     parentThreadId: padLocator, title: "Synthesis",
     selectionStart: first.start, selectionEnd: last.end, selectedText: text.slice(first.start, last.end),
@@ -1759,7 +1768,13 @@ export function startSynthesis(pad, { padLocator = null, ideaIds = [] } = {}, { 
   next = withPad(next, padLocator, {
     ...parentDoc,
     annotations: parentDoc.annotations.map((a) => (a.id === d.annotationId
-      ? { ...a, synthesis: true, picks: picks.map((r) => ({ ideaId: r.id, text: r.text })) }
+      ? {
+        ...a, synthesis: true,
+        picks: units.map((u) => ({
+          ideaId: u.id, text: u.text,
+          ...(u.under.length ? { under: u.under.map((e) => ({ ideaId: e.id, text: e.text })) } : {}),
+        })),
+      }
       : a)),
   }, { now });
   return { pad: next, frame: findThreadById(next, d.frame.id) };
@@ -1779,7 +1794,7 @@ export function synthesisPicks(pad, threadId) {
   return paragraphsIn(ann.source ?? ann.selectedText).map((t) => ({ ideaId: null, text: t }));
 }
 
-/** After a synthesis was written into a level: move what was open on a pick onto the idea. */
+/** After a synthesis was written into a level: keep ids by words, and gather the picks under the idea. */
 function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }) {
   const doc = padForThread(pad, padLocator);
   if (!doc) return pad;
@@ -1797,17 +1812,49 @@ function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }
     if (a.id === synthesisAnnotationId) return a;
     const re = found.get(a.id) ?? a;
     if (!stillOpen(a) || !re.lost) return re;
+    // Words gone (a synthesis saved before picks replaced them): move onto the idea.
     const { lost: _lost, ...rest } = re;
     return {
       ...rest, selectionStart: ideaStart, selectionEnd: ideaStart + idea.length, selectedText: idea,
       originalText: a.originalText ?? a.selectedText ?? "", writeBack: "annotate",
     };
   });
-  const ideas = reconcileIdeasFromText(doc.ideas ?? [], text, { makeId });
+  const picks = Array.isArray(synth?.picks) ? synth.picks : null;
+  const pickIds = new Set((picks ?? []).flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean));
+  let ideas = reconcileIdeasByText(doc.ideas ?? [], text, { makeId });
+  // The idea is a new paragraph: it never takes a pick's id.
+  const ideaIdx = ideas.findIndex((i) => i.text === idea);
+  if (ideaIdx !== -1 && (pickIds.has(ideas[ideaIdx].id) || ideas.some((i, k) => k !== ideaIdx && i.id === ideas[ideaIdx].id))) {
+    ideas = ideas.map((i, k) => (k === ideaIdx ? { ...i, id: makeId("idea") } : i));
+  }
+  let groups = doc.groups ?? {};
+  if (picks && ideaIdx !== -1) {
+    const used = new Set();
+    const evidence = picks.map((p) => {
+      const hit = ideas.find((i, k) => k > ideaIdx && !used.has(i.id) && (i.id === p.ideaId || i.text === p.text));
+      if (hit) used.add(hit.id);
+      return hit?.id;
+    }).filter(Boolean);
+    groups = { ...groups, [ideas[ideaIdx].id]: evidence };
+  }
+  groups = liveGroups(ideas, groups);
   const frozen = doc.phase === "cultivate"
     ? { frozenText: text, frozenIdeas: ideas.map((i) => ({ ...i })) }
     : {};
-  return withPad(pad, padLocator, { ...doc, annotations, ideas, ...frozen }, { now });
+  return withPad(pad, padLocator, { ...doc, annotations, ideas, groups, ...frozen }, { now });
+}
+
+/** Set (or, with no evidence, end) the evidence gathered under an idea (Revision 81). */
+export function setIdeaGroup(pad, { padLocator = null, ideaId, evidence = [] } = {}, { now } = {}) {
+  if (!pad || typeof ideaId !== "string" || !ideaId) return pad;
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return pad;
+  const list = Array.isArray(evidence) ? evidence.filter((id) => typeof id === "string" && id) : [];
+  const current = doc.groups?.[ideaId] ?? [];
+  if (current.length === list.length && current.every((id, i) => id === list[i])) return pad;
+  const { [ideaId]: _gone, ...rest } = doc.groups ?? {};
+  const groups = list.length ? { ...rest, [ideaId]: list } : rest;
+  return withPad(pad, padLocator, { ...doc, groups }, { now });
 }
 
 // ---------------------------------------------------------------------------
@@ -1829,9 +1876,30 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
   const ideas = (base.ideas ?? []).filter((i) => (i.text ?? "").trim().length > 0);
   if (fromIdx < 0 || fromIdx >= ideas.length || toIdx < 0 || toIdx >= ideas.length) return pad;
 
-  const reordered = [...ideas];
-  const [moved] = reordered.splice(fromIdx, 1);
-  reordered.splice(toIdx, 0, moved);
+  // An idea moves with its evidence, past one neighbour at its own level (Revision 81).
+  // With no groups this is the plain one-step move it always was.
+  const out = outlineOf(ideas, base.groups);
+  const from = out[fromIdx];
+  const run = (i) => [i, i + out[i].size + 1];
+  let reordered;
+  if (out.every((e) => e.depth === 0)) {
+    reordered = [...ideas];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+  } else {
+    let a; let b; // the two runs to swap, a before b
+    if (toIdx < fromIdx) {
+      let j = fromIdx - 1;
+      while (j >= 0 && out[j].depth > from.depth) j--;
+      if (j < 0 || out[j].depth !== from.depth || out[j].parentId !== from.parentId) return pad;
+      a = run(j); b = run(fromIdx);
+    } else {
+      const k = fromIdx + from.size + 1;
+      if (k >= out.length || out[k].depth !== from.depth || out[k].parentId !== from.parentId) return pad;
+      a = run(fromIdx); b = run(k);
+    }
+    reordered = [...ideas.slice(0, a[0]), ...ideas.slice(b[0], b[1]), ...ideas.slice(a[0], a[1]), ...ideas.slice(b[1])];
+  }
   const newText = ideasToText(reordered);
   const newAnnotations = remapAnnotationsForIdeaReorder(base.annotations, ideas, reordered);
 
@@ -1839,10 +1907,9 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
   let frozenIdeas = base.frozenIdeas ?? null;
   if (base.phase === "cultivate" && frozenText != null) {
     const frozenList = (base.frozenIdeas ?? base.ideas ?? []).filter((i) => (i.text ?? "").trim());
-    if (fromIdx < frozenList.length && toIdx < frozenList.length) {
-      const nextFrozen = [...frozenList];
-      const [movedFrozen] = nextFrozen.splice(fromIdx, 1);
-      nextFrozen.splice(toIdx, 0, movedFrozen);
+    const order = new Map(reordered.map((i, n) => [i.id, n]));
+    if (frozenList.length === reordered.length && frozenList.every((i) => order.has(i.id))) {
+      const nextFrozen = [...frozenList].sort((x, y) => order.get(x.id) - order.get(y.id));
       frozenIdeas = nextFrozen.map((i) => ({ ...i }));
       frozenText = ideasToText(nextFrozen);
     }

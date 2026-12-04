@@ -6,6 +6,7 @@
 // thinkPadModel; this store mints ids/timestamps and persists via padsDb.
 // ---------------------------------------------------------------------------
 
+import { topUnits } from "../domain/outline";
 import { defineStore } from "pinia";
 import {
   createPad,
@@ -42,6 +43,7 @@ import {
   startSynthesis as startSynthesisOnPad,
   synthesisPicks as synthesisPicksOnPad,
   synthesisBusyIdeaIds as synthesisBusyIdeaIdsOnPad,
+  setIdeaGroup as setIdeaGroupOnPad,
   addPendingSlot as addPendingSlotOnPad,
   applySlot as applySlotOnPad,
   dropSlot as dropSlotOnPad,
@@ -220,14 +222,13 @@ export const usePadStore = defineStore("pad", {
       return synthesisPicksOnPad(this.currentPad, this.surfaceHead);
     },
 
-    /** Paragraphs of the level in view that can be picked for a synthesis: [{ id, text, busy }]. */
+    /** Top-level paragraphs of the level in view that can be picked for a synthesis: [{ id, text, under, busy }]. */
     synthesisCandidates() {
       const doc = this.viewPad;
       if (!this.currentPad || !doc || doc.phase !== "cultivate") return [];
       const busy = new Set(synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead));
-      return (doc.frozenIdeas ?? doc.ideas ?? [])
-        .filter((i) => (i.text ?? "").trim())
-        .map((i) => ({ id: i.id, text: i.text, busy: busy.has(i.id) }));
+      return topUnits(doc.frozenIdeas ?? doc.ideas ?? [], doc.groups)
+        .map((u) => ({ id: u.id, text: u.text, under: u.under.length, busy: busy.has(u.id) }));
     },
 
     /** Links on the surface (URLs and passage snapshots), in document order. */
@@ -532,6 +533,11 @@ export const usePadStore = defineStore("pad", {
       if (!frame) return;
       if (pad !== this.currentPad) this._replaceCurrent(pad);
       this.navigateToThread(frame.id);
+    },
+
+    /** Set or end (empty evidence) the evidence gathered under an idea (Revision 81). */
+    setIdeaGroup({ padLocator = null, ideaId, evidence = [] } = {}) {
+      this._applyOnPad((pad, now) => setIdeaGroupOnPad(pad, { padLocator, ideaId, evidence }, { now }));
     },
 
     /** Links and "needs a source" (Revisions 15 and 22), on one level. */

@@ -72,6 +72,7 @@ export {
   synthesisPicks,
   synthesisBusyIdeaIds,
   composeSynthesis,
+  setIdeaGroup,
   addPendingSlot,
   applySlot,
   dropSlot,
