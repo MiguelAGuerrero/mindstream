@@ -6,21 +6,33 @@ Draft for Miguel. Nothing here is built. It proposes new steps for the 30 librar
 
 - Every asked step is now an instruction naming one operation on what it takes. No sentence stems, no "I", no question marks.
 - Every hint that held the method is now a step or part of a step's words. No hints remain in this draft.
-- No step says "Empty if…". A step that may find nothing says so in its answer ("…, or say that none do"). Where a later row should not run at all, a decision step comes first and the row is marked "only on" one of its options.
+- No step says "Empty if…". A step that may find nothing says so in its answer ("…, or say that none do"). Where what happens next depends on a judgement, a decision step comes first and follows Miguel's rule for decisions (below). No row is switched on or off.
 - Each routine ends on its product. Work done away from writing is a wait. Six routines gain a wait that was hidden inside a written step (Read it, Ask someone, Count it, Make it better, Sketch, Call it done).
 - In the tables, a name in backticks is an engine name (a signature name or one the code already uses). Plain words in Takes are the labels of earlier steps. "(list)" marks a list.
 - Three things the code does not have yet, which this draft assumes:
   1. A decision row in the library notation (`Line` has none; `steps.js` and `routineMeta.js` already carry `expects` and `options`).
   2. Takes declared on the step, as `steps.js` allows. Today the library reads a name only when the words spell it in braces (`routineSteps`), and the new words mostly do not.
-  3. A row that runs only on one option of a decision. The engine's only branch today is a For each over an empty list (`run.ts`: "an empty list is 'no'"). Until a gate exists, a gated row is left empty.
+  3. A branch: a decision whose options each lead to a routine or a step, all giving the same named output. The engine's only branch today is a For each over an empty list (`run.ts`: "an empty list is 'no'"). It can already call a routine with inputs; what it lacks is choosing which to call from a decision's value.
 - A label apart from the typed name. The labels asked for ("The rival") are not in Goals' vocabulary. The draft assumes each step keeps a typed engine name and carries the label beside it, as `gives` does in `steps.js`.
+
+### The rule for decisions (Miguel, 2026-12-04; revised in this draft the same day)
+
+"we can support decisions insofar as those decisions meaningfully map to routines that depend on that decision as input." And: "An option shouldn't lead to nothing … all subproblems must eventually produce an artifact which resolves up to the parent for further resolution."
+
+So, in order of preference:
+
+1. **Pass the decision on.** One step or routine takes the decision as an input and gives the output. Nothing branches. Used where every outcome is the same kind of work on different material.
+2. **Branch.** Each option leads to a routine, or to a single step where that is all the work there is. Every branch gives the same named output, which the parent goes on with. Written in the tables as a `branch` row.
+3. **Never:** an option that leads to nothing, or a row switched on or off.
+
+Eight routines had rows marked "only on" an option in the first draft: Make something, Find something out, Decide something, Fix a part, Look into it, Make them fit, Look at it fresh, Call it done. All eight are revised below. The revision adds six small routines, each the work of one branch: Look again, Check the one-way options, Fix it in parts, Look in parts, Fix the big problems, Make the last fix. Their ids are proposals.
 
 Checks in `src/goals/starters.test.js` that would need changing:
 
 - "speaks in the first person: no “you” outside quotation marks, no question, and a one-answer step is a sentence to finish". The rule that a one-answer step ends in "…" goes. The rule that a wait starts with "I’m " goes. The rules against "you", a closing question mark and "one per line" can stay; the draft passes them.
 - "every name is from the vocabulary of types". It stays only if labels are kept apart from typed names. Either way the new inner steps need more names than `QUALIFIERS` has.
 - "every routine says what it takes and gives, and nothing it gives goes unread". `unread` must count a declared take, not only a name in braces.
-- "each fix starts from the latest draft, and the goal gets back the finished piece and nothing of the making". Its `drive` helper answers `counterpoint · sub` and `aim · revised` with an empty list and answers every other step with free words. It must choose an option at a decision and pass gated rows.
+- "each fix starts from the latest draft, and the goal gets back the finished piece and nothing of the making". Its `drive` helper answers `counterpoint · sub` and `aim · revised` with an empty list and answers every other step with free words. It must choose an option at a decision and follow the branch it leads to.
 - "speaks plainly: no word of the machinery in any step" needs no change. The draft's words were written to pass it.
 
 Outside that file, `src/goals/goalView.test.js` and `src/goals/phrases.test.js` quote current hints ("Empty if one sitting will do.") and would change too.
@@ -41,16 +53,19 @@ Wrong now: ends on a by-product (What I’d change). "What I’d rather make now
 | 2 | call | Shape it (`way-shape`) | `aim` | `audience`, `outline`, `criterion · done`, `criterion · limit` |
 | 3 | step | Suppose it is finished and it failed. List the reasons, part by part | The aim, `outline` | The early worries (`doubt · early`, list) |
 | 4 | call | Get a rough one out (`way-rough`) | `outline`, `audience`, `criterion · limit` | `draft` |
-| 5 | call | Look at it fresh (`way-fresh`) | `draft`, `criterion · done`, `doubt · early` | `strength`, `counterpoint · big`, `counterpoint · small` |
-| 6 | each | Each of `counterpoint · big`, carrying `draft`: call Fix a part (`goal-fix`) with `aim` = this problem | `counterpoint · big`, `draft`, `strength` | `draft`, `counterpoint · small` |
-| 7 | decision | Decide whether the draft is still the thing aimed at. Options: It is / The aim has moved | side by side: The aim \| `draft` | Whether the aim stands |
-| 8 | step (only on "The aim has moved") | State the aim the draft now serves | The aim, `draft` | The aim now (`aim · revised`) |
-| 9 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
-| 10 | call | Call it done (`way-done`) | `draft`, `criterion · done`, `counterpoint · small` | `next step`, `piece` |
+| 5 | call | Look at it fresh (`way-fresh`) | `draft`, `criterion · done`, `doubt · early` | `strength`, `counterpoint · small`, `counterpoint · big` |
+| 6 | decision | Decide whether any big problem has to be fixed before it can be called done. Options: Some must / None must | `counterpoint · big`, `criterion · done` | Whether to fix the whole |
+| 7 | branch | Some must: call Fix the big problems (`way-fix-big`). None must: step, "State the draft to go on with, as it stands" | Whether to fix the whole, `counterpoint · big`, `draft`, `strength` | `draft` |
+| 8 | decision | Decide whether the draft is still the thing aimed at. Options: It is / The aim has moved | side by side: The aim \| `draft` | Whether the aim stands |
+| 9 | step | State the aim the draft serves, in line with that | The aim, `draft`, Whether the aim stands | The aim now (`aim · revised`) |
+| 10 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
+| 11 | call | Call it done (`way-done`) | `draft`, `criterion · done`, `counterpoint · small` | `next step`, `piece` |
+
+**Fix the big problems (`way-fix-big`, new):** takes `counterpoint · big`, `draft`, `strength` → gives `draft`. One row: each of `counterpoint · big`, carrying `draft`: call Fix a part (`goal-fix`) with `aim` = this problem.
 
 Why this models the move: a rough whole, then the biggest problems one at a time, is iterative design. Row 3 is a premortem (Klein) run on the outline, where it can still change the plan.
 
-Row 8 is gated and not restated when the aim stands, because Goals offers "Start a goal from this" on any `aim · revised` (`STARTS_A_GOAL` in `src/goals/goalModel.js`).
+Rows 6 and 7 are a branch: both options give `draft`. Rows 8 and 9 pass the decision on: the aim is always stated, the same aim when it stands. Goals offers "Start a goal from this" on any `aim · revised` (`STARTS_A_GOAL` in `src/goals/goalModel.js`); it would have to offer it only when row 8 was "The aim has moved".
 
 Fits a ThinkPad thread: no (calls, a For each, waits inside the calls).
 
@@ -69,17 +84,26 @@ Wrong now: ends on a by-product. "The question I’d ask now" is optional. The s
 | 5 | call | Look into it (`goal-look`) | `question` | `finding`, `quote`, `counterpoint`, `question · open` |
 | 6 | call | Make them fit (`way-fit`) | `finding`, `counterpoint` | `counterpoint`, `question · open`, `claim · reconciled` |
 | 7 | decision | Decide whether any open question must be answered before a claim can be made. Options: None must / Some must | `question · open`, `claim · reconciled` | Whether to look again |
-| 8 | step (only on "Some must") | List the open questions to answer now | `question · open` | The questions to chase (`question · chase`, list) |
-| 9 | each (only on "Some must") | Each of `question · chase`: call Look into it (`goal-look`) with `question` = this question | `question · chase` | `finding`, `quote`, `counterpoint`, `question · open` |
-| 10 | call | Say it plainly (`way-plain`) | `finding`, `claim · reconciled`, `hypothesis`, `doubt · early` | `question · crux`, `claim` |
-| 11 | decision | Decide whether the claim answers the question as first asked. Options: It does / It answers a different question | side by side: `question` \| `claim` | Whether the question stands |
-| 12 | step (only on "It answers a different question") | State the question the claim answers | `question`, `claim` | The question now (`question · revised`) |
-| 13 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
-| 14 | call | Write it up (`way-write`) | `claim`, `finding`, `quote`, `counterpoint`, `question · open`, `question · crux` | `piece` |
+| 8 | branch | Some must: call Look again (`way-look-again`). None must: step, "State what the findings say together, as it stands" | Whether to look again, `question · open`, `finding`, `counterpoint`, `claim · reconciled` | `claim · reconciled` |
+| 9 | call | Say it plainly (`way-plain`) | `finding`, `claim · reconciled`, `hypothesis`, `doubt · early` | `question · crux`, `claim` |
+| 10 | decision | Decide whether the claim answers the question as first asked. Options: It does / It answers a different question | side by side: `question` \| `claim` | Whether the question stands |
+| 11 | step | State the question the claim answers, in line with that | `question`, `claim`, Whether the question stands | The question now (`question · revised`) |
+| 12 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
+| 13 | call | Write it up (`way-write`) | `claim`, `finding`, `quote`, `counterpoint`, `question · open`, `question · crux` | `piece` |
+
+**Look again (`way-look-again`, new):** takes `question · open`, `finding`, `counterpoint` → gives `claim · reconciled`, with `finding`, `quote`, `counterpoint`, `question · open`.
+
+| # | Kind | Words | Takes | Gives |
+|---|---|---|---|---|
+| 1 | step | List the open questions to answer now, most needed first | `question · open` | The questions to chase (`question · chase`, list) |
+| 2 | each | Each of `question · chase`: call Look into it (`goal-look`) with `question` = this question | `question · chase` | `finding`, `quote`, `counterpoint`, `question · open` |
+| 3 | call | Make them fit (`way-fit`) | `finding`, `counterpoint` | `counterpoint`, `question · open`, `claim · reconciled` |
+
+Rows 7 and 8 are a branch: both options give `claim · reconciled`. Rows 10 and 11 pass the decision on: the question is always stated, the same question when it stands. As with `aim · revised`, Goals would offer "Start a goal from this" only when row 10 was "It answers a different question".
 
 Why this models the move: question, conjecture, evidence, reconciliation, claim, write-up is the ordinary research cycle (Booth, The Craft of Research). The guess comes before the looking so that the looking can prove it wrong. The old step 5 (split the question) is gone because row 5 does it.
 
-Fourteen rows. `cleanSteps` caps a list sent to another tool at 12 (`MAX_STEPS`); the current routine has 13.
+Thirteen rows. `cleanSteps` caps a list sent to another tool at 12 (`MAX_STEPS`); the current routine has 13.
 
 Fits a ThinkPad thread: no.
 
@@ -97,10 +121,18 @@ Wrong now: ends on a by-product. "The ones I couldn’t easily undo" is optional
 | 4 | each | Each of `option`: call Try it on (`way-try-on`) with `option` = this option | `option` | `finding` |
 | 5 | step | Say where every option loses on what matters most | side by side: `option` with its `finding` \| `criterion` | Where each loses (`counterpoint`, list) |
 | 6 | decision | Decide whether any option would be hard to undo. Options: None would / Some would | `option`, `finding` | Whether to slow down |
-| 7 | step (only on "Some would") | List the options that could not easily be undone | `option` | The one-way options (`option · one-way`, list) |
-| 8 | each (only on "Some would") | Each of `option · one-way`: call Find the weak spots (`way-weak`) with `claim` = this option | `option · one-way` | `doubt`, `next step`, `assumption · load-bearing` |
-| 9 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
-| 10 | call | Choose (`way-choose`) | `option`, `criterion`, `finding`, `counterpoint`, `doubt`, `assumption · load-bearing` | `question · crux`, `next step`, `decision` |
+| 7 | branch | Some would: call Check the one-way options (`way-one-way`). None would: step, "Say how each option could be undone if it proved wrong" | Whether to slow down, `option`, `finding` | What undoing would take (`doubt`, list) |
+| 8 | call | What I’d change (`way-change`) | nothing | `strength · method`, `doubt · method` |
+| 9 | call | Choose (`way-choose`) | `option`, `criterion`, `finding`, `counterpoint`, `doubt` | `question · crux`, `next step`, `decision` |
+
+**Check the one-way options (`way-one-way`, new):** takes `option`, `finding` → gives `doubt` (list), with `assumption · load-bearing`, `next step`.
+
+| # | Kind | Words | Takes | Gives |
+|---|---|---|---|---|
+| 1 | step | List the options that could not easily be undone | `option`, `finding` | The one-way options (`option · one-way`, list) |
+| 2 | each | Each of `option · one-way`: call Find the weak spots (`way-weak`) with `claim` = this option | `option · one-way` | `assumption · load-bearing`, `next step`, `doubt` |
+
+Rows 6 and 7 are a branch: both options give `doubt`, what stands against choosing each option. On "None would" it holds how each could be undone, which is the reason no slower check was needed. Choose no longer takes `assumption · load-bearing` as a separate input, since only one branch gives it; it reaches Choose inside `doubt`.
 
 Why this models the move: objectives before options (Keeney, value-focused thinking), each option tried on, a comparison on the top criterion, and extra care only for what cannot be undone (the one-way and two-way door rule). The comparison in row 5 is a decision matrix cut down to one column, which is why it is side by side.
 
@@ -119,11 +151,18 @@ Wrong now: its one asked step is optional ("Empty if one sitting will do"). The 
 | # | Kind | Words | Takes | Gives |
 |---|---|---|---|---|
 | 1 | decision | Decide whether this can be fixed in one sitting. Options: One sitting / Split it first | `aim`, `draft` | Whether to split |
-| 2 | step (only on "Split it first") | List the smaller fixes it splits into, in the order to make them | `aim`, `draft` | The smaller fixes (`counterpoint · sub`, list) |
-| 3 | each (only on "Split it first") | Each of `counterpoint · sub`, carrying `draft`: call Fix a part (`goal-fix`) with `aim` = this fix | `counterpoint · sub`, `draft`, `strength` | `draft`, `counterpoint · small` |
-| 4 | call | Make it better (`way-better`) with `counterpoint` = `aim` | `draft`, `aim`, `strength` | `counterpoint · small`, `draft` |
+| 2 | branch | One sitting: call Make it better (`way-better`) with `counterpoint` = `aim`. Split it first: call Fix it in parts (`way-fix-parts`) | Whether to split, `aim`, `draft`, `strength` | `counterpoint · small`, `draft` |
 
-Why this models the move: divide a problem until each part can be solved, then solve it (Polya: "solve a part of the problem"). The transformation is in the call. The routine itself is structure.
+**Fix it in parts (`way-fix-parts`, new):** takes `aim`, `draft`, `strength` → gives `draft`, with `counterpoint · small`.
+
+| # | Kind | Words | Takes | Gives |
+|---|---|---|---|---|
+| 1 | step | List the smaller fixes it splits into, in the order to make them | `aim`, `draft` | The smaller fixes (`counterpoint · sub`, list) |
+| 2 | each | Each of `counterpoint · sub`, carrying `draft`: call Fix a part (`goal-fix`) with `aim` = this fix | `counterpoint · sub`, `draft`, `strength` | `counterpoint · small`, `draft` |
+
+Why this models the move: divide a problem until each part can be solved, then solve it (Polya: "solve a part of the problem"). The transformation is in the leaves. The routine itself is structure.
+
+Both options give `draft`, the draft with the problem fixed. Judgement: today the whole problem is worked once more by Make it better after its parts are fixed. In this form the parts are the fix, so that last pass is gone. If it is wanted, it is a last row of Fix it in parts.
 
 Fits a ThinkPad thread: no.
 
@@ -136,12 +175,19 @@ Wrong now: the same optional split as Fix a part.
 | # | Kind | Words | Takes | Gives |
 |---|---|---|---|---|
 | 1 | decision | Decide whether one look will answer it. Options: One look / Split it first | `question` | Whether to split |
-| 2 | step (only on "Split it first") | List the smaller questions whose answers add up to its answer | `question` | The smaller questions (`question · sub`, list) |
-| 3 | each (only on "Split it first") | Each of `question · sub`: call Look into it (`goal-look`) with `question` = this question | `question · sub` | `finding`, `quote`, `counterpoint`, `question · open` |
-| 4 | call | Find and read (`way-find-read`) | `question` | `quote`, `doubt`, `finding` |
-| 5 | call | Put findings together (`way-together`) | `finding`, `doubt` | `counterpoint`, `question · open`, `finding` |
+| 2 | branch | One look: call Find and read (`way-find-read`). Split it first: call Look in parts (`way-look-parts`) | Whether to split, `question` | `quote`, `doubt`, `finding` (list) |
+| 3 | call | Put findings together (`way-together`) | `finding`, `doubt` | `counterpoint`, `question · open`, `finding` |
+
+**Look in parts (`way-look-parts`, new):** takes `question` → gives `finding` (list), with `quote`, `doubt`.
+
+| # | Kind | Words | Takes | Gives |
+|---|---|---|---|---|
+| 1 | step | List the smaller questions whose answers add up to its answer | `question` | The smaller questions (`question · sub`, list) |
+| 2 | each | Each of `question · sub`: call Look into it (`goal-look`) with `question` = this question | `question · sub` | `quote`, `doubt`, `finding` |
 
 Why this models the move: an issue tree. A question is split until one look answers each leaf, and the answers are joined on the way back up.
+
+Both options give `finding`. Judgement: today a split question is also looked up whole after its parts. In this form the parts are the looking, and row 3 joins them. For a leaf's `doubt` to reach the join through a split, Look into it would also give `doubt`, which it does not today.
 
 Fits a ThinkPad thread: no.
 
@@ -349,11 +395,11 @@ Wrong now: three outcomes (reconcile, look further, set one side aside) are writ
 | 1 | step | State the two sides of the disagreement, each in its own sentence, or say that the findings agree | `counterpoint`, `finding` | The two sides |
 | 2 | step | Say under what difference both could be true: other people, places, times or setups. Or say that none shows | side by side: one side \| the other | How both could hold |
 | 3 | decision | Decide what to do with the disagreement. Options: Both hold, under that difference / One side gives way / It cannot be told yet / There was none | The two sides, How both could hold | The ruling |
-| 4 | step (only on "One side gives way") | Say which side gives way and why | The two sides | The side set aside (`counterpoint`) |
-| 5 | step (only on "It cannot be told yet") | List what would have to be found out to settle it | The two sides | What would settle it (`question · open`, list) |
+| 4 | step | Name the side the ruling sets aside and why, or say that it sets neither aside | The two sides, The ruling | The side set aside (`counterpoint`) |
+| 5 | step | List what would have to be found out to settle it, or say that the ruling settles it | The two sides, The ruling | What would settle it (`question · open`, list) |
 | 6 | step | State what the findings say together, in line with the ruling | `finding`, The ruling, How both could hold | The reconciled claim (`claim · reconciled`) |
 
-Why this models the move: when results conflict, look first for the condition that separates them (a moderator, in research synthesis), and only then choose between them or leave it open. Step 2 is the routine's one true comparison, so it is the one step shown side by side. It is the same shape as Doubt: a case, a ruling from a fixed set, a restatement.
+Why this models the move: when results conflict, look first for the condition that separates them (a moderator, in research synthesis), and only then choose between them or leave it open. Step 2 is the routine's one true comparison, so it is the one step shown side by side. It is the same shape as Doubt: a case, a ruling from a fixed set, a restatement. The ruling is passed on: steps 4 to 6 each take it and are always written, so nothing branches.
 
 Breaks: takes loses `hypothesis`. No step has a use for it; today it appears only in a hint. Caller: `goal-find` (calls it with no bindings, so nothing to change there). `ways.js` matches on takes, so it would be offered slightly more often.
 
@@ -479,21 +525,21 @@ Fits a ThinkPad thread: no (a wait).
 
 ### 23. Choose (`way-choose`)
 
-Takes `option`, `criterion`, `finding`, `counterpoint`, `doubt`, `assumption · load-bearing` → gives `decision`, with `question · crux`, `next step`.
+Takes `option`, `criterion`, `finding`, `counterpoint`, `doubt` → gives `decision`, with `question · crux`, `next step`.
 
 Wrong now: the choice, its reason and the weighing are one field, with every input listed in the hint. It ends on the next step, a by-product. What would reverse the decision is asked by the caller afterwards.
 
 | # | Kind | Words | Takes | Gives |
 |---|---|---|---|---|
 | 1 | step | Name the option that loses least on what matters most | side by side: `option` with its `finding` \| `counterpoint` \| `criterion` | The leading option |
-| 2 | step | Say what would make it the wrong pick | The leading option, `counterpoint`, and `doubt` and `assumption · load-bearing` when the caller has them | What would reverse it (`question · crux`) |
+| 2 | step | Say what would make it the wrong pick | The leading option, `counterpoint`, `doubt` | What would reverse it (`question · crux`) |
 | 3 | step | Name the first act it requires | The leading option | The first act (`next step`) |
 | 4 | decision | Decide whether to commit to it. Options: Commit / Commit, watching for what would reverse it / Not yet | The leading option, What would reverse it, The first act | The commitment |
 | 5 | step | Write the decision: the option and the reason it beats the rest | The leading option, `counterpoint`, The commitment | The decision (`decision`) |
 
 Why this models the move: a decision matrix read by its most important row (a lexicographic rule), a tripwire set before committing (Heath and Heath), and the first act named as a test that the choice can be acted on. Step 1 is side by side because picking a leader is a comparison across options.
 
-Breaks: gives gains `question · crux`. Caller: `goal-decide`, which drops its own step for it and still gives the name. `doubt` and `assumption · load-bearing` are absent when the caller ruled that no option is hard to undo. That is already so today.
+Breaks: gives gains `question · crux`. Caller: `goal-decide`, which drops its own step for it and still gives the name. It also stops taking `assumption · load-bearing`: an input present on one path only is optional by another name. `doubt` is now always given by the caller's branch (what stands against each option, or how each could be undone).
 
 Fits a ThinkPad thread: no (six inputs).
 
@@ -548,12 +594,11 @@ Wrong now: ends on the small things, where the caller's next move runs on the bi
 | 3 | step | List every place it falls short of done enough, leaving what works alone | side by side: `draft` \| `criterion · done`; What works | The shortfalls (list) |
 | 4 | step | Add each early worry that came true, or say that none did | The shortfalls, `doubt · early` | The shortfalls, complete (list) |
 | 5 | step | Pick out the ones fixable without touching the whole, or say that none is | The shortfalls, complete | The small things (`counterpoint · small`, list) |
-| 6 | decision | Decide whether any shortfall changes the whole. Options: Some do / None does | The shortfalls, complete, The small things | Whether there are big problems |
-| 7 | step (only on "Some do") | List the ones that change the whole, worst first: its purpose, its order, something missing | The shortfalls, complete, The small things | The big problems (`counterpoint · big`, list) |
+| 6 | step | List the rest, the ones that change the whole, worst first: its purpose, its order, something missing. Or say that none does | The shortfalls, complete, The small things | The big problems (`counterpoint · big`, list) |
 
 Why this models the move: distance first, then what works before what does not (Lerman's Critical Response Process), then triage into higher-order and lower-order concerns, the usual rule in revising. Step 3 is side by side because it is a check of one text against another.
 
-On "None does" the routine ends on the decision, and the For each in `goal-make` has nothing to run on.
+The decision is gone from this routine: nothing in it depended on one. Its last step always gives the big problems, saying so when there are none. Whether to fix them is decided by the caller (`goal-make`, rows 6 and 7), where a branch depends on it.
 
 Fits a ThinkPad thread: no (three inputs, a wait).
 
@@ -606,12 +651,20 @@ Wrong now: the judgement the routine is named for is never made. It is a hint un
 |---|---|---|---|---|
 | 1 | step | Check the draft against done enough, point by point | side by side: `draft` \| `criterion · done` | What it meets and misses |
 | 2 | decision | Decide whether it is done enough, compared with not having made it. Options: Done enough / Not yet: one fix first | What it meets and misses | The call |
-| 3 | step (only on "Not yet: one fix first") | Name the one fix that would make it done enough | What it meets and misses | The last fix |
+| 3 | branch | Done enough: step, "State the draft to share, as it stands". Not yet: call Make the last fix (`way-last-fix`) | The call, `draft`, What it meets and misses | `draft` |
 | 4 | step | List what waits for next time, from the misses and the small things | What it meets and misses, `counterpoint · small`, The call | For next time (`next step`, list) |
-| 5 | wait | Make the last fix if one was named. Then share it or put it to use | The last fix | nothing |
-| 6 | step | Give the piece by its link or its title, as shared | The call | The piece (`piece`) |
+| 5 | wait | Share it or put it to use | `draft` | nothing |
+| 6 | step | Give the piece by its link or its title, as shared | `draft` | The piece (`piece`) |
 
-Why this models the move: a stopping rule. The work is judged against a threshold set beforehand and against the alternative of nothing, not against the best imaginable version (Simon's satisficing; a definition of done).
+**Make the last fix (`way-last-fix`, new):** takes `draft`, what it meets and misses → gives `draft`.
+
+| # | Kind | Words | Takes | Gives |
+|---|---|---|---|---|
+| 1 | step | Name the one fix that would make it done enough | What it meets and misses | The last fix |
+| 2 | wait | Make that fix | The last fix, `draft` | nothing |
+| 3 | step | Give the draft with the fix made, by its link or its title | The last fix | `draft` |
+
+Why this models the move: a stopping rule. The work is judged against a threshold set beforehand and against the alternative of nothing, not against the best imaginable version (Simon's satisficing; a definition of done). Rows 2 and 3 are a branch: both options give `draft`, the draft to share.
 
 Fits a ThinkPad thread: no (three inputs, a wait).
 
@@ -766,8 +819,8 @@ Fits a ThinkPad thread: no (the plan is spread over six answers; the last answer
 
 1. **Rule 6 (one product, last) against signatures that give several names.** Goals reads results by name, so a routine can give up to seven. A pipe has one result. I put the name the routine is called for last and left the others as steps on the way. In Find the weak spots, What I’d change and Plan execution, two outputs do not depend on each other and the order between them is a choice.
 2. **Rule 6 against rule 2, for the retrospective.** What I’d change is a look back, so it belongs after the product. Rule 6 puts the product last. In the three skeletons I moved it to just before the final call, which obeys rule 6 and is less true to how a retrospective works.
-3. **Rule 3 (no optional step) against the engine's only branch.** The engine skips a For each when its list is empty, and has no other way to skip a row. The recursions (`goal-fix`, `goal-look`), the second look in `goal-find`, the slow path in `goal-decide` and the big problems in `way-fresh` all need a skip. I wrote each as a decision followed by rows marked "only on". That reads rule 3's "a byproduct of a decision" as allowing a row to be absent when a decision says so. It needs a gate the engine does not have.
-4. **Rule 3 against Goals' use of `aim · revised` and `question · revised`.** Writing the aim again when it still stands would be the explicit form. Goals offers "Start a goal from this" on any value of those names, so an unchanged aim would offer a new goal. I gated the step. `claim · revised` has no such use and is always written.
+3. **Resolved by the rule for decisions (see the top).** The first draft gated single rows on an option. Each is now either a decision passed on (Make them fit; the aim and the question in the two skeletons) or a branch whose options all give the same named output (Make something, Find something out, Decide something, Fix a part, Look into it, Call it done). Look at it fresh lost its decision. What the engine needs is a branch from a decision's value to a routine or a step. It does not need to skip rows.
+4. **Rule 3 against Goals' use of `aim · revised` and `question · revised`.** Both are now always written, the same words when they stand. Goals offers "Start a goal from this" on any value of those names, so it would have to read the decision before them and offer it only when the aim or the question moved. `claim · revised` has no such use.
 5. **Rule 8 (written, or chosen from a fixed set) against picking from the person's own list.** Naming the key question, the leading option, the way to take, the questions to chase: each is a choice, and its options were written a step earlier, so they are not fixed. I made them written steps. A decision whose options come from an earlier list would fit better and is not in `steps.js`.
 6. **Rule 1 (each step gives something different) against the step after a wait.** A wait gives nothing, so the next step must put the outside work into words (the tally, what happened, where the draft is). That step records and does not transform. Where I could, it reads an earlier answer (the draft described against the plan). In Write it up, Count it and Call it done it stays a record.
 7. **Rule 4 (layout only where the operation needs it) against routines with many inputs.** Choose reads six names and Write it up six. Their first step is a comparison or an arrangement, so side by side is justified, but six panes do not fit a phone. Either the callers hand over less, or these steps need a view of their own (a table).
