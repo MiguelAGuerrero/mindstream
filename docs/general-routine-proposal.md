@@ -44,7 +44,7 @@ The loop at a card:
 4 WORK        the person's strategy for that kind → one line
 5 COMPARE     What happened, against what I expected? Settled / new question / didn't help
 6 DECIDE      the control check: what am I doing, why, does it help?
-              settled      → return the line up; the parent reviews it (expected, got, why, so…)
+              settled      → return the line up; the parent reviews it (in the spirit of an After Action Review: what I expected, what I got, why, so…)
               new question → work it one level down, or replace this question
               didn't help  → go again, or pivot: reframe · change strategy · change "done" · set aside
               after a few passes with nothing new, the app asks: progress, or patching?
@@ -59,7 +59,7 @@ Rules:
 4. **A step stays open until it is answered.** Several passes, and several sub-problems, can sit under one step in order. That is how iteration shows.
 5. **Values pass by position.** A card sees its parent's question and every line above it in the outline. Type names (picture, decision) are labels on lines, not wiring.
 6. **Every stop leaves a resume line**: "Next I will… (when, where)". A stopped card is *incubating*, listed on Home under its path, and on return shows the goal, the path, the last line and the note, unchanged.
-7. **The path is always visible.** Past about three levels, the app suggests going up or reframing rather than going deeper.
+7. **The path is always visible.** Past about three levels, the app suggests going up or reframing rather than going deeper. (Three is an inference: Cowan's limit concerns items held in attention, not how deeply goals nest.)
 
 ## 4. What is fixed and what is the person's
 
@@ -113,11 +113,11 @@ END  "Matte black, neon drip, my name. Survives the gym."   look back: keep "my 
 
 Three research passes (2026-12-04; write-ups kept with the session, to be committed as reports with the final draft). The fields converge on the same loop:
 
-- **Cognitive science and AI:** TOTE (Miller, Galanter & Pribram 1960); Newell & Simon's means-ends analysis; Soar's impasse-driven subgoaling (the kind of impasse sets the sub-goal; a sub-goal ends when its reason goes); Pólya (solve a simpler or related problem; look back); Schoenfeld (control: "what am I doing, why, does it help?"); ACT-R's dropped goal stack and Cowan's working-memory limit (show the path, limit depth); Altmann & Trafton (resume from cues set on leaving); hierarchical task networks (task apart from method).
-- **Inquiry and reflective practice:** Dewey's pattern of inquiry; Peirce's abduction, deduction, induction; Popper's P1 → tentative theory → error elimination → P2; Lakatos (progress or patching); Schön (reframing, the situation's back-talk); IBIS (question-rooted trees); Minto and Toulmin (a parent's answer as the "so what" of its children, with what would overturn it).
-- **Practice:** PDSA and Toyota Kata (target, current condition, the one obstacle, next step and what you expect; failure mode: ritual without prediction); the After Action Review (expected, happened, why, what next); Lean Startup (scheduled pivot or persevere); Cynefin (a sub-problem may need a different kind of loop); Gollwitzer and Masicampo & Baumeister (if-then plans close open loops).
+- **Cognitive science and AI:** TOTE (Miller, Galanter & Pribram 1960); Newell & Simon's means-ends analysis; Soar's impasse-driven subgoaling (four impasse types: tie, conflict, constraint failure, no change; a substate ends when its impasse is resolved, or when a higher level makes it irrelevant; only its results survive, and chunking learns only from a resolution); Pólya (solve a simpler or related problem; look back); Schoenfeld (control and self-monitoring; "what am I doing, why, does it help?" is a paraphrase); ACT-R's dropped goal stack and Cowan's working-memory limit (show the path, limit depth); Altmann & Trafton (resume from cues set on leaving); hierarchical task networks (task apart from method).
+- **Inquiry and reflective practice:** Dewey's pattern of inquiry (five phases in the SEP's reading); Peirce's abduction, deduction, induction; Popper's P1 → tentative theory → error elimination → P2; Lakatos (progress or patching); Schön (reframing, the situation's back-talk); IBIS (question-rooted trees); Minto and Toulmin (a parent's answer as the "so what" of its children, with what would overturn it).
+- **Practice:** PDSA (Deming: plan with a prediction, then study by comparing; reported failure mode: cycles run without prediction or iteration) and Toyota Kata (current card: what are we trying to achieve, where are we now, what's in our way, what's our next experiment and what do we expect, when can we see what we learned); the After Action Review (commonly given as expected, happened, why, what next; not checked against Army doctrine); Lean Startup (scheduled pivot or persevere); Cynefin (a sub-problem may need a different kind of loop); Masicampo & Baumeister 2011 (a specific plan for when and where to resume quiets an unfinished goal) and Gollwitzer & Sheeran 2006 (if-then plans raise follow-through).
 
-**Evidence quality:** the first passes could not reach primary sources and rest on search summaries and background knowledge. A source check is under way; this section will be corrected from it.
+**Evidence quality (source check, 2026-12-04):** read on the page and confirmed: Soar's impasses and substate removal (Soar manual); ACT-R's goal stack dropped (Altmann & Trafton 2002 on Anderson & Douglass 2001); resumption cues set before leaving, and changed cues hurting recovery (Trafton et al. 2003; Hodgetts & Jones 2006); Peirce, Popper and Lakatos (SEP); Schön's back-talk and surprise; Deming's PDSA prediction. Confirmed only from summaries: TOTE, Pólya, Cowan, Gollwitzer & Sheeran (d = .65), Masicampo & Baumeister, Leroy, Taylor et al. 2014, Sio & Ormerod. Unverified: Schoenfeld's exact questions and his share of failed attempts (not cited here), the After Action Review's four questions as doctrine, Ohlsson 1992. PubMed Central served a captcha and was not read.
 
 ## 9. Open questions
 
