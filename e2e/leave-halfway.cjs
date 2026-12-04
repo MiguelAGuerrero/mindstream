@@ -92,6 +92,21 @@ async function padWithThread(page, { write = "A first thought." } = {}) {
   }
 }
 
+/** A pad with several paragraphs, in Reflect. */
+async function padInReflect(page, paragraphs) {
+  await page.goto(`${BASE}/thinkpad`);
+  await tap(page, page.locator(".thinkpad-new-fab"));
+  await page.locator(".thinkpad-new-dialog textarea").first().fill("Leave-halfway check");
+  await tap(page, page.getByRole("button", { name: "Create" }));
+  await tap(page, page.locator(".ProseMirror"));
+  for (const [i, p] of paragraphs.entries()) {
+    if (i) await page.keyboard.press("Enter");
+    await page.keyboard.type(p);
+  }
+  await tap(page, page.getByTitle(/^Reflect/));
+  await page.waitForTimeout(600);
+}
+
 const FLOWS = {
   // Revision 77: New and Open are in ThinkPad's bar; each opens, and each backs out by tap.
   "New and Open in ThinkPad's bar open and close by tap, and leave nothing waiting": async (page) => {
@@ -264,26 +279,41 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 56: Synthesize opens a board; quote into a theme, write half a thesis, walk away.
-  "a synthesis board left halfway is kept, and can be set aside from Home": async (page) => {
-    await padWithThread(page, { write: "" });
-    await tap(page, page.getByRole("button", { name: "Back" }));
-    await page.waitForTimeout(600);
+  // Revision 80: Synthesize opens a picker of the draft's paragraphs. Cancel makes nothing.
+  "the Synthesize picker closes by Cancel and leaves nothing waiting": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
     await tap(page, page.getByText("Synthesize").first());
-    await page.locator(".sboard__card").first().waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.locator(".sboard__card").first());
-    await tap(page, page.locator(".sboard__new"));
-    await page.getByLabel("Theme name").fill("Weight");
-    await page.getByLabel("Theme name").press("Enter");
-    await page.getByRole("textbox", { name: "Thesis" }).fill("Half a thesis");
+    await page.getByRole("checkbox").first().waitFor({ state: "visible", timeout: 8000 });
+    check(await page.getByRole("checkbox").count() === 3, "the picker does not list the draft's three paragraphs");
+    await tap(page, page.getByRole("checkbox").first());
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    check(await page.getByRole("checkbox").count() === 0, "the picker is still open after Cancel");
+    check(await page.locator(".drill-bar").count() === 0, "Cancel opened a thread");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "a cancelled pick is listed on Home");
+  },
+
+  // Revision 80: pick two paragraphs, write half the idea, walk away; Home can end it.
+  "a synthesis on picked paragraphs left halfway is kept, and can be set aside": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
+    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.getByRole("checkbox", { name: /Overload/ }));
+    await tap(page, page.getByRole("checkbox", { name: /Volume/ }));
+    await tap(page, page.getByRole("button", { name: "Synthesize 2" }));
+    await page.locator(".drill-bar").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".spicks__item").count() === 2, "the thread does not show the two picked paragraphs");
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Half an idea");
     await page.waitForTimeout(700);
-    check(await page.locator(".sboard__quote").count() === 1, "the quote is not on the board");
     await goHome(page);
     await assertEveryRowCanBeEnded(page);
     check((await pickUp(page)).length > 0, "nothing on Home to pick the synthesis up from");
     await tap(page, page.locator(".home-loops__row").first());
-    await page.locator(".sboard__quote").first().waitFor({ state: "visible", timeout: 8000 });
-    check(await page.getByRole("textbox", { name: "Thesis" }).inputValue() === "Half a thesis", "the thesis was not kept");
+    await page.locator(".spicks__item").first().waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".ProseMirror").innerText()).includes("Half an idea"), "the half-written idea was not kept");
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "the set-aside synthesis is still listed on Home");
   },
 
   "a thread can be set aside from inside it": async (page) => {

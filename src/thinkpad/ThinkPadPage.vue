@@ -9,7 +9,8 @@ import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
-import SynthesisBoard from "./components/SynthesisBoard.vue";
+import SynthesisPicker from "./components/SynthesisPicker.vue";
+import SynthesisPicks from "./components/SynthesisPicks.vue";
 import RoutineView from "../views/RoutineView.vue";
 import { arrange, viewById } from "../views/views.js";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
@@ -67,9 +68,11 @@ function handlePickerNew() {
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
 
-// A synthesis opens as a board of the draft's ideas (Revision 56); "Text" shows its text.
-const synthView = ref("board");
-const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
+// Synthesize (Revision 80): pick paragraphs, then write the broader idea in a thread over them.
+const synthPickOpen = ref(false);
+function startSynthesis(ideaIds) {
+  padStore.startSynthesis({ ideaIds });
+}
 
 // A routine in a thread shows through its view (Revision 79); "Text" shows the thread's text, which the view arranges.
 const routineAsText = ref(false);
@@ -211,7 +214,6 @@ const drillContextExpanded = ref(false);
 const resolveFieldRef = ref(null);
 // Links: the selection being linked, and the link whose sheet is open.
 const linkPending = ref(null);
-const quoteOpen = ref(false);
 const sendText = ref("");
 // The thread's source passage starts shortened each time a thread opens.
 const quoteExpanded = ref(false);
@@ -232,7 +234,7 @@ watch(
 // instructions (Revision 56). The quote above says what the thread is about.
 const surfaceHint = computed(() => {
   if (surface.isAtRoot) return "Write…";
-  if (surface.currentStance?.label === "Synthesis") return "Your thesis…";
+  if (surface.currentStance?.label === "Synthesis") return "The broader idea these share…";
   const tag = surface.currentAnchor?.tag;
   if (tag === "question") return "Your answer…";
   if (tag === "expand") return "Say more…";
@@ -528,7 +530,7 @@ watch(
                       :color="surface.openItems.length ? 'warning' : 'primary'"
                       :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
-                      :disabled="!surface.canResolve && !padStore.synthesisThread?.thesisDraft?.trim()"
+                      :disabled="!surface.canResolve"
                       @click="surface.handleResolve()"
                     >
                       {{ surface.openItems.length ? `Resolve · ${surface.openItems.length} open` : "Resolve" }}
@@ -546,23 +548,17 @@ watch(
                   <v-spacer />
                   <v-btn size="small" variant="text" color="primary" @click="padStore.exitDraftHistory()">Back to current</v-btn>
                 </div>
+                <SynthesisPicks
+                  v-if="padStore.isSynthesisSurface && !padStore.isDraftHistoryView"
+                  :picks="padStore.synthesisPicks"
+                />
                 <div
                   class="thinkpad-page"
                   :class="{ 'thinkpad-page--expanded': sessionUi.padExpanded }"
                   @pointerdown.capture="welcome.handleThinkPadFocus"
                 >
-                  <SynthesisBoard
-                    v-if="showBoard"
-                    class="thinkpad-page__panel"
-                    :doc="reflect.displayThinkPad"
-                    :material="padStore.synthesisMaterial"
-                    :thesis="padStore.synthesisThread?.thesisDraft ?? ''"
-                    @write="(board) => padStore.writeSynthesisBoard({ board })"
-                    @thesis="(text) => padStore.setSynthesisThesis({ text })"
-                    @text="synthView = 'text'"
-                  />
                   <RoutineView
-                    v-else-if="showRoutineView"
+                    v-if="showRoutineView"
                     class="thinkpad-page__panel"
                     :arranged="routineArranged"
                     :view="padStore.routineHere.view"
@@ -634,13 +630,14 @@ watch(
                         <v-icon icon="mdi-comment-text-multiple-outline" size="14" />
                         <span>{{ openMoveCount ? `${openMoveCount} open` : "Moves" }}</span>
                       </button>
-                      <!-- Synthesize (Revisions 19-22): one thread over the whole draft. -->
+                      <!-- Synthesize (Revision 80): pick paragraphs to replace with one broader idea. -->
                       <button
                         v-if="isDraftFrozen && !padStore.isDraftHistoryView && !padStore.isSynthesisSurface"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Synthesize — work this whole draft into one thesis"
-                        @click="padStore.startSynthesis()"
+                        title="Synthesize — replace picked paragraphs with one broader idea"
+                        :disabled="padStore.synthesisCandidates.filter((c) => !c.busy).length < 2"
+                        @click="synthPickOpen = true"
                       >
                         <v-icon icon="mdi-set-merge" size="14" />
                         <span>Synthesize</span>
@@ -698,26 +695,6 @@ watch(
                       >
                         <v-icon icon="mdi-view-split-vertical" size="14" />
                         <span>View</span>
-                      </button>
-                      <button
-                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"
-                        type="button"
-                        class="thinkpad-bar-action"
-                        title="Show the synthesis as a board"
-                        @click="synthView = 'board'"
-                      >
-                        <v-icon icon="mdi-view-dashboard-outline" size="14" />
-                        <span>Board</span>
-                      </button>
-                      <button
-                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && padStore.quoteSources.length"
-                        type="button"
-                        class="thinkpad-bar-action"
-                        title="Quote a paragraph of the draft"
-                        @click="quoteOpen = true"
-                      >
-                        <v-icon icon="mdi-format-quote-open" size="14" />
-                        <span>Quote</span>
                       </button>
                     </template>
                   </ThinkPadPanel>
@@ -810,51 +787,7 @@ watch(
         </template>
       </v-snackbar>
 
-      <v-dialog v-model="quoteOpen" max-width="520" scrim="rgba(0,0,0,0.35)">
-        <v-card rounded="lg">
-          <v-card-title class="px-6 pt-6 pb-1">Quote a passage</v-card-title>
-          <v-card-text class="px-6 py-3">
-            <p class="text-body-medium text-medium-emphasis mb-3">
-              The quote keeps the paragraph as it reads now. Quote it under more than one theme if it fits more than one.
-              Start a line with # to name a theme.
-            </p>
-            <button
-              v-for="src in padStore.quoteSources"
-              :key="src.id"
-              type="button"
-              class="quote-src"
-              @click="padStore.quoteInto({ sourceIdeaId: src.id }); quoteOpen = false"
-            >{{ src.text }}</button>
-          </v-card-text>
-          <v-card-actions class="px-6 pb-5">
-            <v-spacer />
-            <v-btn variant="text" @click="quoteOpen = false">Cancel</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
-
-      <v-dialog v-model="surface.acknowledgeOpen" max-width="520" scrim="rgba(0,0,0,0.35)">
-        <v-card rounded="lg">
-          <v-card-title class="px-6 pt-6 pb-1">Replace the draft with your thesis?</v-card-title>
-          <v-card-text class="px-6 py-3">
-            <p class="text-body-medium text-medium-emphasis mb-3">
-              The thesis will replace the draft. These are still open in it. You don't have to settle them:
-              their work is kept and moves under the thesis, where you can still finish them.
-            </p>
-            <ul class="ack-list">
-              <li v-for="item in padStore.synthesisAcknowledge" :key="item.id">
-                <span class="ack-list__kind">{{ item.kind === "source" ? "Needs a source" : "Open thread" }}</span>
-                {{ item.text }}
-              </li>
-            </ul>
-          </v-card-text>
-          <v-card-actions class="px-6 pb-5">
-            <v-btn variant="text" @click="surface.acknowledgeOpen = false">Not yet</v-btn>
-            <v-spacer />
-            <v-btn color="primary" variant="flat" @click="surface.confirmAcknowledge()">Replace the draft</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
+      <SynthesisPicker v-model="synthPickOpen" :candidates="padStore.synthesisCandidates" @start="startSynthesis" />
 
       <SendSheet :text="sendText" from="thinkpad" @close="sendText = ''" />
 
@@ -1160,27 +1093,6 @@ watch(
   border-color: transparent;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
-
-.quote-src {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: 6px;
-  padding: 8px 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.quote-src:hover { border-color: rgb(var(--v-theme-primary)); }
-
-.ack-list { margin: 0; padding-left: 1.1rem; font-size: 0.9rem; }
-.ack-list li { margin-bottom: 4px; }
-.ack-list__kind { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; margin-right: 6px; }
 
 @media (max-width: 600px) {
   .thinkpad-bar-action { min-height: 40px; }
