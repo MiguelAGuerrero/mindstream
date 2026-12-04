@@ -20,6 +20,7 @@ import { ThinkPadHighlights } from "../editor/thinkPadHighlightExtension";
 import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../domain/spanPick";
 import { ThinkPadBlockActions } from "../editor/thinkPadBlockActionsExtension";
 import { ThinkPadOutline } from "../editor/thinkPadOutlineExtension";
+import { ThinkPadInPlace } from "../editor/thinkPadInPlaceExtension";
 import { outlineOf } from "../domain/outline";
 import { computeBlockActionStates, computeGutterRows } from "../domain/blockActions";
 import { readDocIdeas } from "../domain/ideas";
@@ -51,6 +52,12 @@ const props = defineProps({
    *  moves. Enables the bubble menu even though the surface is readOnly for
    *  typing. False in stream mode — writing should be uninterrupted. */
   reflectMode: { type: Boolean, default: false },
+  /** Selecting paragraphs in place (Revision 82): { units: [{ id, under, busy }], picked: [ids] }, or null. */
+  selecting: { type: Object, default: null },
+  /** Syntheses of this level not yet in its text (Reflect), shown where they will land. */
+  pendingSyntheses: { type: Array, default: () => [] },
+  /** The synthesis whose idea is being written here (its thread id), or null. */
+  composing: { type: String, default: null },
   /** Which pad this panel edits — null = root document, a frame id = that sub-pad.
    *  Emitted back with update:text so a late flush (debounce or unmount) routes to
    *  THIS pad, not whichever surface is focused when it fires. (wrong-pad race) */
@@ -74,7 +81,7 @@ const props = defineProps({
   hint: { type: String, default: "" },
 });
 
-const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span", "ungroup-idea"]);
+const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span", "ungroup-idea", "toggle-unit", "synth-draft", "synth-action", "select-paragraphs"]);
 
 const bodyRef = ref(null);
 const marginsRef = ref(null);
@@ -148,6 +155,21 @@ const selectedIdea = computed(() => {
   const entry = idx < 0 ? null : outlineEntries.value[idx];
   return entry && entry.size > 0 ? entry : null;
 });
+/** The top-level paragraph a pick sits in (an idea with its evidence counts as one), for "Select paragraphs". */
+const selectedUnitId = computed(() => {
+  const sel = selectionState.value;
+  if (!sel || !props.candidateSpans?.length) return null;
+  const idx = props.candidateSpans.findIndex((s) => s.start <= sel.start && sel.end <= s.end);
+  let entry = idx < 0 ? null : outlineEntries.value[idx];
+  const byId = new Map(outlineEntries.value.map((e) => [e.id, e]));
+  while (entry?.parentId) entry = byId.get(entry.parentId);
+  return entry?.id ?? null;
+});
+function selectParagraphs() {
+  const id = selectedUnitId.value;
+  dismissSelection();
+  emit("select-paragraphs", { ideaId: id });
+}
 function ungroupSelected() {
   const entry = selectedIdea.value;
   if (!entry) return;
@@ -281,7 +303,8 @@ const VIEW_KEY = "mindstream.reflectView";
 const reflectView = ref((() => {
   try { return localStorage.getItem(VIEW_KEY) === "document" ? "document" : "pages"; } catch { return "pages"; }
 })());
-const paged = computed(() => props.reflectMode && !props.embedded && reflectView.value === "pages");
+// Selecting or writing a synthesis in place reads as one scroll (Revision 82).
+const paged = computed(() => props.reflectMode && !props.embedded && reflectView.value === "pages" && !props.selecting && !props.composing);
 function toggleReflectView() {
   reflectView.value = reflectView.value === "pages" ? "document" : "pages";
   try { localStorage.setItem(VIEW_KEY, reflectView.value); } catch { /* per-viewer convenience only */ }
@@ -455,6 +478,11 @@ const editor = useEditor({
       onBlockAction: handleBlockAction,
     }),
     ThinkPadOutline.configure({ onToggle: (id) => toggleIdea(id) }),
+    ThinkPadInPlace.configure({
+      onDraft: (threadId, text) => emit("synth-draft", { threadId, text }),
+      onAction: (kind, threadId) => emit("synth-action", { kind, threadId }),
+      onToggle: (key) => toggleIdea(key),
+    }),
   ],
   onUpdate({ editor: ed }) {
     if (programmaticContent) return;
@@ -475,6 +503,7 @@ const editor = useEditor({
     }, 600);
   },
   onSelectionUpdate({ editor: ed }) {
+    if (props.selecting) return;
     const { from, to } = ed.state.selection;
     if (from === to) {
       selectionPending = false;
@@ -578,6 +607,13 @@ const editor = useEditor({
       //   [data-annotation-id] → drill into the annotation (or re-open its drill)
       //   [data-candidate-start] → open the tag picker for that block
       click: (view, event) => {
+        // Selecting in place (Revision 82): a tap anywhere on a paragraph picks it.
+        if (props.selecting) {
+          const id = event.target?.closest?.("p[data-id]")?.dataset.id;
+          const unit = id && props.selecting.units.find((u) => u.id === id || u.under.includes(id));
+          if (unit && !unit.busy) emit("toggle-unit", unit.id);
+          return true;
+        }
         if (!props.reflectMode) return false;
         // A drag inside one block also fires a click on release. The drag's own
         // selection already opened the picker (handleDocMouseUp); treating this
@@ -695,9 +731,19 @@ watch(activeBlockIdx, (idx) => {
 });
 
 // Peek panels mount read-only; keep the editor's editable flag in sync if it flips.
-watch(() => props.readOnly, (ro) => {
-  editor.value?.setEditable(!ro);
+watch(() => [props.readOnly, !!props.selecting], ([ro, sel]) => {
+  // Selecting (Revision 82): commit any edit still waiting, then hold the text
+  // still. No update is emitted, so a stale copy cannot land over a move.
+  if (sel && !ro) flushText();
+  editor.value?.setEditable(!ro && !sel, false);
+  if (sel) dismissSelection();
 });
+
+// Selecting and syntheses written in place (Revision 82).
+watch([() => props.selecting, () => (props.reflectMode ? props.pendingSyntheses : []), () => props.composing, openIdeas, editor],
+  ([select, pending, composing, open, ed]) => {
+    ed?.commands.setInPlace({ select, pending, composing, open });
+  }, { immediate: true, deep: true });
 
 // Seed currentNodes once the editor is ready (useEditor resolves asynchronously).
 watch(editor, (ed) => {
@@ -1133,6 +1179,7 @@ defineExpose({ flushText, dismissSelection });
       'thinkpad-panel--expanded': expanded && !embedded,
       'thinkpad-panel--writing': !reflectMode && !readOnly && !embedded,
       'thinkpad-panel--paged': paged,
+      'thinkpad-panel--selecting': !!selecting,
     }"
   >
     <div v-if="!embedded" class="thinkpad-panel__bar d-flex align-center flex-shrink-0">
@@ -1355,6 +1402,7 @@ defineExpose({ flushText, dismissSelection });
                 <v-list-item prepend-icon="mdi-arrow-down" title="Move down" :disabled="selectedBlockIdx >= (candidateSpans?.length ?? 0) - 1" @click="reorderBlockDown" />
               </template>
               <v-list-item v-if="selectedIdea" prepend-icon="mdi-format-indent-decrease" title="Ungroup evidence" @click="ungroupSelected" />
+              <v-list-item v-if="selectedUnitId" prepend-icon="mdi-checkbox-multiple-marked-circle-outline" title="Select paragraphs" @click="selectParagraphs" />
               <template v-if="!overlappingDrills.length">
                 <v-list-item prepend-icon="mdi-link-variant" title="Link" @click="linkSelection" />
                 <v-list-item prepend-icon="mdi-book-search-outline" title="Needs source" @click="sourceSelection" />
@@ -2420,5 +2468,123 @@ defineExpose({ flushText, dismissSelection });
   font-style: italic;
   font-size: 0.92em;
   user-select: none;
+}
+
+/* Selecting in place (Revision 82): a circle at each paragraph's start; the
+   whole paragraph is the tap target. Evidence under an idea goes with it. */
+.thinkpad-panel--selecting .thinkpad-editor :deep(.ProseMirror) { user-select: none; -webkit-user-select: none; caret-color: transparent; }
+.thinkpad-editor :deep(p.thinkpad-sel),
+.thinkpad-editor :deep(p.thinkpad-sel-under) {
+  position: relative;
+  padding: 8px 8px 8px 40px;
+  margin-left: -8px;
+  margin-right: -8px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.thinkpad-editor :deep(p.thinkpad-sel--on),
+.thinkpad-editor :deep(p.thinkpad-sel-under--on) { background: rgba(var(--v-theme-primary), 0.08); }
+.thinkpad-editor :deep(p.thinkpad-sel--busy) { opacity: 0.5; cursor: default; }
+.thinkpad-editor :deep(.thinkpad-sel__circle) {
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 2px solid rgba(var(--v-theme-on-surface), 0.4);
+  border-radius: 50%;
+}
+.thinkpad-editor :deep(.thinkpad-sel__circle--on) {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-primary)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+.thinkpad-editor :deep(.thinkpad-sel__circle--busy) { border-style: dashed; }
+
+/* A synthesis not yet in the text, where it will land (Revision 82). */
+.thinkpad-editor :deep(p.thinkpad-synth-hidden) { display: none; }
+.thinkpad-editor :deep(.thinkpad-synth) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 1em;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.thinkpad-editor :deep(.thinkpad-synth--compose) {
+  padding: 12px 14px;
+  border: 1.5px solid rgb(var(--v-theme-primary));
+  border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
+}
+.thinkpad-editor :deep(.thinkpad-synth--open) {
+  padding: 10px 12px;
+  border: 1px dashed rgba(var(--v-theme-primary), 0.7);
+  border-radius: 10px;
+  background: rgba(var(--v-theme-primary), 0.05);
+  cursor: pointer;
+}
+.thinkpad-editor :deep(.thinkpad-synth__label) {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgb(var(--v-theme-primary));
+}
+.thinkpad-editor :deep(.thinkpad-synth__draft) { display: block; opacity: 0.85; }
+.thinkpad-editor :deep(.thinkpad-synth__input) {
+  display: block;
+  width: 100%;
+  min-height: 3.2em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.thinkpad-editor :deep(.thinkpad-synth__count) {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  font-size: 0.75rem;
+  opacity: 0.75;
+}
+.thinkpad-editor :deep(.thinkpad-synth__evidence) { list-style: none; margin: 6px 0 0; padding: 0; }
+.thinkpad-editor :deep(.thinkpad-synth__pick) {
+  margin: 0 0 6px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(var(--v-theme-primary), 0.45);
+  font-size: 0.9em;
+  line-height: 1.45;
+  opacity: 0.85;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.thinkpad-synth--staged :deep(.thinkpad-synth__pick),
+.thinkpad-editor :deep(.thinkpad-synth--staged .thinkpad-synth__pick) { display: block; -webkit-line-clamp: none; }
+.thinkpad-editor :deep(.thinkpad-synth__under) { opacity: 0.7; font-size: 0.85em; }
+.thinkpad-editor :deep(.thinkpad-synth__idea) { margin: 0; }
+.thinkpad-editor :deep(.thinkpad-synth__foot) { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+.thinkpad-editor :deep(.thinkpad-synth__note) { flex: 1 1 auto; font-size: 0.75rem; opacity: 0.65; }
+.thinkpad-editor :deep(.thinkpad-synth__action) {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgb(var(--v-theme-primary));
+  font: 500 0.85rem/1 inherit;
+  font-family: inherit;
+  cursor: pointer;
 }
 </style>

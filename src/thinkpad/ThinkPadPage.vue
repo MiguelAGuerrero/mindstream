@@ -9,7 +9,7 @@ import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
-import SynthesisPicker from "./components/SynthesisPicker.vue";
+import SelectionBar from "./components/SelectionBar.vue";
 import SynthesisPicks from "./components/SynthesisPicks.vue";
 import RoutineView from "../views/RoutineView.vue";
 import { arrange, viewById } from "../views/views.js";
@@ -68,10 +68,137 @@ function handlePickerNew() {
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
 
-// Synthesize (Revision 80): pick paragraphs, then write the broader idea in a thread over them.
-const synthPickOpen = ref(false);
-function startSynthesis(ideaIds) {
-  padStore.startSynthesis({ ideaIds });
+// Select in place (Revision 82). In Reflect, picked paragraphs are synthesized:
+// Next opens a box where the first pick is, Insert puts the idea there for the
+// next draft. While writing, picked paragraphs move up and down together.
+// ✕ ends selecting with nothing made. A synthesis left half-written stays where
+// it is, in progress, and is an open item (no Home row).
+const selectMode = ref(null); // { purpose: "synth" | "move", picked: [ids] }
+const composingId = ref(null);
+const inPlaceUndo = ref(null); // { text, undo }
+const selectableUnits = computed(() => (selectMode.value ? padStore.unitsHere : []));
+const selecting = computed(() => (selectMode.value ? { units: selectableUnits.value, picked: selectMode.value.picked } : null));
+function enterSelect(purpose, first = null) {
+  composingId.value = null;
+  const unit = first && padStore.unitsHere.find((u) => u.id === first && !u.busy);
+  selectMode.value = { purpose, picked: unit ? [unit.id] : [] };
+}
+function selectParagraphs({ ideaId }) {
+  enterSelect(isDraftFrozen.value ? "synth" : "move", ideaId);
+}
+function toggleUnit(id) {
+  const m = selectMode.value;
+  if (!m) return;
+  const picked = m.picked.includes(id) ? m.picked.filter((x) => x !== id) : [...m.picked, id];
+  // Picks keep document order.
+  const order = new Map(padStore.unitsHere.map((u, i) => [u.id, i]));
+  selectMode.value = { ...m, picked: picked.sort((a, b) => order.get(a) - order.get(b)) };
+}
+function stopSelecting() { selectMode.value = null; }
+// Leaving the level or the mode ends selecting; nothing was made.
+watch([() => surface.surfaceHead, isDraftFrozen, () => currentContext.value?.id], () => { selectMode.value = null; composingId.value = null; });
+
+const composing = computed(() => padStore.pendingSynthesesHere.find((s) => s.threadId === composingId.value && !s.staged) ?? null);
+watch(composing, (c) => { if (!c && composingId.value) composingId.value = null; });
+let draftTimer = null;
+const draftPending = ref(null);
+function onSynthDraft({ threadId, text }) {
+  draftPending.value = { threadId, text };
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDraft, 400);
+}
+function flushDraft() {
+  clearTimeout(draftTimer);
+  if (draftPending.value) padStore.setSynthesisDraft(draftPending.value);
+  draftPending.value = null;
+}
+const composeText = computed(() => (draftPending.value?.threadId === composingId.value ? draftPending.value.text : composing.value?.draft ?? ""));
+function nextAfterSelect() {
+  const picked = selectMode.value?.picked ?? [];
+  if (picked.length < 2) return;
+  const id = padStore.startSynthesis({ ideaIds: picked });
+  selectMode.value = null;
+  if (id) composingId.value = id;
+}
+function insertComposed() {
+  const id = composingId.value;
+  flushDraft();
+  const s = composing.value;
+  if (!id || !s) return;
+  if (!padStore.insertSynthesis({ threadId: id, result: s.draft })) return;
+  composingId.value = null;
+  inPlaceUndo.value = {
+    waitingFor: id,
+    text: `Synthesized ${s.picks.length} paragraphs. It goes in with the next draft.`,
+    undo: () => { padStore.unstageSynthesis({ threadId: id }); composingId.value = id; },
+  };
+}
+// Once the next draft takes the synthesis in, there is nothing left to undo here.
+watch(() => padStore.pendingSynthesesHere, (pending) => {
+  const id = inPlaceUndo.value?.waitingFor;
+  if (id && !pending.some((p) => p.threadId === id && p.staged)) inPlaceUndo.value = null;
+});
+function closeComposer() {
+  const id = composingId.value;
+  flushDraft();
+  composingId.value = null;
+  // Started by mistake, nothing written: nothing is kept. Otherwise it stays, in progress.
+  if (id && !(padStore.pendingSynthesesHere.find((s) => s.threadId === id)?.draft ?? "").trim()) {
+    padStore.discardSynthesis({ threadId: id });
+  }
+}
+function onSynthAction({ kind, threadId }) {
+  flushDraft();
+  if (kind === "compose") { selectMode.value = null; composingId.value = threadId; return; }
+  if (kind === "unstage") { padStore.unstageSynthesis({ threadId }); composingId.value = threadId; return; }
+  if (kind === "thread") { composingId.value = null; padStore.navigateToThread(threadId); return; }
+  if (kind === "aside") {
+    composingId.value = null;
+    padStore.setAsideThread({ threadId });
+    inPlaceUndo.value = {
+      text: "Synthesis set aside. Its writing is kept.",
+      undo: () => padStore.bringBackThread({ threadId }),
+    };
+  }
+}
+function moveSelected(dir) {
+  const m = selectMode.value;
+  if (!m?.picked.length) return;
+  padStore.moveUnits({ padLocator: surface.surfaceHead, ideaIds: m.picked, dir });
+}
+const selectionBar = computed(() => {
+  if (composingId.value && composing.value) {
+    return {
+      label: "Synthesis", close: "Close; a written idea stays in progress",
+      actions: [{ key: "insert", label: "Insert", primary: true, disabled: !(composeText.value ?? "").trim() }],
+    };
+  }
+  const m = selectMode.value;
+  if (!m) return null;
+  const n = m.picked.length;
+  const label = n ? `${n} selected` : "Select paragraphs";
+  if (m.purpose === "move") {
+    const units = selectableUnits.value;
+    const idx = m.picked.map((id) => units.findIndex((u) => u.id === id));
+    const together = idx.every((v, k) => k === 0 || v === idx[k - 1] + 1);
+    return {
+      label, close: "Stop selecting",
+      actions: [
+        { key: "up", label: "Move up", icon: "mdi-arrow-up", disabled: !n || (together && idx[0] === 0) },
+        { key: "down", label: "Move down", icon: "mdi-arrow-down", disabled: !n || (together && idx[idx.length - 1] === units.length - 1) },
+      ],
+    };
+  }
+  return { label, close: "Stop selecting", actions: [{ key: "next", label: "Next", primary: true, disabled: n < 2 }] };
+});
+function onBarAction(key) {
+  if (key === "next") nextAfterSelect();
+  else if (key === "insert") insertComposed();
+  else if (key === "up" || key === "down") moveSelected(key);
+}
+function onBarClose() {
+  if (composingId.value) closeComposer();
+  else stopSelecting();
 }
 // Ungroup an idea's evidence (Revision 81): the paragraphs stay; Undo puts the group back.
 const ungrouped = ref(null);
@@ -597,6 +724,9 @@ watch(
                     :read-only="reflect.isDraftFrozen || padStore.isDraftHistoryView"
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
                     :thread-menu="!moveCardsOn"
+                    :selecting="selecting"
+                    :pending-syntheses="padStore.pendingSynthesesHere"
+                    :composing="composingId"
 
                     @update:text="surface.handleThinkPadTextUpdate"
                     @update:title="surface.handleSurfaceTitleUpdate"
@@ -610,6 +740,10 @@ watch(
                     @reopen-drill="onReopenDrill"
                     @reorder-block="({ fromIdx, toIdx, padLocator }) => padStore.reorderBlock({ padLocator, fromIdx, toIdx })"
                     @ungroup-idea="ungroupIdea"
+                    @select-paragraphs="selectParagraphs"
+                    @toggle-unit="toggleUnit"
+                    @synth-draft="onSynthDraft"
+                    @synth-action="onSynthAction"
                     @idea-peek="reflect.setPeekedStepId"
                     @link-span="(span) => { linkPending = span; }"
                     @source-span="(span) => padStore.markNeedsSource({ padLocator: surface.surfaceHead, ...span })"
@@ -644,17 +778,28 @@ watch(
                         <v-icon icon="mdi-comment-text-multiple-outline" size="14" />
                         <span>{{ openMoveCount ? `${openMoveCount} open` : "Moves" }}</span>
                       </button>
-                      <!-- Synthesize (Revision 80): pick paragraphs to replace with one broader idea. -->
+                      <!-- Synthesize (Revisions 80-82): select paragraphs in place, write the idea where the first one is. -->
                       <button
                         v-if="isDraftFrozen && !padStore.isDraftHistoryView && !padStore.isSynthesisSurface"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Synthesize — gather picked paragraphs under one broader idea"
-                        :disabled="padStore.synthesisCandidates.filter((c) => !c.busy).length < 2"
-                        @click="synthPickOpen = true"
+                        title="Synthesize — select paragraphs, then write the broader idea they share"
+                        :disabled="padStore.unitsHere.filter((u) => !u.busy).length < 2"
+                        @click="enterSelect('synth')"
                       >
                         <v-icon icon="mdi-set-merge" size="14" />
                         <span>Synthesize</span>
+                      </button>
+                      <!-- While writing, select paragraphs to move them together (Revision 82). -->
+                      <button
+                        v-if="!isDraftFrozen && !padStore.isDraftHistoryView && !showRoutineView && padStore.unitsHere.length >= 2"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        title="Select paragraphs to move them together"
+                        @click="enterSelect('move')"
+                      >
+                        <v-icon icon="mdi-checkbox-multiple-marked-circle-outline" size="14" />
+                        <span>Select</span>
                       </button>
                       <!-- A tag's shortcut (Revision 29): one tap writes its steps in. -->
                       <button
@@ -801,14 +946,28 @@ watch(
         </template>
       </v-snackbar>
 
-      <v-snackbar :model-value="!!ungrouped" timeout="6000" location="bottom" @update:model-value="(v) => { if (!v) ungrouped = null; }">
+      <v-snackbar :model-value="!!ungrouped" timeout="6000" location="bottom" class="thinkpad-snack-raised" @update:model-value="(v) => { if (!v) ungrouped = null; }">
         Ungrouped. The paragraphs stay where they are.
         <template #actions>
           <v-btn variant="text" color="primary" @click="undoUngroup">Undo</v-btn>
         </template>
       </v-snackbar>
 
-      <SynthesisPicker v-model="synthPickOpen" :candidates="padStore.synthesisCandidates" @start="startSynthesis" />
+      <v-snackbar :model-value="!!inPlaceUndo" timeout="6000" location="bottom" class="thinkpad-snack-raised" @update:model-value="(v) => { if (!v) inPlaceUndo = null; }">
+        {{ inPlaceUndo?.text }}
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="() => { inPlaceUndo?.undo(); inPlaceUndo = null; }">Undo</v-btn>
+        </template>
+      </v-snackbar>
+
+      <SelectionBar
+        v-if="selectionBar"
+        :label="selectionBar.label"
+        :actions="selectionBar.actions"
+        :close-label="selectionBar.close"
+        @close="onBarClose"
+        @action="onBarAction"
+      />
 
       <SendSheet :text="sendText" from="thinkpad" @close="sendText = ''" />
 
@@ -1640,4 +1799,9 @@ watch(
   background: rgba(var(--v-theme-primary), 0.1);
   border-bottom: 1px solid rgba(var(--v-theme-primary), 0.25);
 }
+</style>
+
+<style>
+/* Undo notices sit above the Reflect pill, so Next Draft stays in reach (Revision 82). */
+.v-snackbar.thinkpad-snack-raised .v-snackbar__wrapper { margin-bottom: 76px; }
 </style>

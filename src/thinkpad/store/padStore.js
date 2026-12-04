@@ -225,14 +225,6 @@ export const usePadStore = defineStore("pad", {
       return synthesisPicksOnPad(this.currentPad, this.surfaceHead);
     },
 
-    /** Top-level paragraphs of the level in view that can be picked for a synthesis: [{ id, text, under, busy }]. */
-    synthesisCandidates() {
-      const doc = this.viewPad;
-      if (!this.currentPad || !doc || doc.phase !== "cultivate") return [];
-      const busy = new Set(synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead));
-      return topUnits(doc.frozenIdeas ?? doc.ideas ?? [], doc.groups)
-        .map((u) => ({ id: u.id, text: u.text, under: u.under.length, busy: busy.has(u.id) }));
-    },
 
     /** Syntheses of the level in view not yet in its text: being written, or inserted for the next draft (Revision 82). */
     pendingSynthesesHere() {
