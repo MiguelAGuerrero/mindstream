@@ -40,10 +40,8 @@ import {
   removeNeedsSource as removeNeedsSourceOnPad,
   linksAt as linksAtOnPad,
   startSynthesis as startSynthesisOnPad,
-  quoteInto as quoteIntoOnPad,
-  writeSynthesisBoard as writeSynthesisBoardOnPad,
-  setSynthesisThesis as setSynthesisThesisOnPad,
-  synthesisToAcknowledge as synthesisToAcknowledgeOnPad,
+  synthesisPicks as synthesisPicksOnPad,
+  synthesisBusyIdeaIds as synthesisBusyIdeaIdsOnPad,
   addPendingSlot as addPendingSlotOnPad,
   applySlot as applySlotOnPad,
   dropSlot as dropSlotOnPad,
@@ -69,7 +67,6 @@ import { answerMove as answerMoveOnPad, removeMove as removeMoveOnPad } from "..
 import { buildPadSnapshot, normalizePadRecord } from "../domain/padPersistenceMapper";
 import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap } from "../domain/tagShortcuts";
 import { revisionHistory } from "../domain/revisionHistory";
-import { boardMaterial } from "../domain/synthesisBoard";
 
 // ThinkPad's own copy of the per-tag shortcuts (Revision 29), in this browser.
 const SHORTCUTS_KEY = "mindstream.thinkpad.tagShortcuts";
@@ -217,27 +214,20 @@ export const usePadStore = defineStore("pad", {
       return !!this.threadPath.find((t) => t.id === head)?.synthesis;
     },
 
-    /** Open items a synthesis on the surface would replace; acknowledged before resolving. */
-    synthesisAcknowledge() {
+    /** The paragraphs the synthesis on the surface was opened on (Revision 80). */
+    synthesisPicks() {
       if (!this.isSynthesisSurface) return [];
-      return synthesisToAcknowledgeOnPad(this.currentPad, this.surfaceHead);
+      return synthesisPicksOnPad(this.currentPad, this.surfaceHead);
     },
 
-    /** The synthesis board's tray: the level's paragraphs and the marked words inside them. */
-    synthesisMaterial() {
-      const thread = this.synthesisThread;
-      if (!thread) return [];
-      const doc = padForThreadOnPad(this.currentPad, thread.parentAnchor?.parentFrameId ?? null);
-      return boardMaterial(doc, { synthesisAnnotationId: thread.parentAnchor?.annotationId ?? null });
-    },
-
-    /** Paragraphs that can be quoted into the synthesis on the surface. */
-    quoteSources() {
-      if (!this.isSynthesisSurface) return [];
-      const thread = this.threadPath.find((t) => t.id === this.surfaceHead);
-      const level = thread?.parentAnchor?.parentFrameId ?? null;
-      const doc = padForThreadOnPad(this.currentPad, level);
-      return (doc?.frozenIdeas ?? doc?.ideas ?? []).filter((i) => (i.text ?? "").trim());
+    /** Paragraphs of the level in view that can be picked for a synthesis: [{ id, text, busy }]. */
+    synthesisCandidates() {
+      const doc = this.viewPad;
+      if (!this.currentPad || !doc || doc.phase !== "cultivate") return [];
+      const busy = new Set(synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead));
+      return (doc.frozenIdeas ?? doc.ideas ?? [])
+        .filter((i) => (i.text ?? "").trim())
+        .map((i) => ({ id: i.id, text: i.text, busy: busy.has(i.id) }));
     },
 
     /** Links on the surface (URLs and passage snapshots), in document order. */
@@ -535,30 +525,13 @@ export const usePadStore = defineStore("pad", {
       this._applyOnPad((pad, now) => setRoutineAnswerOnPad(pad, { threadId, index, answer }, { now, makeId }));
     },
 
-    /** Open (or return to) the synthesis of the surface level, and go into it. */
-    startSynthesis() {
+    /** Start a synthesis on paragraphs picked at the surface level, and go into it. */
+    startSynthesis({ ideaIds = [] } = {}) {
       if (!this.currentPad) return;
-      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead }, { now: nowIso(), makeId });
+      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead, ideaIds }, { now: nowIso(), makeId });
       if (!frame) return;
       if (pad !== this.currentPad) this._replaceCurrent(pad);
       this.navigateToThread(frame.id);
-    },
-
-    quoteInto({ sourceIdeaId } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => quoteIntoOnPad(pad, { threadId, sourceIdeaId }, { now, makeId }));
-    },
-
-    /** The synthesis board (Revision 56): its groups written back as the thread's text. */
-    writeSynthesisBoard({ board } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => writeSynthesisBoardOnPad(pad, { threadId, board }, { now, makeId }));
-    },
-
-    /** The thesis being written on the board, kept until Resolve. */
-    setSynthesisThesis({ text } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => setSynthesisThesisOnPad(pad, { threadId, text }, { now }));
     },
 
     /** Links and "needs a source" (Revisions 15 and 22), on one level. */

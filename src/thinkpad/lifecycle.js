@@ -8,7 +8,7 @@ export default {
     { what: "Reflect (a frozen draft)", start: ["enterReflect", "stampDraft"], ends: ["leaveReflect", "advanceToNextDraft"] },
     { what: "reading an earlier draft", start: ["navigateToDraft"], ends: ["exitDraftHistory"] },
     { what: "a thread on a passage", start: ["drillIntoSpan", "promoteWithinPad"], ends: ["resolveThreadIntoParent", "answerMove", "setAsideThread", "removeMove", "ascendThread"] },
-    { what: "a synthesis over the draft", start: ["startSynthesis"], ends: ["resolveThreadIntoParent", "setAsideThread", "ascendThread"] },
+    { what: "a synthesis over picked paragraphs", start: ["startSynthesis"], ends: ["resolveThreadIntoParent", "setAsideThread", "ascendThread"] },
     { what: "being inside a thread", start: ["pushSurface", "navigateToThread"], ends: ["ascendThread", "jumpToSurfaceIndex", "navigateToThread"] },
     { what: "a thread set aside", start: ["setAsideThread"], ends: ["bringBackThread"] },
     { what: "a decision on an open item", start: ["disposeOpenItem"], ends: ["clearDisposition"] },
@@ -23,7 +23,7 @@ export default {
   // Actions that start nothing: loading, choosing what is on screen, editing text in place.
   other: [
     "loadPads", "setActivePad", "activatePad", "closePad", "persistCurrent", "dismissStudyBeat",
-    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "quoteInto", "writeSynthesisBoard", "setSynthesisThesis", "applyTagShortcut",
+    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "applyTagShortcut",
     // A routine thread (Revision 79) is a thread on a passage: choosing its view and typing an answer edit it in place.
     "setThreadView", "setRoutineAnswer",
     // A reply another tool sent back, written into the thread that asked (slice 5): text, like any written.

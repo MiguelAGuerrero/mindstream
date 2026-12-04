@@ -99,6 +99,8 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     ...(value.needsSource === true ? { needsSource: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
+    // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
+    ...(value.synthesis === true && normalizePicks(value.picks) ? { picks: normalizePicks(value.picks) } : {}),
     ...(typeof value.originalText === "string" ? { originalText: value.originalText } : {}),
     ...(Array.isArray(value.caveats) && value.caveats.length
       ? { caveats: value.caveats.filter((c) => typeof c === "string" && c.trim()) }
@@ -286,6 +288,14 @@ function normalizeStep(value) {
 function normalizeThreadArray(arr, { now } = {}) {
   if (!Array.isArray(arr)) return [];
   return arr.map((t) => normalizeThread(t, { now })).filter(Boolean);
+}
+
+function normalizePicks(value) {
+  if (!Array.isArray(value)) return null;
+  const picks = value
+    .filter((p) => p && typeof p.text === "string" && p.text.trim())
+    .map((p) => ({ ideaId: typeof p.ideaId === "string" && p.ideaId ? p.ideaId : null, text: p.text }));
+  return picks.length ? picks : null;
 }
 
 function normalizeThread(value, { now } = {}) {

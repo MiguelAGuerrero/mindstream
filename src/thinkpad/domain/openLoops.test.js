@@ -75,7 +75,7 @@ describe("openLoopsFor", () => {
     let p = createPad({ title: "Plateau", now: env.now }, env);
     p = setPadText(p, { text: "One idea.\n\nAnother idea." }, env);
     p = enterReflect(p, {}, env);
-    const started = startSynthesis(p, {}, env);
+    const started = startSynthesis(p, { ideaIds: padForThread(p, null).frozenIdeas.map((i) => i.id) }, env);
     const withSynthesis = started.pad ?? started;
     const [loop] = openLoopsFor(withSynthesis);
     expect(loop).toBeTruthy();
