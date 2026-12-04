@@ -92,6 +92,21 @@ async function padWithThread(page, { write = "A first thought." } = {}) {
   }
 }
 
+/** A pad with several paragraphs, in Reflect. */
+async function padInReflect(page, paragraphs) {
+  await page.goto(`${BASE}/thinkpad`);
+  await tap(page, page.locator(".thinkpad-new-fab"));
+  await page.locator(".thinkpad-new-dialog textarea").first().fill("Leave-halfway check");
+  await tap(page, page.getByRole("button", { name: "Create" }));
+  await tap(page, page.locator(".ProseMirror"));
+  for (const [i, p] of paragraphs.entries()) {
+    if (i) await page.keyboard.press("Enter");
+    await page.keyboard.type(p);
+  }
+  await tap(page, page.getByTitle(/^Reflect/));
+  await page.waitForTimeout(600);
+}
+
 const FLOWS = {
   // Revision 77: New and Open are in ThinkPad's bar; each opens, and each backs out by tap.
   "New and Open in ThinkPad's bar open and close by tap, and leave nothing waiting": async (page) => {
@@ -331,26 +346,155 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 56: Synthesize opens a board; quote into a theme, write half a thesis, walk away.
-  "a synthesis board left halfway is kept, and can be set aside from Home": async (page) => {
-    await padWithThread(page, { write: "" });
-    await tap(page, page.getByRole("button", { name: "Back" }));
-    await page.waitForTimeout(600);
+  // Revision 82: Synthesize selects paragraphs in the document itself. ✕ makes nothing.
+  "selecting paragraphs in place ends by ✕ and leaves nothing waiting": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
     await tap(page, page.getByText("Synthesize").first());
-    await page.locator(".sboard__card").first().waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.locator(".sboard__card").first());
-    await tap(page, page.locator(".sboard__new"));
-    await page.getByLabel("Theme name").fill("Weight");
-    await page.getByLabel("Theme name").press("Enter");
-    await page.getByRole("textbox", { name: "Thesis" }).fill("Half a thesis");
-    await page.waitForTimeout(700);
-    check(await page.locator(".sboard__quote").count() === 1, "the quote is not on the board");
+    await page.locator(".thinkpad-sel__circle").first().waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".thinkpad-sel__circle").count() === 3, "not every paragraph has a circle to select it");
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
+    check(await page.getByRole("toolbar", { name: "1 selected" }).count() === 1, "the bar does not count the selected paragraph");
+    await tap(page, page.getByRole("button", { name: "Stop selecting" }));
+    check(await page.locator(".thinkpad-sel__circle").count() === 0, "the circles stay after ✕");
+    check(await page.locator(".thinkpad-synth").count() === 0, "✕ made a synthesis");
+    // Or from a paragraph's own menu: it comes selected.
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Volume" }).getByText("Volume"));
+    await tap(page, page.getByRole("button", { name: "More for this passage" }));
+    await tap(page, page.getByText("Select paragraphs"));
+    check(await page.getByRole("toolbar", { name: "1 selected" }).count() === 1, "Select paragraphs did not start with that paragraph selected");
+    await tap(page, page.getByRole("button", { name: "Stop selecting" }));
     await goHome(page);
-    await assertEveryRowCanBeEnded(page);
-    check((await pickUp(page)).length > 0, "nothing on Home to pick the synthesis up from");
-    await tap(page, page.locator(".home-loops__row").first());
-    await page.locator(".sboard__quote").first().waitFor({ state: "visible", timeout: 8000 });
-    check(await page.getByRole("textbox", { name: "Thesis" }).inputValue() === "Half a thesis", "the thesis was not kept");
+    check((await pickUp(page)).length === 0, "a cancelled selection is listed on Home");
+  },
+
+  // Revision 82: a synthesis left half-written stays where it is, in progress. It has
+  // no Home row; Next Draft asks about it; Set aside (with Undo) ends it.
+  "a synthesis left half-written stays in progress in place, Next Draft asks about it, and Set aside ends it": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth.", "Bad knee.", "Eat more protein."]);
+    const select = async (...words) => {
+      await tap(page, page.getByText("Synthesize").first());
+      for (const w of words) await tap(page, page.locator(".ProseMirror p", { hasText: w }));
+      await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+      await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
+    };
+    await select("Overload", "Volume");
+    await tap(page, page.locator(".thinkpad-synth__input"));
+    await page.keyboard.type("Half an idea");
+    await page.waitForTimeout(700);
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "a synthesis in progress has a Home row");
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    const row = page.locator(".thinkpad-synth--open");
+    await row.waitFor({ state: "visible", timeout: 8000 });
+    check((await row.innerText()).includes("Half an idea"), "the half-written idea was not kept in place");
+    check(await page.locator(".ProseMirror p", { hasText: "Overload" }).isHidden(), "the picks still show beside the synthesis in progress");
+    // A second synthesis, inserted: Next Draft now asks about the open one.
+    // Sleep sits between the picks: it follows the group, so it cannot be picked again.
+    await tap(page, page.getByText("Synthesize").first());
+    check(await page.locator("p.thinkpad-sel--busy", { hasText: "Sleep" }).count() === 1, "a paragraph inside a synthesis in progress can be picked again");
+    await tap(page, page.getByRole("button", { name: "Stop selecting" }));
+    await select("Bad knee", "protein");
+    await page.keyboard.type("Recovery.");
+    await page.waitForTimeout(600);
+    await tap(page, page.getByRole("button", { name: "Insert" }));
+    await page.locator(".thinkpad-synth--staged").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".phase-pill__reveal"));
+    await page.getByText("Continue with 1 open item?").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Go back" }));
+    check(await page.locator(".thinkpad-synth--staged").count() === 1, "Go back went on to the next draft");
+    // Set aside the one in progress; Undo brings it back; set it aside again.
+    await tap(page, page.locator(".thinkpad-synth--open"));
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(await page.locator(".thinkpad-synth--open").count() === 0, "Set aside left the synthesis in progress");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.locator(".thinkpad-synth--open").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".thinkpad-synth--open"));
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(await page.locator(".ProseMirror p", { hasText: "Overload" }).isVisible(), "a set-aside synthesis still hides its paragraphs");
+    await tap(page, page.locator(".phase-pill__reveal"));
+    check(await page.getByText(/open item/).count() === 0, "Next Draft asked with nothing open");
+    await page.getByRole("button", { name: "Show the evidence (2)" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "something is left on Home");
+  },
+
+  // Revision 81: a synthesis gathers its evidence under the idea, folded in Reflect.
+  // Ending it: Ungroup (Undo puts it back); an edit while writing keeps the group.
+  "a synthesis keeps its evidence folded under the idea, and Ungroup with Undo ends and restores it": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
+    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Volume" }));
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
+    await page.keyboard.type("Train volume up.");
+    await page.waitForTimeout(600);
+    await tap(page, page.getByRole("button", { name: "Insert" }));
+    // Inserted in Reflect: shown where it lands, picks folded; Undo takes it back to the box.
+    await page.locator(".thinkpad-synth--staged").waitFor({ state: "visible", timeout: 8000 });
+    const shown = (await page.locator(".ProseMirror > p:visible").allInnerTexts()).map((t) => t.trim());
+    check(JSON.stringify(shown) === JSON.stringify(["Sleep eight hours."]), `the picks still show beside the inserted idea: ${shown}`);
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".thinkpad-synth__input").inputValue()) === "Train volume up.", "Undo lost the idea");
+    await tap(page, page.getByRole("button", { name: "Insert" }));
+    await tap(page, page.locator(".phase-pill__reveal"));
+    const visible = async () => (await page.locator(".ProseMirror > p:visible").allInnerTexts()).map((t) => t.replace(/^[▸▾]\s*\d*/, "").trim());
+    check(JSON.stringify(await visible()) === JSON.stringify(["Train volume up.", "Sleep eight hours."]), `evidence not folded under the idea: ${await visible()}`);
+    await tap(page, page.getByRole("button", { name: "Show the evidence (2)" }));
+    check((await visible()).length === 4, "the evidence did not open");
+    // An edit while writing keeps the group.
+    await tap(page, page.getByRole("button", { name: /Write/ }).last());
+    await page.waitForTimeout(600);
+    check(await page.locator("p.thinkpad-evidence").count() === 2, "writing does not show the evidence indented");
+    await tap(page, page.locator(".ProseMirror p").first());
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Weekly.");
+    await page.waitForTimeout(900);
+    await tap(page, page.getByTitle(/^Reflect/));
+    // Still grouped (it stays open as it was left).
+    await page.getByRole("button", { name: "Fold the evidence" }).waitFor({ state: "visible", timeout: 8000 });
+    // Ungroup from the idea's own menu; Undo brings the group back.
+    await tap(page, page.locator(".ProseMirror p").first().getByText("Weekly."));
+    await tap(page, page.getByRole("button", { name: "More for this passage" }));
+    await tap(page, page.getByText("Ungroup evidence"));
+    check(await page.locator(".thinkpad-fold").count() === 0, "Ungroup left a fold");
+    check((await visible()).length === 4, "Ungroup lost a paragraph");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(await page.locator(".thinkpad-fold").count() === 1, "Undo did not bring the group back");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "a resolved synthesis is still listed on Home");
+  },
+
+  // Revision 82: while writing, Select picks paragraphs to move together; ✕ ends it and writing goes on.
+  "selecting paragraphs while writing moves them, and ✕ goes back to writing": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Leave-halfway check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    for (const [i, p] of ["Alpha.", "Beta.", "Gamma."].entries()) {
+      if (i) await page.keyboard.press("Enter");
+      await page.keyboard.type(p);
+    }
+    await page.waitForTimeout(800);
+    await tap(page, page.getByText("Select", { exact: true }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Gamma" }));
+    await tap(page, page.getByRole("button", { name: "Move up" }));
+    await tap(page, page.getByRole("button", { name: "Move up" }));
+    const order = (await page.locator(".ProseMirror > p").allInnerTexts()).map((t) => t.trim());
+    check(JSON.stringify(order) === JSON.stringify(["Gamma.", "Alpha.", "Beta."]), `Move up did not move the paragraph: ${order}`);
+    check(await page.getByRole("button", { name: "Move up" }).isDisabled(), "Move up is still offered at the top");
+    await tap(page, page.getByRole("button", { name: "Stop selecting" }));
+    check(await page.locator(".thinkpad-sel__circle").count() === 0, "the circles stay after ✕");
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Beta" }));
+    await page.keyboard.press("End");
+    await page.keyboard.type(" More.");
+    await page.waitForTimeout(800);
+    check((await page.locator(".ProseMirror").innerText()).includes("Beta. More."), "writing does not go on after selecting");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "selecting left something on Home");
   },
 
   "a thread can be set aside from inside it": async (page) => {
@@ -649,11 +793,11 @@ const FLOWS = {
     await tap(page, dialog.getByText("Ask something extra here, every time"));
     // (Choosing moves on by itself.)
     await dialog.getByLabel("The question").fill("What would she hum along to?");
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await dialog.locator(".goals__row--changed", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
     await tap(page, dialog.getByRole("button", { name: "Keep" }));
     await page.locator(".goals__step textarea").first().fill("the lullaby");
-    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next" }));
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next", exact: true }));
     await page.locator(".goals__step .goals__words", { hasText: "What would she hum along to?" }).waitFor({ state: "visible", timeout: 8000 });
     // Undo of a change: from the notice of the next change, here a skip.
     await open();
@@ -697,7 +841,7 @@ const FLOWS = {
     await page.keyboard.press("Enter");
     await page.keyboard.type("my old school card");
     check((await step.locator("textarea:not(.v-textarea__sizer)").nth(1).inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
-    await tap(page, step.getByRole("button", { name: "Next" }));
+    await tap(page, step.getByRole("button", { name: "Next", exact: true }));
     const second = await step.locator(".goals__words").first().innerText();
     check(second !== first, `Next did not go on from “${first}”`);
     check(await page.evaluate(() => !!document.activeElement?.closest(".goals__step")), "the next box was not ready to type in");
@@ -769,9 +913,9 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.getByRole("button", { name: "Start a goal" }));
     await dialog.locator("textarea").first().fill("A page for my summer course");
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByText("I need to make it happen"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     check(await dialog.getByText("my way “How I make a page”").count(), `the kept way is not offered by name: ${JSON.stringify(await dialog.innerText())}`);
     await tap(page, dialog.getByText("my way “How I make a page”"));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
@@ -827,9 +971,9 @@ const FLOWS = {
     check((await page.locator(".goals__open").count()) === 1, `backing out of the wizard made a goal: ${JSON.stringify(await page.locator(".goals__open").allTextContents())}`);
     await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
     await tap(page, page.getByRole("button", { name: "Start a goal from this" }));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByText("I need to make it happen"));
-    for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next" }));
+    for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
     const kind = await page.locator(".goals__kind").textContent();
@@ -852,7 +996,7 @@ const FLOWS = {
     // Back out: the strategies, Back, Cancel.
     await sure();
     await tap(page, dialog.getByText("I don’t know enough yet"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     const cues = await dialog.locator(".goals__ways .goals__choice strong").allTextContents();
     check(cues[0] === "I don’t even know what I’m asking", `the way that fits the step is not first: ${JSON.stringify(cues)}`);
     check(cues.at(-1) === "None of these", `the strategies have no way to go on without one: ${JSON.stringify(cues)}`);
@@ -865,7 +1009,7 @@ const FLOWS = {
     await tap(page, page.locator(".goals__open", { hasText: "A fitness certification" }));
     await sure();
     await tap(page, dialog.getByText("I don’t know enough yet"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByText("I don’t even know what I’m asking"));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
@@ -883,7 +1027,7 @@ const FLOWS = {
     await tap(page, page.locator(".goals__open", { hasText: "What I’m really deciding is" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
     await step.locator("textarea:not(.v-textarea__sizer)").first().fill("which pays\nwhich is respected");
-    await tap(page, step.getByRole("button", { name: "Next" }));
+    await tap(page, step.getByRole("button", { name: "Next", exact: true }));
     await step.locator("textarea:not(.v-textarea__sizer)").first().fill("Which certification is worth the money");
     await tap(page, step.getByRole("button", { name: /^(Next|Finish)$/ }));
     await tap(page, page.getByRole("button", { name: /Back to/ }).first());
@@ -893,7 +1037,7 @@ const FLOWS = {
     await sure();
     await tap(page, dialog.getByText("I’m waiting on something"));
     await dialog.locator("input").first().fill("a reply from the gym");
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByRole("button", { name: "Keep" }));
     await step.locator(".goals__words", { hasText: "a reply from the gym" }).waitFor({ state: "visible", timeout: 8000 });
     check(await step.getByRole("button", { name: "I’m back" }).count(), "the wait has no I’m back");
@@ -919,10 +1063,10 @@ const FLOWS = {
     await dialog.getByText("Right now…").waitFor({ state: "visible", timeout: 8000 });
     check(await dialog.getByText(asked).count(), "the sheet does not say which step it is about");
     await tap(page, dialog.getByText("I have to choose"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     // The Decide strategies, then None of these: on to my own words.
     await tap(page, dialog.getByText("None of these"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     check((await dialog.locator("textarea").first().inputValue()) === asked.replace(/…$/, "").trim(), "the new goal's aim did not start from the step's words");
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
     await goHome(page);
@@ -932,12 +1076,12 @@ const FLOWS = {
     await step.waitFor({ state: "visible", timeout: 8000 });
     await tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
     await tap(page, dialog.getByText("I have to choose"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByText("None of these"));
-    await tap(page, dialog.getByRole("button", { name: "Next" }));
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     check(await dialog.getByText("I need to decide…").count(), "the aim's stem does not follow the answer chosen");
     await dialog.locator("textarea").first().fill("Which booking tool?");
-    for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next" }));
+    for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
     await tap(page, dialog.getByRole("button", { name: "Start" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
     const kinds = (await page.locator(".goals__kind").allTextContents()).join(" ");
@@ -980,7 +1124,7 @@ const FLOWS = {
     await page.reload();
     await form.waitFor({ state: "visible", timeout: 8000 });
     check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "a form's answers were lost on a reload");
-    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next" }));
+    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next", exact: true }));
     // The next question shows the examples as a list, not inside its sentence.
     await page.locator(".goals__given-list li", { hasText: "her wedding song" }).waitFor({ state: "visible", timeout: 8000 });
     check(!/lullaby/.test(await page.locator(".goals__step .goals__words").first().innerText()), "the list was put inside the sentence");
@@ -996,7 +1140,7 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.getByRole("button", { name: "Start a goal" }));
     await page.locator(".v-dialog textarea").first().fill("Half a thought");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Next" }));
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Next", exact: true }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
     check(!(await page.locator(".goals__open").count()), "a goal was made");
     await goHome(page);
@@ -1529,10 +1673,10 @@ async function startGoal(page, aim, way = "I need to make it happen") {
   // Revision 74: two screens in the person's own voice. What I want to end up with, then what's in the way right now.
   check(await dialog.getByText("I want to end up with…").count(), "Start a goal does not open on the person's own sentence");
   await dialog.locator("textarea").first().fill(aim);
-  await tap(page, dialog.getByRole("button", { name: "Next" }));
+  await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
   check(await dialog.getByText("Right now…").count(), "Start a goal does not ask what is in the way right now");
   await tap(page, dialog.getByText(way));
-  for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next" }));
+  for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
   await tap(page, dialog.getByRole("button", { name: "Start" }));
   await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
 }
@@ -1594,7 +1738,7 @@ async function waitForServer(url, ms = 30000) {
         await context.close();
         if (!error) break;
       }
-      console.log(`${error ? "FAIL" : "ok  "}  ${name}${error ? `\n      ${error.message.split("\n")[0]}` : ""}`);
+      console.log(`${error ? "FAIL" : "ok  "}  ${name}${error ? `\n      ${error.message.split("\n").slice(0, process.env.E2E_VERBOSE ? 6 : 1).join("\n      ")}` : ""}`);
       if (error) failures.push(name);
     }
   } finally {

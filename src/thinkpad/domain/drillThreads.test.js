@@ -37,6 +37,7 @@ describe("drillThreadsAt", () => {
         status: "open",
         caveats: 0,
         disposition: null,
+        synthesis: false,
       },
     ]);
   });

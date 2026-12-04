@@ -6,6 +6,7 @@
 // thinkPadModel; this store mints ids/timestamps and persists via padsDb.
 // ---------------------------------------------------------------------------
 
+import { topUnits } from "../domain/outline";
 import { defineStore } from "pinia";
 import {
   createPad,
@@ -40,10 +41,12 @@ import {
   removeNeedsSource as removeNeedsSourceOnPad,
   linksAt as linksAtOnPad,
   startSynthesis as startSynthesisOnPad,
-  quoteInto as quoteIntoOnPad,
-  writeSynthesisBoard as writeSynthesisBoardOnPad,
-  setSynthesisThesis as setSynthesisThesisOnPad,
-  synthesisToAcknowledge as synthesisToAcknowledgeOnPad,
+  synthesisPicks as synthesisPicksOnPad,
+  synthesisBusyIdeaIds as synthesisBusyIdeaIdsOnPad,
+  pendingSyntheses as pendingSynthesesOnPad,
+  moveUnits as moveUnitsOnPad,
+  findThreadById as findThreadByIdOnPad,
+  setIdeaGroup as setIdeaGroupOnPad,
   addPendingSlot as addPendingSlotOnPad,
   applySlot as applySlotOnPad,
   dropSlot as dropSlotOnPad,
@@ -70,7 +73,6 @@ import { answerMove as answerMoveOnPad, removeMove as removeMoveOnPad } from "..
 import { buildPadSnapshot, normalizePadRecord } from "../domain/padPersistenceMapper";
 import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap, withShippedMoves, movesOf, moveSteps } from "../domain/tagShortcuts";
 import { revisionHistory } from "../domain/revisionHistory";
-import { boardMaterial } from "../domain/synthesisBoard";
 
 // ThinkPad's own copy of the per-tag shortcuts (Revision 29), in this browser.
 const SHORTCUTS_KEY = "mindstream.thinkpad.tagShortcuts";
@@ -223,27 +225,28 @@ export const usePadStore = defineStore("pad", {
       return !!this.threadPath.find((t) => t.id === head)?.synthesis;
     },
 
-    /** Open items a synthesis on the surface would replace; acknowledged before resolving. */
-    synthesisAcknowledge() {
+    /** The paragraphs the synthesis on the surface was opened on (Revision 80). */
+    synthesisPicks() {
       if (!this.isSynthesisSurface) return [];
-      return synthesisToAcknowledgeOnPad(this.currentPad, this.surfaceHead);
+      return synthesisPicksOnPad(this.currentPad, this.surfaceHead);
     },
 
-    /** The synthesis board's tray: the level's paragraphs and the marked words inside them. */
-    synthesisMaterial() {
-      const thread = this.synthesisThread;
-      if (!thread) return [];
-      const doc = padForThreadOnPad(this.currentPad, thread.parentAnchor?.parentFrameId ?? null);
-      return boardMaterial(doc, { synthesisAnnotationId: thread.parentAnchor?.annotationId ?? null });
+
+    /** Syntheses of the level in view not yet in its text: being written, or inserted for the next draft (Revision 82). */
+    pendingSynthesesHere() {
+      if (!this.currentPad || this.isDraftHistoryView) return [];
+      return pendingSynthesesOnPad(this.currentPad, this.surfaceHead);
     },
 
-    /** Paragraphs that can be quoted into the synthesis on the surface. */
-    quoteSources() {
-      if (!this.isSynthesisSurface) return [];
-      const thread = this.threadPath.find((t) => t.id === this.surfaceHead);
-      const level = thread?.parentAnchor?.parentFrameId ?? null;
-      const doc = padForThreadOnPad(this.currentPad, level);
-      return (doc?.frozenIdeas ?? doc?.ideas ?? []).filter((i) => (i.text ?? "").trim());
+    /** Top-level paragraphs of the level in view, for selecting in place: [{ id, under, busy }] (Revision 82). */
+    unitsHere() {
+      const doc = this.viewPad;
+      if (!this.currentPad || !doc) return [];
+      const reflect = doc.phase === "cultivate";
+      const busy = new Set(reflect ? synthesisBusyIdeaIdsOnPad(this.currentPad, this.surfaceHead) : []);
+      return topUnits(reflect ? (doc.frozenIdeas ?? doc.ideas ?? []) : (doc.ideas ?? []), doc.groups)
+        .filter((u) => (u.text ?? "").trim())
+        .map((u) => ({ id: u.id, under: u.under.map((e) => e.id), busy: busy.has(u.id) }));
     },
 
     /** Links on the surface (URLs and passage snapshots), in document order. */
@@ -555,30 +558,87 @@ export const usePadStore = defineStore("pad", {
       this._applyOnPad((pad, now) => passRoutineStepOnPad(pad, { threadId, index, answer }, { now, makeId }));
     },
 
-    /** Open (or return to) the synthesis of the surface level, and go into it. */
-    startSynthesis() {
-      if (!this.currentPad) return;
-      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead }, { now: nowIso(), makeId });
-      if (!frame) return;
+    /**
+     * Start a synthesis on paragraphs picked at the surface level. It is written
+     * in place (Revision 82): the surface stays; `enter` goes into its thread.
+     * Returns the synthesis thread's id, or null.
+     */
+    startSynthesis({ ideaIds = [], enter = false } = {}) {
+      if (!this.currentPad) return null;
+      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead, ideaIds }, { now: nowIso(), makeId });
+      if (!frame) return null;
       if (pad !== this.currentPad) this._replaceCurrent(pad);
-      this.navigateToThread(frame.id);
+      if (enter) this.navigateToThread(frame.id);
+      return frame.id;
     },
 
-    quoteInto({ sourceIdeaId } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => quoteIntoOnPad(pad, { threadId, sourceIdeaId }, { now, makeId }));
+    /** Keep the words of a synthesis being written in place (its thread's text). */
+    setSynthesisDraft({ threadId, text = "" } = {}) {
+      if (!this.currentPad || !findThreadByIdOnPad(this.currentPad, threadId)?.synthesis) return;
+      this.setPadText({ padLocator: threadId, text });
     },
 
-    /** The synthesis board (Revision 56): its groups written back as the thread's text. */
-    writeSynthesisBoard({ board } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => writeSynthesisBoardOnPad(pad, { threadId, board }, { now, makeId }));
+    /**
+     * Insert a synthesis written in place (Revision 82). In Reflect it waits for
+     * the next draft, shown where it will land; a level being written takes it
+     * at once. Returns true when it went in.
+     */
+    insertSynthesis({ threadId, result } = {}) {
+      if (!this.currentPad) return false;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      const text = typeof result === "string" ? result.trim() : "";
+      if (!frame?.synthesis || !text || openItemsOnPad(this.currentPad, threadId).length) return false;
+      const anchor = frame.parentAnchor;
+      const childStep = frame.steps?.[0];
+      if (!anchor?.annotationId || !childStep) return false;
+      const now = nowIso();
+      const parentFrameId = anchor.parentFrameId ?? null;
+      let pad = setPadTextOnPad(this.currentPad, { padLocator: threadId, text }, { now, makeId });
+      if (padForThreadOnPad(pad, parentFrameId)?.phase !== "cultivate") {
+        const direct = resolveThreadIntoParentOnPad(pad, { threadId, result: text }, { now, makeId });
+        if (!direct.resolved) return false;
+        this._replaceCurrent(direct.pad);
+        return true;
+      }
+      pad = setStepOutputOnPad(pad, { stepId: childStep.id, output: text }, { now });
+      pad = stageStepOutputOnPad(pad, { stepId: childStep.id, annotationId: anchor.annotationId, text, padLocator: parentFrameId }, { now, makeId });
+      this._replaceCurrent(pad);
+      return true;
     },
 
-    /** The thesis being written on the board, kept until Resolve. */
-    setSynthesisThesis({ text } = {}) {
-      const threadId = this.surfaceHead;
-      this._applyOnPad((pad, now) => setSynthesisThesisOnPad(pad, { threadId, text }, { now }));
+    /** Take an inserted synthesis back out of the next draft: it is being written again. */
+    unstageSynthesis({ threadId } = {}) {
+      if (!this.currentPad) return;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      if (!frame?.synthesis || !frame.parentAnchor) return;
+      const padLocator = frame.parentAnchor.parentFrameId ?? null;
+      const staged = (padForThreadOnPad(this.currentPad, padLocator)?.staged ?? [])
+        .filter((st) => st.annotationId === frame.parentAnchor.annotationId);
+      if (!staged.length) return;
+      const childStep = frame.steps?.[0];
+      this._applyOnPad((pad, now) => {
+        let next = staged.reduce((p, st) => unstageOutputOnPad(p, { padLocator, stagedId: st.id }, { now }), pad);
+        if (childStep) next = setStepOutputOnPad(next, { stepId: childStep.id, output: null }, { now });
+        return next;
+      });
+    },
+
+    /** Drop a synthesis started by mistake, before a word of it was written. */
+    discardSynthesis({ threadId } = {}) {
+      if (!this.currentPad) return;
+      const frame = findThreadByIdOnPad(this.currentPad, threadId);
+      if (!frame?.synthesis || (frame.doc?.text ?? "").trim()) return;
+      this._applyOnPad((pad, now) => discardThreadOnPad(pad, threadId, { now }));
+    },
+
+    /** Move picked paragraphs of a level up or down together (Revision 82). */
+    moveUnits({ padLocator = null, ideaIds = [], dir } = {}) {
+      this._applyOnPad((pad, now) => moveUnitsOnPad(pad, { padLocator, ideaIds, dir }, { now, makeId }));
+    },
+
+    /** Set or end (empty evidence) the evidence gathered under an idea (Revision 81). */
+    setIdeaGroup({ padLocator = null, ideaId, evidence = [] } = {}) {
+      this._applyOnPad((pad, now) => setIdeaGroupOnPad(pad, { padLocator, ideaId, evidence }, { now }));
     },
 
     /** Links and "needs a source" (Revisions 15 and 22), on one level. */

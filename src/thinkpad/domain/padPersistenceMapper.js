@@ -99,6 +99,8 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     ...(value.needsSource === true ? { needsSource: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
+    // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
+    ...(value.synthesis === true && normalizePicks(value.picks) ? { picks: normalizePicks(value.picks) } : {}),
     ...(typeof value.originalText === "string" ? { originalText: value.originalText } : {}),
     ...(Array.isArray(value.caveats) && value.caveats.length
       ? { caveats: value.caveats.filter((c) => typeof c === "string" && c.trim()) }
@@ -260,7 +262,19 @@ function normalizeDoc(value, { now } = {}) {
     lifted: Array.isArray(value.lifted)
       ? value.lifted.map(normalizeLiftedItem).filter(Boolean)
       : [],
+    // An idea's evidence (Revision 81): { ideaId: [ideaIds] }. Saved before, a doc has none.
+    ...(normalizeGroups(value.groups) ? { groups: normalizeGroups(value.groups) } : {}),
   };
+}
+
+function normalizeGroups(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [id, list] of Object.entries(value)) {
+    const ids = Array.isArray(list) ? list.filter((x) => typeof x === "string" && x) : [];
+    if (id && ids.length) out[id] = ids;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** A thread's back-reference to the parent anchor it resolves into (recursive-resolve). */
@@ -294,6 +308,20 @@ function normalizeStep(value) {
 function normalizeThreadArray(arr, { now } = {}) {
   if (!Array.isArray(arr)) return [];
   return arr.map((t) => normalizeThread(t, { now })).filter(Boolean);
+}
+
+function normalizePicks(value) {
+  if (!Array.isArray(value)) return null;
+  const picks = value
+    .filter((p) => p && typeof p.text === "string" && p.text.trim())
+    .map((p) => ({
+      ideaId: typeof p.ideaId === "string" && p.ideaId ? p.ideaId : null,
+      text: p.text,
+      ...(Array.isArray(p.under) && p.under.length
+        ? { under: p.under.filter((u) => u && typeof u.text === "string").map((u) => ({ ideaId: typeof u.ideaId === "string" ? u.ideaId : null, text: u.text })) }
+        : {}),
+    }));
+  return picks.length ? picks : null;
 }
 
 function normalizeThread(value, { now } = {}) {

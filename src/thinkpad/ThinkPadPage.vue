@@ -9,7 +9,8 @@ import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
 import { moveCardsAt } from "./domain/moveCards";
-import SynthesisBoard from "./components/SynthesisBoard.vue";
+import SelectionBar from "./components/SelectionBar.vue";
+import SynthesisPicks from "./components/SynthesisPicks.vue";
 import { isShippedMove } from "./domain/tagShortcuts";
 import PipeSteps from "../views/PipeSteps.vue";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
@@ -67,9 +68,151 @@ function handlePickerNew() {
 
 const focusHandoff = useFocusHandoff({ surface, currentContext });
 
-// A synthesis opens as a board of the draft's ideas (Revision 56); "Text" shows its text.
-const synthView = ref("board");
-const showBoard = computed(() => padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView && synthView.value === "board");
+// Select in place (Revision 82). In Reflect, picked paragraphs are synthesized:
+// Next opens a box where the first pick is, Insert puts the idea there for the
+// next draft. While writing, picked paragraphs move up and down together.
+// ✕ ends selecting with nothing made. A synthesis left half-written stays where
+// it is, in progress, and is an open item (no Home row).
+const selectMode = ref(null); // { purpose: "synth" | "move", picked: [ids] }
+const composingId = ref(null);
+const inPlaceUndo = ref(null); // { text, undo }
+const selectableUnits = computed(() => (selectMode.value ? padStore.unitsHere : []));
+const selecting = computed(() => (selectMode.value ? { units: selectableUnits.value, picked: selectMode.value.picked } : null));
+function enterSelect(purpose, first = null) {
+  composingId.value = null;
+  const unit = first && padStore.unitsHere.find((u) => u.id === first && !u.busy);
+  selectMode.value = { purpose, picked: unit ? [unit.id] : [] };
+}
+function selectParagraphs({ ideaId }) {
+  enterSelect(isDraftFrozen.value ? "synth" : "move", ideaId);
+}
+function toggleUnit(id) {
+  const m = selectMode.value;
+  if (!m) return;
+  const picked = m.picked.includes(id) ? m.picked.filter((x) => x !== id) : [...m.picked, id];
+  // Picks keep document order.
+  const order = new Map(padStore.unitsHere.map((u, i) => [u.id, i]));
+  selectMode.value = { ...m, picked: picked.sort((a, b) => order.get(a) - order.get(b)) };
+}
+function stopSelecting() { selectMode.value = null; }
+// Leaving the level or the mode ends selecting; nothing was made.
+watch([() => surface.surfaceHead, isDraftFrozen, () => currentContext.value?.id], () => { selectMode.value = null; composingId.value = null; });
+
+const composing = computed(() => padStore.pendingSynthesesHere.find((s) => s.threadId === composingId.value && !s.staged) ?? null);
+watch(composing, (c) => { if (!c && composingId.value) composingId.value = null; });
+let draftTimer = null;
+const draftPending = ref(null);
+function onSynthDraft({ threadId, text }) {
+  draftPending.value = { threadId, text };
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDraft, 400);
+}
+function flushDraft() {
+  clearTimeout(draftTimer);
+  if (draftPending.value) padStore.setSynthesisDraft(draftPending.value);
+  draftPending.value = null;
+}
+const composeText = computed(() => (draftPending.value?.threadId === composingId.value ? draftPending.value.text : composing.value?.draft ?? ""));
+function nextAfterSelect() {
+  const picked = selectMode.value?.picked ?? [];
+  if (picked.length < 2) return;
+  const id = padStore.startSynthesis({ ideaIds: picked });
+  selectMode.value = null;
+  if (id) composingId.value = id;
+}
+function insertComposed() {
+  const id = composingId.value;
+  flushDraft();
+  const s = composing.value;
+  if (!id || !s) return;
+  if (!padStore.insertSynthesis({ threadId: id, result: s.draft })) return;
+  composingId.value = null;
+  inPlaceUndo.value = {
+    waitingFor: id,
+    text: `Synthesized ${s.picks.length} paragraphs. It goes in with the next draft.`,
+    undo: () => { padStore.unstageSynthesis({ threadId: id }); composingId.value = id; },
+  };
+}
+// Once the next draft takes the synthesis in, there is nothing left to undo here.
+watch(() => padStore.pendingSynthesesHere, (pending) => {
+  const id = inPlaceUndo.value?.waitingFor;
+  if (id && !pending.some((p) => p.threadId === id && p.staged)) inPlaceUndo.value = null;
+});
+function closeComposer() {
+  const id = composingId.value;
+  flushDraft();
+  composingId.value = null;
+  // Started by mistake, nothing written: nothing is kept. Otherwise it stays, in progress.
+  if (id && !(padStore.pendingSynthesesHere.find((s) => s.threadId === id)?.draft ?? "").trim()) {
+    padStore.discardSynthesis({ threadId: id });
+  }
+}
+function onSynthAction({ kind, threadId }) {
+  flushDraft();
+  if (kind === "compose") { selectMode.value = null; composingId.value = threadId; return; }
+  if (kind === "unstage") { padStore.unstageSynthesis({ threadId }); composingId.value = threadId; return; }
+  if (kind === "thread") { composingId.value = null; padStore.navigateToThread(threadId); return; }
+  if (kind === "aside") {
+    composingId.value = null;
+    padStore.setAsideThread({ threadId });
+    inPlaceUndo.value = {
+      text: "Synthesis set aside. Its writing is kept.",
+      undo: () => padStore.bringBackThread({ threadId }),
+    };
+  }
+}
+function moveSelected(dir) {
+  const m = selectMode.value;
+  if (!m?.picked.length) return;
+  padStore.moveUnits({ padLocator: surface.surfaceHead, ideaIds: m.picked, dir });
+}
+const selectionBar = computed(() => {
+  if (composingId.value && composing.value) {
+    return {
+      label: "Synthesis", close: "Close; a written idea stays in progress",
+      actions: [{ key: "insert", label: "Insert", primary: true, disabled: !(composeText.value ?? "").trim() }],
+    };
+  }
+  const m = selectMode.value;
+  if (!m) return null;
+  const n = m.picked.length;
+  const label = n ? `${n} selected` : "Select paragraphs";
+  if (m.purpose === "move") {
+    const units = selectableUnits.value;
+    const idx = m.picked.map((id) => units.findIndex((u) => u.id === id));
+    const together = idx.every((v, k) => k === 0 || v === idx[k - 1] + 1);
+    return {
+      label, close: "Stop selecting",
+      actions: [
+        { key: "up", label: "Move up", icon: "mdi-arrow-up", disabled: !n || (together && idx[0] === 0) },
+        { key: "down", label: "Move down", icon: "mdi-arrow-down", disabled: !n || (together && idx[idx.length - 1] === units.length - 1) },
+      ],
+    };
+  }
+  return { label, close: "Stop selecting", actions: [{ key: "next", label: "Next", primary: true, disabled: n < 2 }] };
+});
+function onBarAction(key) {
+  if (key === "next") nextAfterSelect();
+  else if (key === "insert") insertComposed();
+  else if (key === "up" || key === "down") moveSelected(key);
+}
+function onBarClose() {
+  if (composingId.value) closeComposer();
+  else stopSelecting();
+}
+// Ungroup an idea's evidence (Revision 81): the paragraphs stay; Undo puts the group back.
+const ungrouped = ref(null);
+function ungroupIdea({ ideaId, padLocator }) {
+  const evidence = padStore.viewPad?.groups?.[ideaId] ?? [];
+  if (!evidence.length) return;
+  padStore.setIdeaGroup({ padLocator, ideaId, evidence: [] });
+  ungrouped.value = { ideaId, padLocator, evidence };
+}
+function undoUngroup() {
+  const u = ungrouped.value;
+  if (u) padStore.setIdeaGroup(u);
+  ungrouped.value = null;
+}
 
 // A routine in a thread runs as a pipe, one step at a time (Revision 79); "Text" shows the thread's text, where the answers live.
 const routineAsText = ref(false);
@@ -207,7 +350,6 @@ const drillContextExpanded = ref(false);
 const resolveFieldRef = ref(null);
 // Links: the selection being linked, and the link whose sheet is open.
 const linkPending = ref(null);
-const quoteOpen = ref(false);
 const sendText = ref("");
 // The thread's source passage starts shortened each time a thread opens.
 const quoteExpanded = ref(false);
@@ -228,7 +370,7 @@ watch(
 // instructions (Revision 56). The quote above says what the thread is about.
 const surfaceHint = computed(() => {
   if (surface.isAtRoot) return "Write…";
-  if (surface.currentStance?.label === "Synthesis") return "Your thesis…";
+  if (surface.currentStance?.label === "Synthesis") return "The broader idea these share…";
   const tag = surface.currentAnchor?.tag;
   if (tag === "question") return "Your answer…";
   if (tag === "expand") return "Say more…";
@@ -524,7 +666,7 @@ watch(
                       :color="surface.openItems.length ? 'warning' : 'primary'"
                       :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
-                      :disabled="!surface.canResolve && !padStore.synthesisThread?.thesisDraft?.trim()"
+                      :disabled="!surface.canResolve"
                       @click="surface.handleResolve()"
                     >
                       {{ surface.openItems.length ? `Resolve · ${surface.openItems.length} open` : "Resolve" }}
@@ -542,23 +684,17 @@ watch(
                   <v-spacer />
                   <v-btn size="small" variant="text" color="primary" @click="padStore.exitDraftHistory()">Back to current</v-btn>
                 </div>
+                <SynthesisPicks
+                  v-if="padStore.isSynthesisSurface && !padStore.isDraftHistoryView"
+                  :picks="padStore.synthesisPicks"
+                />
                 <div
                   class="thinkpad-page"
                   :class="{ 'thinkpad-page--expanded': sessionUi.padExpanded }"
                   @pointerdown.capture="welcome.handleThinkPadFocus"
                 >
-                  <SynthesisBoard
-                    v-if="showBoard"
-                    class="thinkpad-page__panel"
-                    :doc="reflect.displayThinkPad"
-                    :material="padStore.synthesisMaterial"
-                    :thesis="padStore.synthesisThread?.thesisDraft ?? ''"
-                    @write="(board) => padStore.writeSynthesisBoard({ board })"
-                    @thesis="(text) => padStore.setSynthesisThesis({ text })"
-                    @text="synthView = 'text'"
-                  />
                   <PipeSteps
-                    v-else-if="showRoutineView"
+                    v-if="showRoutineView"
                     class="thinkpad-page__panel"
                     :pipe="routinePipe"
                     @draft="(a) => padStore.setRoutineAnswer(a)"
@@ -583,6 +719,9 @@ watch(
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
                     :thread-menu="!moveCardsOn"
                     :moves="padStore.moves"
+                    :selecting="selecting"
+                    :pending-syntheses="padStore.pendingSynthesesHere"
+                    :composing="composingId"
 
                     @update:text="surface.handleThinkPadTextUpdate"
                     @update:title="surface.handleSurfaceTitleUpdate"
@@ -595,6 +734,11 @@ watch(
 
                     @reopen-drill="onReopenDrill"
                     @reorder-block="({ fromIdx, toIdx, padLocator }) => padStore.reorderBlock({ padLocator, fromIdx, toIdx })"
+                    @ungroup-idea="ungroupIdea"
+                    @select-paragraphs="selectParagraphs"
+                    @toggle-unit="toggleUnit"
+                    @synth-draft="onSynthDraft"
+                    @synth-action="onSynthAction"
                     @idea-peek="reflect.setPeekedStepId"
                     @link-span="(span) => { linkPending = span; }"
                     @source-span="(span) => padStore.markNeedsSource({ padLocator: surface.surfaceHead, ...span })"
@@ -629,16 +773,28 @@ watch(
                         <v-icon icon="mdi-comment-text-multiple-outline" size="14" />
                         <span>{{ openMoveCount ? `${openMoveCount} open` : "Moves" }}</span>
                       </button>
-                      <!-- Synthesize (Revisions 19-22): one thread over the whole draft. -->
+                      <!-- Synthesize (Revisions 80-82): select paragraphs in place, write the idea where the first one is. -->
                       <button
                         v-if="isDraftFrozen && !padStore.isDraftHistoryView && !padStore.isSynthesisSurface"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Synthesize — work this whole draft into one thesis"
-                        @click="padStore.startSynthesis()"
+                        title="Synthesize — select paragraphs, then write the broader idea they share"
+                        :disabled="padStore.unitsHere.filter((u) => !u.busy).length < 2"
+                        @click="enterSelect('synth')"
                       >
                         <v-icon icon="mdi-set-merge" size="14" />
                         <span>Synthesize</span>
+                      </button>
+                      <!-- While writing, select paragraphs to move them together (Revision 82). -->
+                      <button
+                        v-if="!isDraftFrozen && !padStore.isDraftHistoryView && !showRoutineView && padStore.unitsHere.length >= 2"
+                        type="button"
+                        class="thinkpad-bar-action"
+                        title="Select paragraphs to move them together"
+                        @click="enterSelect('move')"
+                      >
+                        <v-icon icon="mdi-checkbox-multiple-marked-circle-outline" size="14" />
+                        <span>Select</span>
                       </button>
                       <!-- A tag's shortcut (Revision 29): one tap writes its steps in. -->
                       <button
@@ -693,26 +849,6 @@ watch(
                       >
                         <v-icon icon="mdi-format-list-numbered" size="14" />
                         <span>Steps</span>
-                      </button>
-                      <button
-                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && !padStore.isDraftHistoryView"
-                        type="button"
-                        class="thinkpad-bar-action"
-                        title="Show the synthesis as a board"
-                        @click="synthView = 'board'"
-                      >
-                        <v-icon icon="mdi-view-dashboard-outline" size="14" />
-                        <span>Board</span>
-                      </button>
-                      <button
-                        v-if="padStore.isSynthesisSurface && !isDraftFrozen && padStore.quoteSources.length"
-                        type="button"
-                        class="thinkpad-bar-action"
-                        title="Quote a paragraph of the draft"
-                        @click="quoteOpen = true"
-                      >
-                        <v-icon icon="mdi-format-quote-open" size="14" />
-                        <span>Quote</span>
                       </button>
                     </template>
                   </ThinkPadPanel>
@@ -805,51 +941,28 @@ watch(
         </template>
       </v-snackbar>
 
-      <v-dialog v-model="quoteOpen" max-width="520" scrim="rgba(0,0,0,0.35)">
-        <v-card rounded="lg">
-          <v-card-title class="px-6 pt-6 pb-1">Quote a passage</v-card-title>
-          <v-card-text class="px-6 py-3">
-            <p class="text-body-medium text-medium-emphasis mb-3">
-              The quote keeps the paragraph as it reads now. Quote it under more than one theme if it fits more than one.
-              Start a line with # to name a theme.
-            </p>
-            <button
-              v-for="src in padStore.quoteSources"
-              :key="src.id"
-              type="button"
-              class="quote-src"
-              @click="padStore.quoteInto({ sourceIdeaId: src.id }); quoteOpen = false"
-            >{{ src.text }}</button>
-          </v-card-text>
-          <v-card-actions class="px-6 pb-5">
-            <v-spacer />
-            <v-btn variant="text" @click="quoteOpen = false">Cancel</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
+      <v-snackbar :model-value="!!ungrouped" timeout="6000" location="bottom" class="thinkpad-snack-raised" @update:model-value="(v) => { if (!v) ungrouped = null; }">
+        Ungrouped. The paragraphs stay where they are.
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="undoUngroup">Undo</v-btn>
+        </template>
+      </v-snackbar>
 
-      <v-dialog v-model="surface.acknowledgeOpen" max-width="520" scrim="rgba(0,0,0,0.35)">
-        <v-card rounded="lg">
-          <v-card-title class="px-6 pt-6 pb-1">Replace the draft with your thesis?</v-card-title>
-          <v-card-text class="px-6 py-3">
-            <p class="text-body-medium text-medium-emphasis mb-3">
-              The thesis will replace the draft. These are still open in it. You don't have to settle them:
-              their work is kept and moves under the thesis, where you can still finish them.
-            </p>
-            <ul class="ack-list">
-              <li v-for="item in padStore.synthesisAcknowledge" :key="item.id">
-                <span class="ack-list__kind">{{ item.kind === "source" ? "Needs a source" : "Open thread" }}</span>
-                {{ item.text }}
-              </li>
-            </ul>
-          </v-card-text>
-          <v-card-actions class="px-6 pb-5">
-            <v-btn variant="text" @click="surface.acknowledgeOpen = false">Not yet</v-btn>
-            <v-spacer />
-            <v-btn color="primary" variant="flat" @click="surface.confirmAcknowledge()">Replace the draft</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
+      <v-snackbar :model-value="!!inPlaceUndo" timeout="6000" location="bottom" class="thinkpad-snack-raised" @update:model-value="(v) => { if (!v) inPlaceUndo = null; }">
+        {{ inPlaceUndo?.text }}
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="() => { inPlaceUndo?.undo(); inPlaceUndo = null; }">Undo</v-btn>
+        </template>
+      </v-snackbar>
+
+      <SelectionBar
+        v-if="selectionBar"
+        :label="selectionBar.label"
+        :actions="selectionBar.actions"
+        :close-label="selectionBar.close"
+        @close="onBarClose"
+        @action="onBarAction"
+      />
 
       <SendSheet :text="sendText" from="thinkpad" @close="sendText = ''" />
 
@@ -1155,27 +1268,6 @@ watch(
   border-color: transparent;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
-
-.quote-src {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: 6px;
-  padding: 8px 12px;
-  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.quote-src:hover { border-color: rgb(var(--v-theme-primary)); }
-
-.ack-list { margin: 0; padding-left: 1.1rem; font-size: 0.9rem; }
-.ack-list li { margin-bottom: 4px; }
-.ack-list__kind { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; margin-right: 6px; }
 
 @media (max-width: 600px) {
   .thinkpad-bar-action { min-height: 40px; }
@@ -1702,4 +1794,9 @@ watch(
   background: rgba(var(--v-theme-primary), 0.1);
   border-bottom: 1px solid rgba(var(--v-theme-primary), 0.25);
 }
+</style>
+
+<style>
+/* Undo notices sit above the Reflect pill, so Next Draft stays in reach (Revision 82). */
+.v-snackbar.thinkpad-snack-raised .v-snackbar__wrapper { margin-bottom: 76px; }
 </style>
