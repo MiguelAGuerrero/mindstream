@@ -387,6 +387,59 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Miguel, 2026-12-05: "Let a step call any library routine, not just the four moves". The list is in the step.
+  "a step calls a routine from the library, picked from a list in the step; closing the list starts nothing, and left halfway it can be ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Library call check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Overload is what holds me back most.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    await view.locator("textarea").fill("Too much on is the cause.");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    const open = view.locator(".pipe__calls").getByRole("button", { name: "A routine…", exact: true });
+    const box = await open.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390, `"A routine…" is not on the screen among a step's calls: ${JSON.stringify(box)}`);
+    // Open the list and close it: nothing was started.
+    await tap(page, open);
+    const pick = view.locator(".pipe__pick");
+    await pick.waitFor({ state: "visible", timeout: 8000 });
+    const names = await pick.locator(".pipe__routine-name").allInnerTexts();
+    for (const name of ["Find the weak spots", "Argue the other side", "Clarify the problem"]) check(names.includes(name), `"${name}" is not offered to a step: ${JSON.stringify(names)}`);
+    // Work beyond writing (a wait, a call, a branch) is not a step's to call.
+    for (const name of ["Read it", "Make something", "Call it done", "Keep the draft as it stands"]) check(!names.includes(name), `"${name}" is offered to a step`);
+    await tap(page, pick.getByRole("button", { name: "Close", exact: true }));
+    check(!(await pick.count()), "Close left the list of routines open");
+    check(await view.locator("textarea").count() === 1 && !(await view.locator(".pipe__call").count()), "closing the list started a call");
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `closing the list left more than the routine's own row: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    // Open it again, narrow it, and start one with a tap.
+    await tap(page, view.locator(".pipe__calls").getByRole("button", { name: "A routine…", exact: true }));
+    await pick.locator("input").fill("weak");
+    check((await pick.locator(".pipe__routine-name").allInnerTexts()).join() === "Find the weak spots", `typing did not narrow the list: ${JSON.stringify(await pick.locator(".pipe__routine-name").allInnerTexts())}`);
+    const row = pick.getByRole("button", { name: /Find the weak spots/ });
+    const rowBox = await row.boundingBox();
+    check(rowBox && rowBox.x >= 0 && rowBox.x + rowBox.width <= 390 && rowBox.height >= 44, `the routine's row is off the screen or too small to tap: ${JSON.stringify(rowBox)}`);
+    await tap(page, row);
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    const now = await page.locator(".pipe .pipe__now").innerText();
+    check(now.includes("Suppose it is months on"), `the routine called is not running in the thread opened: ${now}`);
+    check(!/[{}·]/.test(now), `the called routine shows its notation: ${now}`);
+    check(now.includes("Too much on is the cause."), `the called routine does not start from what the step works on: ${now}`);
+    // Walk away with it open: the routine's thread and the one it called are both on Home, each with an ending.
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected two Pick up rows, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });

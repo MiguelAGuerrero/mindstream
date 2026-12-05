@@ -13,6 +13,8 @@ import SelectionBar from "./components/SelectionBar.vue";
 import SynthesisPicks from "./components/SynthesisPicks.vue";
 import { isShippedMove } from "./domain/tagShortcuts";
 import PipeSteps from "../views/PipeSteps.vue";
+import { useRunbook } from "../runbook/useRunbook";
+import { callableRoutines } from "../runbook/callable";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -226,6 +228,9 @@ const showRoutineView = computed(() => routineViewOn.value && !routineAsText.val
 // An empty thread offers a routine to work the passage through (Revision 79): the ones ThinkPad has kept run in one
 // tap, and any other is chosen from whichever tool keeps routines. It goes away once there is writing or a routine.
 const keptRoutines = computed(() => padStore.moves);
+// What a step can call from the library: the stored routines and the shipped ones that are writing from start to finish.
+const runbook = useRunbook();
+const callable = computed(() => callableRoutines(runbook.ready ? runbook.data : { routines: {}, runs: {} }));
 const showRoutineOffer = computed(() => (
   !surface.isAtRoot && !padStore.routineHere && !padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView
   && !(padStore.viewPad?.text ?? "").trim() && (keptRoutines.value.length > 0 || workflowSlot.canUseWorkflow.value)
@@ -702,6 +707,7 @@ watch(
                     @draft="(a) => padStore.setRoutineAnswer(a)"
                     @pass="(a) => padStore.passRoutineStep(a)"
                     :calls="padStore.moves"
+                    :routines="callable"
                     @text="routineAsText = true"
                     @call="(c) => padStore.callFromStep(c)"
                     @open-call="(c) => padStore.navigateToThread(c.threadId)"
