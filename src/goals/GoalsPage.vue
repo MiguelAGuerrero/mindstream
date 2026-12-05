@@ -297,6 +297,11 @@ function settle() {
   }
   if (usedNow.length) used.value = usedNow;
 }
+/** A decision's option chosen: given as the answer, and on to the next step. */
+function choose(option) {
+  answer.value = option;
+  goOn();
+}
 function goOn() {
   const v = view.value;
   if (!v) return;
@@ -469,6 +474,11 @@ function undoRemove() {
   lastRemoved.value = null;
   notice.value = "";
 }
+// Revision 79: a revised aim or question is always written (the same words when it stands), so "Start a goal from this"
+// is offered only when it moved: words unlike the goal's aim and unlike the question it had.
+const startsAGoal = (o) =>
+  STARTS_A_GOAL.includes(o.type) && !sameWords(o.words, goal.value?.aim) && !(goal.value?.outputs ?? []).some((x) => x !== o && /^question(?! · revised)/.test(x.type) && sameWords(x.words, o.words));
+
 // ── The investigate unit (docs/general-routine-proposal.md, decisions 6 and 7) ──
 // A goal made as a unit reads Aim · How · I expect · Doing · Came back · So · Then. Doing is the run's outline: done
 // steps folded to one line each, the step being worked opened in place (the step card below, unchanged), later ones
@@ -573,7 +583,7 @@ function takeUp(id) {
             <li v-for="o in goal.outputs" :key="o.id" class="goals__row">
               <span class="goals__row-words goals__written">{{ o.words }}</span>
               <a v-if="o.link" :href="o.link.where" target="_blank" rel="noopener noreferrer" class="goals__row-note">{{ o.link.name }}</a>
-              <v-btn v-if="STARTS_A_GOAL.includes(o.type)" variant="outlined" size="small" class="goals__from" @click="startFrom(goal, o)">Start a goal from this</v-btn>
+              <v-btn v-if="startsAGoal(o)" variant="outlined" size="small" class="goals__from" @click="startFrom(goal, o)">Start a goal from this</v-btn>
             </li>
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
@@ -645,8 +655,12 @@ function takeUp(id) {
               <v-btn variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut(f)">I’m not sure yet</v-btn>
             </div>
           </div>
+          <!-- Revision 79: a decision offers its options; choosing one gives it and moves on (as choosing does elsewhere). -->
+          <div v-if="view.field?.options && !view.canBegin && !view.form" class="goals__options" role="group" :aria-label="view.step.text">
+            <v-btn v-for="o in view.field.options" :key="o" variant="outlined" class="goals__option" :class="{ 'goals__option--chosen': sameWords(answer, o) }" @click="choose(o)">{{ o }}</v-btn>
+          </div>
           <v-textarea
-            v-if="view.field && !view.canBegin && !view.form"
+            v-if="view.field && !view.field.options && !view.canBegin && !view.form"
             :key="view.key"
             v-model="answer"
             :autofocus="wantFocus"
@@ -932,6 +946,10 @@ function takeUp(id) {
 </template>
 
 <style scoped>
+.goals__options { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.goals__option { justify-content: flex-start; text-transform: none; letter-spacing: 0; height: auto !important; min-height: 44px; white-space: normal; text-align: left; padding: 8px 14px; }
+.goals__option :deep(.v-btn__content) { white-space: normal; }
+.goals__option--chosen { border-color: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-primary)); }
 /* The investigate unit: a label column beside each slot; one column on a phone. */
 .unit { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
 .unit--tail { margin-top: 16px; }

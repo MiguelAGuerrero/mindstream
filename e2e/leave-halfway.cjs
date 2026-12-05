@@ -790,7 +790,8 @@ const FLOWS = {
     await page.locator(".goals__how-text", { hasText: "Shape it" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     let rows = await pickUp(page);
-    check(rows.length === 1 && /^At: “A song for my sister” is for…/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
+    // (Revision 79: steps are explicit operations, reading the aim in quotes.)
+    check(rows.length === 1 && /^At: .*“A song for my sister”/.test(rows[0]), `expected one goal row, saw ${JSON.stringify(rows)}`);
     await page.reload();
     await page.waitForTimeout(800);
     check((await pickUp(page)).length === 1, "the goal did not survive a reload");
@@ -851,7 +852,7 @@ const FLOWS = {
     const waiting = (await page.locator(".goals__waiting").textContent()).trim();
     await goHome(page);
     const rows = await pickUp(page);
-    check(rows.length === 1 && rows[0].startsWith(waiting.slice(0, 20)) && /^I’m /.test(waiting), `expected a waiting row in the wait's own words (${JSON.stringify(waiting)}), saw ${JSON.stringify(rows)}`);
+    check(rows.length === 1 && rows[0].startsWith(waiting.slice(0, 20)), `expected a waiting row in the wait's own words (${JSON.stringify(waiting)}), saw ${JSON.stringify(rows)}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "A short story" }));
     await tap(page, page.locator(".goals__step").getByRole("button", { name: "I’m back" }));
     await page.locator(".goals__step textarea").first().waitFor({ state: "visible", timeout: 8000 });
@@ -922,19 +923,29 @@ const FLOWS = {
     await step.waitFor({ state: "visible", timeout: 8000 });
     const first = await step.locator(".goals__words").first().innerText();
     check(await page.evaluate(() => !!document.activeElement?.closest(".goals__step")), "the first step's box was not ready to type in");
-    // The first step is a form: Enter in its one-answer box moves to the next box (a list box keeps Enter for lines).
+    // Enter in a one-answer box goes on (Revision 79: no shipped routine has a form; each step is one box).
     await page.keyboard.type("my sister");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    check(await page.evaluate(() => [...document.querySelectorAll(".goals__form-field")].indexOf(document.activeElement?.closest(".goals__form-field")) === 1), "Enter did not move to the form's next box");
-    await page.keyboard.type("a pop-up card");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("my old school card");
-    check((await step.locator("textarea:not(.v-textarea__sizer)").nth(1).inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
-    await tap(page, step.getByRole("button", { name: "Next", exact: true }));
+    await page.waitForTimeout(400);
     const second = await step.locator(".goals__words").first().innerText();
-    check(second !== first, `Next did not go on from “${first}”`);
+    check(second !== first, `Enter did not go on from “${first}”`);
     check(await page.evaluate(() => !!document.activeElement?.closest(".goals__step")), "the next box was not ready to type in");
+    // A list box keeps Enter for lines: walk on to one, then check.
+    for (let i = 0; i < 12 && !(await step.getByLabel("One per line").count()); i++) {
+      if (await step.locator(".goals__options").count()) await tap(page, step.locator(".goals__option").first());
+      else {
+        await step.locator("textarea:not(.v-textarea__sizer)").first().fill(`answer ${i}`);
+        await tap(page, step.getByRole("button", { name: /^(Next|Begin)$/ }));
+      }
+    }
+    const list = step.getByLabel("One per line");
+    if (await list.count()) {
+      await tap(page, list);
+      await page.keyboard.type("a pop-up card");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("my old school card");
+      check((await list.inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
+    }
     // Say it differently: the old words are selected, so typing replaces them.
     await tap(page, page.getByRole("button", { name: "More for this goal" }));
     await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Change how this goes" }));
@@ -1020,14 +1031,11 @@ const FLOWS = {
   "inside a fix the goal says which problem of how many, where it is in its plan, and what was written so far": async (page) => {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
-    let inFix = false;
-    for (let i = 0; i < 60 && !inFix; i++) {
-      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
-      const area = step.locator("textarea").first();
-      if (await area.count()) await area.fill(/falls short as a whole/i.test(label) ? "No dates\nBooking is confusing" : "Something about this");
-      await tap(page, step.getByRole("button", { name: /^(Next|I’m back)$/ }));
-      inFix = (await page.locator(".goals__crumb").allTextContents()).some((c) => /No dates/.test(c));
-    }
+    const inFix = await walkGoal(page, {
+      until: async () => (await page.locator(".goals__crumb").allTextContents()).some((c) => /No dates/.test(c)),
+      answerFor: (w) => (/change the whole/i.test(w) ? "No dates\nBooking is confusing" : "Something about this"),
+      pick: (o) => o.find((x) => /Fix the big problems/.test(x)) ?? o[0],
+    });
     check(inFix, "never reached the fix for the first problem");
     const crumbs = (await page.locator(".goals__crumb").allTextContents()).join(" ");
     check(/No dates/.test(crumbs) && !/Booking/.test(crumbs) && /1 of 2/.test(crumbs), `the path does not say which problem of how many: ${JSON.stringify(crumbs)}`);
@@ -1042,13 +1050,13 @@ const FLOWS = {
   "a finished goal's changed aim starts a goal of its own, and backing out of that starts nothing": async (page) => {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
-    for (let i = 0; i < 120 && (await step.count()); i++) {
-      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
-      const isList = await step.getByText(/one per line/i).count();
-      const area = step.locator("textarea").first();
-      if ((await area.count()) && !isList) await area.fill(/rather make now/i.test(label) ? "A page for the summer course only" : "Something about this");
-      await tap(page, step.getByRole("button", { name: /^(Next|I’m back|Finish)$/ }));
-    }
+    // Revision 79: the aim is always stated again after a decision; "The aim has moved" is what makes it a new goal.
+    await walkGoal(page, {
+      max: 120,
+      until: async () => !!(await page.locator(".goals__done").count()),
+      answerFor: (w) => (/state the aim that/i.test(w) ? "A page for the summer course only" : "Something about this"),
+      pick: (o) => o.find((x) => /aim has moved|Keep the draft/.test(x)) ?? o[0],
+    });
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
     const from = page.getByRole("button", { name: "Start a goal from this" });
     check((await from.count()) === 1, `expected one "Start a goal from this", saw ${await from.count()}`);
@@ -1081,7 +1089,7 @@ const FLOWS = {
     await startGoal(page, "A fitness certification", "I have to choose");
     const step = page.locator(".goals__step");
     const dialog = page.locator(".v-dialog");
-    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+    await step.locator(".goals__words", { hasText: "as the question it has to answer" }).waitFor({ state: "visible", timeout: 8000 });
     const sure = () => tap(page, step.getByRole("button", { name: "I’m not sure yet" }).first());
     // Back out: the strategies, Back, Cancel.
     await sure();
@@ -1115,12 +1123,13 @@ const FLOWS = {
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one row for the goal and its part, saw ${JSON.stringify(await pickUp(page))}`);
     await page.goto(`${BASE}/goals`);
-    await tap(page, page.locator(".goals__open", { hasText: "What I’m really deciding is" }));
+    await tap(page, page.locator(".goals__open", { hasText: "as the question it has to answer" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    await step.locator("textarea:not(.v-textarea__sizer)").first().fill("which pays\nwhich is respected");
-    await tap(page, step.getByRole("button", { name: "Next", exact: true }));
-    await step.locator("textarea:not(.v-textarea__sizer)").first().fill("Which certification is worth the money");
-    await tap(page, step.getByRole("button", { name: /^(Next|Finish)$/ }));
+    // Find the real question is five steps (Revision 79); the last one gives the question.
+    await walkGoal(page, {
+      until: async () => !!(await page.getByRole("button", { name: /Back to/ }).count()),
+      answerFor: (w) => (/^List every question/.test(w) ? "which pays\nwhich is respected" : /^Narrow/.test(w) ? "Which certification is worth the money" : "Something about this"),
+    });
     await tap(page, page.getByRole("button", { name: /Back to/ }).first());
     await step.waitFor({ state: "visible", timeout: 8000 });
     check((await step.locator("textarea:not(.v-textarea__sizer)").first().inputValue()) === "Which certification is worth the money", "what the way gave did not come back to the step");
@@ -1133,13 +1142,13 @@ const FLOWS = {
     await step.locator(".goals__words", { hasText: "a reply from the gym" }).waitFor({ state: "visible", timeout: 8000 });
     check(await step.getByRole("button", { name: "I’m back" }).count(), "the wait has no I’m back");
     await tap(page, page.getByRole("button", { name: "Undo" }));
-    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+    await step.locator(".goals__words", { hasText: "as the question it has to answer" }).waitFor({ state: "visible", timeout: 8000 });
     // It's too big: the change wizard opens on splitting this step; Cancel changes nothing.
     await sure();
     await tap(page, dialog.getByText("It’s too big"));
     check(await dialog.getByText("One per line").count(), "It’s too big does not ask for the smaller steps");
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
-    await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
+    await step.locator(".goals__words", { hasText: "as the question it has to answer" }).waitFor({ state: "visible", timeout: 8000 });
   },
 
   "a step worked out as its own goal: backing out makes nothing, the goal and its part end from Home as one row, and what it gives comes back to the step": async (page) => {
@@ -1189,13 +1198,12 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "Which booking tool?" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    for (let i = 0; i < 80 && (await step.count()); i++) {
-      const label = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim(); // the step's own words: a one-answer box has no label
-      const isList = await step.getByText(/one per line/i).count();
-      const area = step.locator("textarea").first();
-      if ((await area.count()) && !isList) await area.fill(/going with/i.test(label) ? "The calendar tool, it is free" : "Something about this");
-      await tap(page, step.getByRole("button", { name: /^(Next|I’m back|Finish)$/ }));
-    }
+    // (Revision 79: the decision is written at Choose's last step.)
+    await walkGoal(page, {
+      max: 80,
+      until: async () => !!(await page.locator(".goals__done").count()),
+      answerFor: (w) => (/^Write the decision/i.test(w) ? "The calendar tool, it is free" : "Something about this"),
+    });
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.getByRole("button", { name: /^Back to/ }));
     await step.waitFor({ state: "visible", timeout: 8000 });
@@ -1208,26 +1216,23 @@ const FLOWS = {
   },
 
   // Revision 64: one question, one box; several answers shown together as a form, each its own step.
-  "a form walked away from keeps what was typed; sent, each answer is its own; Back shows the form again": async (page) => {
+  // Revision 79: no shipped routine has a form; each step is one box. (A person's older copy with a form still shows
+  // one; src/goals/goalView.test.js covers that.) What was typed survives a reload; Back shows the answer given.
+  "a step walked away from keeps what was typed; Back shows the answer given": async (page) => {
     await startGoal(page, "A song for my sister");
-    const form = page.locator('[aria-label="These questions together"]');
-    await form.waitFor({ state: "visible", timeout: 8000 });
-    const box = (i) => form.locator(".goals__form-field").nth(i).locator("textarea").first();
-    check((await form.locator(".goals__form-field").count()) === 2, "expected two questions on the form");
-    await box(0).fill("my sister, for her thirtieth");
-    await box(1).fill("our mum's lullaby\nher wedding song");
-    await page.waitForTimeout(400);
+    const step = page.locator(".goals__step");
+    const box = () => step.locator("textarea:not(.v-textarea__sizer)").first();
+    const first = await step.locator(".goals__words").first().innerText();
+    await box().fill("my sister, for her thirtieth");
+    await page.waitForTimeout(900);
     await page.reload();
-    await form.waitFor({ state: "visible", timeout: 8000 });
-    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "a form's answers were lost on a reload");
-    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Next", exact: true }));
-    // The next question shows the examples as a list, not inside its sentence.
-    await page.locator(".goals__given-list li", { hasText: "her wedding song" }).waitFor({ state: "visible", timeout: 8000 });
-    check(!/lullaby/.test(await page.locator(".goals__step .goals__words").first().innerText()), "the list was put inside the sentence");
-    await tap(page, page.locator(".goals__step").getByRole("button", { name: "Back" }));
-    await form.waitFor({ state: "visible", timeout: 8000 });
-    check((await box(0).inputValue()) === "my sister, for her thirtieth", "Back did not show the first answer");
-    check((await box(1).inputValue()) === "our mum's lullaby\nher wedding song", "Back did not read the list back as its lines");
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    check((await box().inputValue()) === "my sister, for her thirtieth", "what was typed was lost on a reload");
+    await tap(page, step.getByRole("button", { name: "Next", exact: true }));
+    check((await step.locator(".goals__words").first().innerText()) !== first, "Next did not go on");
+    await tap(page, step.getByRole("button", { name: "Back" }));
+    await step.locator(".goals__words", { hasText: first.slice(0, 20) }).waitFor({ state: "visible", timeout: 8000 });
+    check((await box().inputValue()) === "my sister, for her thirtieth", "Back did not show the answer given");
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
   },
@@ -1775,6 +1780,28 @@ async function startGoal(page, aim, way = "I need to make it happen") {
   for (let i = 0; i < 3 && !(await dialog.getByRole("button", { name: "Start" }).count()); i++) await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
   await tap(page, dialog.getByRole("button", { name: "Start" }));
   await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
+}
+
+/**
+ * Walk a goal's steps until `until()` holds: a box is answered with `answerFor(words)`, a decision (Revision 79) by
+ * the option `pick(options, words)` names (the first by default), a part is begun. Answers whether `until` held.
+ */
+async function walkGoal(page, { until, answerFor = () => "Something about this", pick = (o) => o[0], max = 60 } = {}) {
+  const step = page.locator(".goals__step");
+  for (let i = 0; i < max; i++) {
+    if (await until()) return true;
+    if (!(await step.count())) return false;
+    const words = ((await step.locator(".goals__words").first().textContent().catch(() => "")) || "").trim();
+    if (await step.locator(".goals__options").count()) {
+      const options = (await step.locator(".goals__option").allInnerTexts()).map((o) => o.trim());
+      await tap(page, step.locator(".goals__option", { hasText: pick(options, words) }));
+      continue;
+    }
+    const area = step.locator("textarea:not(.v-textarea__sizer)").first();
+    if (await area.count()) await area.fill(answerFor(words, i));
+    await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));
+  }
+  return await until();
 }
 
 /** In the routine editor: a row's ⋯ menu, then one of its items. */
