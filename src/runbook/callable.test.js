@@ -21,10 +21,9 @@ const made = (words, lines) => {
 describe("what a step can call", () => {
   it("with nothing stored, the shipped routines that are writing only, by name, and none of the pieces a decision leads to", () => {
     const list = callableRoutines(emptyData());
-    // (The review strategies that are writing only are offered here too: Revision 85. Find the real question calls Raise
-    // the questions, which goes part by part, so neither is writing only: Revision 87.)
+    // (The review strategies that are writing only are offered here too: Revision 85.)
     expect(list.map((r) => r.label)).toEqual([
-      "After-action review", "Argue the other side", "Back it up", "Choose", "Expected against got", "Find the weak spots",
+      "After-action review", "Argue the other side", "Back it up", "Choose", "Expected against got", "Find the real question", "Find the weak spots",
       "Five whys", "Guess first", "Keep, stop, start", "Make them fit", "Open up the options", "Plus and delta", "Put findings together",
       "Say it plainly", "Shape it", "Where to look",
     ]);
@@ -38,16 +37,19 @@ describe("what a step can call", () => {
   });
 
   it("a shipped routine's steps read in plain words: no brace, no typed name, each step taking what an earlier one gave", () => {
-    const q = callableRoutines(emptyData()).find((r) => r.label === "Where to look");
+    const q = callableRoutines(emptyData()).find((r) => r.label === "Find the real question");
+    // (Revision 87: the questions are asked open where they are listed; no step after rewrites them.)
     expect(q.steps.map((s) => s.prompt)).toEqual([
-      "Say what kind of thing would settle my question: a record, a measurement, a person’s account",
-      "List who or what holds what would settle it, first-hand before second-hand",
-      "Keep the ones of the candidates reachable this week, in the order to try them. If none is, name the nearest thing that is",
+      "List every question my aim raises, each as a question that starts with how, why, what or which, answering none",
+      "Name the one of the smaller questions whose answer my aim most depends on",
+      "Say what the answer to the key question will be used for in my aim",
+      "Narrow the key question to what can be started on this week, keeping the use",
     ]);
     expect(q.steps.map((s) => [s.gives, s.takes])).toEqual([
-      ["What would settle it", ["given"]],
-      ["The candidates", [0]],
-      ["The source", [1]],
+      ["The smaller questions", ["given"]],
+      ["The key question", [0, "given"]],
+      ["The use", [1, "given"]],
+      ["My question", [1, 2]],
     ]);
     for (const r of callableRoutines(emptyData())) {
       for (const s of r.steps) {
@@ -79,8 +81,8 @@ describe("what a step can call", () => {
   });
 
   it("a shipped routine the person has copied is theirs, listed once", () => {
-    const c = copyFromLibrary(emptyData(), "way-where", env());
-    const list = callableRoutines(c.data).filter((r) => r.label === "Where to look");
+    const c = copyFromLibrary(emptyData(), "way-question", env());
+    const list = callableRoutines(c.data).filter((r) => r.label === "Find the real question");
     expect(list).toHaveLength(1);
     expect(list[0].id).toBe(c.routineId);
   });

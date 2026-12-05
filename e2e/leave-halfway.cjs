@@ -1196,8 +1196,7 @@ const FLOWS = {
     check(!partLine.includes(title), `the part's aim is said again after Part of: ${JSON.stringify(partLine)}`);
     check(!(await page.locator(".goals__how-text").count()), "How this works is open before it is tapped");
     await tap(page, step.getByRole("button", { name: "How this works" }));
-    // (It opens inside Raise the questions, the routine Find the real question starts with: Revision 87.)
-    check(/Find the real question|Raise the questions/.test(await page.locator(".goals__how-text").innerText()), "the part is not named by its way under How this works");
+    check(/Find the real question/.test(await page.locator(".goals__how-text").innerText()), "the part is not named by its way under How this works");
     check(/“A fitness certification”/.test(await step.locator(".goals__words").first().innerText()), "the way did not start from the aim");
     // D15: one row per goal; the part is reached through the goal it is part of.
     await goHome(page);
@@ -1205,11 +1204,10 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "as the question it has to answer" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    // Find the real question raises the questions part by part (Raise the questions, Revision 87), then three steps work
-    // one into the question to answer; the last one gives it.
+    // Find the real question is four steps (Revisions 79 and 87); the last one gives the question.
     await walkGoal(page, {
       until: async () => !!(await page.getByRole("button", { name: /Back to/ }).count()),
-      answerFor: (w) => (/^Name the parts of/.test(w) ? "the cost\nthe standing" : /^Ask what about/.test(w) ? "Which pays back soonest\nWhat do gyms ask for" : /^Narrow/.test(w) ? "Which certification is worth the money" : "Something about this"),
+      answerFor: (w) => (/^List every question/.test(w) ? "which pays\nwhich is respected" : /^Narrow/.test(w) ? "Which certification is worth the money" : "Something about this"),
     });
     await tap(page, page.getByRole("button", { name: /Back to/ }).first());
     await step.waitFor({ state: "visible", timeout: 8000 });

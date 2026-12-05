@@ -158,19 +158,16 @@ describe("a goal", () => {
     expect(p.ok).toBe(true);
     expect(goals.goals[p.id]).toMatchObject({ kind: "way", way: "Find the real question", aim: v.step.text, partOf: { goal: g.id, key: v.key, need: "question" } });
     expect(readRoutine(rb.data, p.routineId).ownedBy).toBe(p.id);
-    // It starts by raising the questions, part by part; its first step reads the aim it was given.
-    rb.stepIn({ runId: p.runId });
+    // Its first step reads the aim it was given: “A fitness certification”.
     const first = goalStep(rb.data, p.runId);
-    expect(first.field.name).toBe("aim · sub");
     expect(first.step.text).toMatch(/“A fitness certification”/);
     expect(partsAt(goals.goals, g.id, v.key)).toMatchObject([{ id: p.id, status: "open", way: "Find the real question" }]);
-    // Walk it: the aim's parts, the questions each part raises, then three steps that work one into the question to answer.
-    const say = { "aim · sub": ["the cost", "the standing"], "question · sub": ["which pays"], "the key question": "which pays", "the use": "choosing one this month", question: "Which certification is worth the money" };
-    for (let k = 0; k < 20 && !readRun(rb.data, p.runId).endedAt; k++) {
+    // Walk it: every question the aim raises, then three steps that work one of them into the question to answer.
+    rb.typeValue({ runId: p.runId, item: first.step.itemId, name: first.field.name, text: "which pays\nwhich is respected", items: ["which pays", "which is respected"] });
+    rb.nextStep({ runId: p.runId });
+    for (const words of ["which pays", "choosing one this month", "Which certification is worth the money"]) {
       const at = goalStep(rb.data, p.runId);
-      if (at.canBegin) { rb.stepIn({ runId: p.runId }); continue; }
-      const w = say[at.field.name];
-      rb.typeValue({ runId: p.runId, item: at.step.itemId, name: at.field.name, text: [].concat(w).join("\n"), ...(Array.isArray(w) && { items: w }) });
+      rb.typeValue({ runId: p.runId, item: at.step.itemId, name: at.field.name, text: words });
       rb.nextStep({ runId: p.runId });
     }
     expect(readRun(rb.data, p.runId).endedAt).toBeTruthy();
