@@ -387,6 +387,58 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Miguel, 2026-12-05: a step is answered as it stands, or drilled into for the practice behind it; never required.
+  "a step is answered as it stands or worked step by step through its own breakdown; a choice drilled into is still that choice, and left halfway it can be ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Breakdown check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Overload is what holds me back most.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Find the question", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    const drill = () => view.locator(".pipe__calls").getByRole("button", { name: "Step by step", exact: true });
+    // The first step offers its breakdown, on the screen, and does not need it: answered as it stands.
+    const box = await drill().boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390, `"Step by step" is not on the screen: ${JSON.stringify(box)}`);
+    await view.locator("textarea").fill("How much is too much?\nWhy does it build up now?");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    // The second step is a choice from those lines; its breakdown is offered, and no other call is.
+    const choices = view.locator(".pipe__now .pipe__choice");
+    check((await choices.allInnerTexts()).join("|") === "How much is too much?|Why does it build up now?", `the choice is not from the lines written: ${JSON.stringify(await choices.allInnerTexts())}`);
+    check(!(await view.locator(".pipe__calls").getByRole("button", { name: "A thread", exact: true }).count()), "a choice offers a plain thread to answer it");
+    await tap(page, drill());
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".pipe .pipe__now").innerText()).includes("Say for each question what else its answer would settle"), `the breakdown is not running: ${await page.locator(".pipe .pipe__now").innerText()}`);
+    // Walk away inside the breakdown: both threads are on Home, each with an ending.
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected two Pick up rows, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    await goHome(page);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await page.waitForTimeout(800);
+    if (await view.locator(".pipe__call").count()) await tap(page, view.getByRole("button", { name: "Continue it" }));
+    await page.locator(".pipe .pipe__now textarea").waitFor({ state: "visible", timeout: 8000 });
+    await view.locator("textarea").fill("The second settles the first.");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    // The breakdown ends on the same choice, from the same lines.
+    check((await choices.allInnerTexts()).join("|") === "How much is too much?|Why does it build up now?", `the breakdown does not end on the same choice: ${JSON.stringify(await choices.allInnerTexts())}`);
+    await tap(page, choices.nth(1));
+    await tap(page, view.getByRole("button", { name: "Finish" }));
+    await tap(page, page.getByRole("button", { name: /^Resolve/ }).first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    // Back in the routine, the step holds what the breakdown gave, chosen, for the person to pass.
+    check((await view.locator(".pipe__now .pipe__choice--on").allInnerTexts()).join() === "Why does it build up now?", `the step does not hold what its breakdown gave: ${JSON.stringify(await view.locator(".pipe__now .pipe__choice--on").allInnerTexts())}`);
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    check((await view.locator(".pipe__now").innerText()).includes("Say what its answer will be used for"), "the routine did not go on from the choice");
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Miguel, 2026-12-05: "Let a step call any library routine, not just the four moves". The list is in the step.
   "a step calls a routine from the library, picked from a list in the step; closing the list starts nothing, and left halfway it can be ended from Home": async (page) => {
     await page.goto(`${BASE}/thinkpad`);

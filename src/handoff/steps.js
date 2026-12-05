@@ -42,6 +42,10 @@ const MAX_PROMPT = 200;
 const MAX_GIVES = 80;
 /** What a step may take from outside its routine: the text the routine was called on. */
 export const GIVEN = "given";
+/** In a step's breakdown: choose from what the step being broken down chooses from. */
+export const CALLER = "caller";
+/** How deep a step's breakdown may itself be broken down. */
+const MAX_DEPTH = 3;
 const MAX_OPTION = 80;
 
 function oneLine(value, max) {
@@ -58,7 +62,7 @@ export function cleanOptions(options) {
 }
 
 /** A canonical step, or null without a usable prompt. */
-export function cleanStep(step) {
+export function cleanStep(step, depth = 0) {
   const raw = typeof step === "string" ? { prompt: step } : step;
   if (!raw || typeof raw !== "object") return null;
   const prompt = oneLine(raw.prompt ?? raw.title, MAX_PROMPT);
@@ -77,13 +81,24 @@ export function cleanStep(step) {
     out.takes = takes;
   }
   if (Number.isInteger(raw.optionsFrom) && raw.optionsFrom >= 0) out.optionsFrom = raw.optionsFrom;
+  // A step of a breakdown that chooses from what the step it breaks down chooses from (filled in when it is called).
+  else if (raw.optionsFrom === CALLER) out.optionsFrom = CALLER;
+  if (Array.isArray(raw.choices)) {
+    const choices = raw.choices.map((c) => oneLine(c, MAX_PROMPT)).filter(Boolean).slice(0, MAX_STEPS);
+    if (choices.length) out.choices = choices;
+  }
+  // Its own breakdown: the practice behind the step, written out as steps of its own (each may have one too).
+  if (Array.isArray(raw.how) && depth < MAX_DEPTH) {
+    const how = raw.how.map((s) => cleanStep(s, depth + 1)).filter(Boolean).slice(0, MAX_STEPS);
+    if (how.length) out.how = how;
+  }
   return out;
 }
 
 /** An ordered list of canonical steps: unusable entries dropped, capped. */
 export function cleanSteps(steps) {
   if (!Array.isArray(steps)) return [];
-  return steps.map(cleanStep).filter(Boolean).slice(0, MAX_STEPS);
+  return steps.map((s) => cleanStep(s)).filter(Boolean).slice(0, MAX_STEPS);
 }
 
 /** True when finishing this step means making a call (choosing an output). */
