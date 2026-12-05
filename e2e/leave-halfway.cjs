@@ -838,6 +838,51 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Decision 8: review is a suite of strategies offered once something came back, each run as a part of the goal.
+  "a review started and walked away from is one row; finished, it fills So, and its new work and changes can be backed out of": async (page) => {
+    await startGoal(page, "Sam's 30th, Saturday");
+    const expectBox = page.locator('textarea[id^="expect-"]:not(.v-textarea__sizer)');
+    await expectBox.waitFor({ state: "visible", timeout: 8000 });
+    await expectBox.fill("A dinner, not a party");
+    const step = page.locator(".goals__step");
+    for (let i = 0; i < 15 && !(await page.locator(".unit__review-btn").count()); i++) {
+      const areas = step.locator("textarea:not(.v-textarea__sizer)");
+      for (let k = 0; k < (await areas.count()); k++) await areas.nth(k).fill(`answer ${i}.${k}`);
+      await tap(page, step.getByRole("button", { name: /^(Next|Begin|Send)$/ }));
+      await page.waitForTimeout(200);
+    }
+    await tap(page, page.locator(".unit__review-btn"));
+    const ways = page.locator(".unit__ways .unit__way");
+    check((await ways.count()) >= 5, `expected the suite of review strategies, saw ${await ways.count()}`);
+    check(!!(await page.locator(".unit__way", { hasText: "Expected against got" }).count()), "the review against what was expected is not offered once I expect is written");
+    await tap(page, page.locator(".unit__way", { hasText: "Plus and delta" }));
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    // Walked away from halfway: still one row, the goal's.
+    await goHome(page);
+    let rows = await pickUp(page);
+    check(rows.length === 1, `a review left halfway should be one row, saw ${JSON.stringify(rows)}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Sam's 30th, Saturday" }));
+    await page.locator(".unit__review-open").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".unit__review-open a"));
+    const say = (w) => (/^State what/.test(w) ? "A dinner for eight" : /^List what is still open/.test(w) ? "Book the room" : /^List what to do differently/.test(w) ? "Book before choosing the menu" : /^Name what to keep/.test(w) ? "Ask early" : "Asked early");
+    check(await walkGoal(page, { until: async () => !!(await page.locator(".goals__done").count()), answerFor: say, max: 20 }), "the review did not finish");
+    await tap(page, page.getByRole("button", { name: /^Back to/ }));
+    const soBox = page.locator('textarea[id^="so-"]:not(.v-textarea__sizer)');
+    await soBox.waitFor({ state: "visible", timeout: 8000 });
+    check((await soBox.inputValue()) === "A dinner for eight", `So was not filled from the review: ${JSON.stringify(await soBox.inputValue())}`);
+    // New work: the wizard opened and left changes nothing.
+    await tap(page, page.getByRole("button", { name: "Work on: Book the room" }));
+    await tap(page, page.locator(".v-overlay--active").getByRole("button", { name: "Cancel" }));
+    // A change to the way: proposed, and left changes nothing.
+    await tap(page, page.getByRole("button", { name: "Change the way: Book before choosing the menu" }));
+    await tap(page, page.locator(".v-overlay--active").getByRole("button", { name: "Cancel" }));
+    await goHome(page);
+    rows = await pickUp(page);
+    check(rows.length === 1, `backing out of new work or a change left rows: ${JSON.stringify(rows)}`);
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a goal waiting on the world stays on Home as waiting, in its own words, and I'm back goes on": async (page) => {
     await startGoal(page, "A short story");
     const answer = async (text) => {

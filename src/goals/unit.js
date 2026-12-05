@@ -8,18 +8,24 @@
 // and the lens. A lens changes the words under a label, never the label.
 // Pure: reducers return the same object when nothing changes.
 // ---------------------------------------------------------------------------
-import { readRun } from "../engine/run";
+import { library } from "../engine/library";
+import { callIO, readRoutine, readRun, routineNamed } from "../engine/run";
+import { nameKey } from "../engine/values";
 import { goalPlan } from "./goalView";
+import { readTyped } from "./vocabulary";
 
 export const SLOTS = Object.freeze(["Aim", "How", "I expect", "Doing", "Came back", "So", "Then"]);
 
-/** The lenses: the words under each slot's label, and the first-person openings of I expect and So. */
+/**
+ * The lenses: the words under each slot's label, and what I expect and So ask for (decision 8: each an instruction, not
+ * a sentence to finish).
+ */
 export const LENSES = Object.freeze({
-  investigation: { name: "Investigation", words: ["question", "method", "hypothesis", "experiment", "findings", "conclusion", "revise"], expect: "My hypothesis is…", so: "So I conclude…" },
-  workshop: { name: "Workshop", words: ["brief", "approach", "intent", "studies", "what the work shows", "crit", "revise"], expect: "I’m going for…", so: "The crit: …" },
-  dialogue: { name: "Dialogue", words: ["what I’m asking", "line of reasoning", "my position", "reasons, objections", "what each settled", "synthesis", "follow-up"], expect: "My position is…", so: "Putting it together…" },
-  expedition: { name: "Expedition", words: ["destination", "route", "expected arrival", "legs, scouting", "field notes", "reckoning", "re-route"], expect: "I expect to arrive…", so: "Where I am now…" },
-  kata: { name: "Kata", words: ["target", "plan", "I expect", "experiments", "what happened", "what I learned", "next target"], expect: "I expect…", so: "What I learned…" },
+  investigation: { name: "Investigation", words: ["question", "method", "hypothesis", "experiment", "findings", "conclusion", "revise"], expect: "State what this will show, before it starts", so: "State what it all comes to, against what was expected" },
+  workshop: { name: "Workshop", words: ["brief", "approach", "intent", "studies", "what the work shows", "crit", "revise"], expect: "Say what the piece is going for", so: "Say what the work shows: what works first, then what falls short" },
+  dialogue: { name: "Dialogue", words: ["what I’m asking", "line of reasoning", "my position", "reasons, objections", "what each settled", "synthesis", "follow-up"], expect: "State the position held now, before the reasons are in", so: "Put the reasons and objections together into one position" },
+  expedition: { name: "Expedition", words: ["destination", "route", "expected arrival", "legs, scouting", "field notes", "reckoning", "re-route"], expect: "Say where this will arrive, and when", so: "Say where this stands now, against where it was headed" },
+  kata: { name: "Kata", words: ["target", "plan", "I expect", "experiments", "what happened", "what I learned", "next target"], expect: "State what the next try will do", so: "Say what was learned, against what was expected" },
 });
 export const LENS_ORDER = Object.freeze(Object.keys(LENSES));
 const DEFAULT_LENS = "investigation";
@@ -79,8 +85,93 @@ export function unitOutline(data, goal) {
   });
 }
 
-/** Came back: what the done steps gave, and how many. */
-export function cameBack(rows) {
-  const items = rows.filter((r) => r.state === "done" && r.gave).map((r) => ({ text: r.text, gave: r.gave }));
+/**
+ * Came back: what the done steps gave, and how many; with `parts`, also what the work a review left open gave, once
+ * finished (each by its aim): it comes back here, to be reviewed again.
+ */
+export function cameBack(rows, parts = []) {
+  const items = [
+    ...rows.filter((r) => r.state === "done" && r.gave).map((r) => ({ text: r.text, gave: r.gave })),
+    ...parts.filter((p) => p.status === "done" && p.gave).map((p) => ({ text: p.aim, gave: p.gave, part: p.id })),
+  ];
   return { count: items.length, items };
+}
+
+// ── Review at the points where what came back meets what it was for (decision 8) ──
+// A review is a strategy from a suite, each a routine of instructions with clear inputs and outputs, run as a part of
+// the goal. It gives what it all comes to (So), the work still open (each started as a goal of its own, part of this
+// one: the same unit again, one level down), and what to keep and change in how the work is done (each proposed as a
+// change to the way, kept only when accepted).
+
+/** Where a goal's review parts and the work they left open are kept (a part's `partOf.key`). */
+export const REVIEW_KEY = "review";
+export const WORK_KEY = "review|work";
+/** What a unit has to give a review: what it is for, what came back, and what was expected once it is written. */
+const base = (name) => readTyped(name).type ?? String(name).split(" · ")[0];
+const fromUnit = (goal) => new Set(["aim", "finding", ...(String(goal?.unit?.expect ?? "").trim() ? ["hypothesis"] : [])]);
+
+/**
+ * The review strategies for a unit: `{ libId?, routineId?, name, about }`. The person's own routines that review
+ * (named, giving a claim from what a unit has) come first; then the library's, under Review, in its order, the person's
+ * copy of one in its place. One that sets what came back against what was expected is offered once I expect is
+ * written. Pure.
+ */
+export function reviewWays(data, goal) {
+  const has = fromUnit(goal);
+  const takesOk = (io) => io.asks.every((t) => has.has(nameKey(base(t))));
+  const lib = library();
+  const shippedNames = new Set(lib.defs.map((d) => nameKey(d.name)));
+  const mine = Object.keys(data?.routines ?? {})
+    .map((id) => readRoutine(data, id))
+    .filter((r) => r?.named && !r.removedAt && !r.ownedBy && !r.task && !shippedNames.has(nameKey(r.words)) && routineNamed(data, r.words)?.id === r.id)
+    .filter((r) => {
+      const io = callIO(data, r.id);
+      return io.gives.some((g) => nameKey(g) === "claim") && takesOk(io);
+    })
+    .map((r) => ({ routineId: r.id, name: r.words, about: "" }));
+  const shipped = lib.defs
+    .filter((d) => d.heading === "Review")
+    .map((d) => {
+      const theirs = data ? routineNamed(data, d.name) : undefined;
+      const io = theirs ? callIO(data, theirs.id) : callIO(lib.data, d.id);
+      return takesOk(io) && { ...(theirs ? { routineId: theirs.id } : { libId: d.id }), name: d.name, about: d.for };
+    })
+    .filter(Boolean);
+  return [...mine, ...shipped];
+}
+
+/**
+ * What a review strategy is started from: each thing it takes, from the unit (`aim`, `hypothesis` from I expect,
+ * `finding` from what came back, one line each: the step, then what it gave). `[{ name, items }]`, by the way's names.
+ */
+export function reviewGiven(data, way, goal, back) {
+  if (!way || !goal) return [];
+  const takes = way.libId ? callIO(library().data, way.libId).asks : callIO(data, way.routineId).asks;
+  const from = {
+    aim: [goal.aim],
+    hypothesis: [String(goal.unit?.expect ?? "").trim()],
+    finding: (back?.items ?? []).map((b) => `${String(b.text ?? "").trim()} → ${b.gave}`),
+  };
+  return takes.map((t) => ({ name: t, items: (from[nameKey(base(t))] ?? []).filter((x) => String(x).trim()) })).filter((g) => g.items.length);
+}
+
+const NOTHING = /^(nothing|none|no|n\/a|nothing is|nothing should (change|be kept))\.?$/i;
+/**
+ * The latest review of a goal, or null: `{ id, name, status, so, work, keep, change }`. While it is open only where it
+ * is; once done, what it gave, read by type from the part's outputs: what it all comes to (`so`), the work still open
+ * (`work`), what to keep (`keep`) and change (`change`) in how the work is done. "Nothing" is left out.
+ */
+export function reviewOf(goals, id) {
+  const last = Object.values(goals ?? {})
+    .filter((g) => g.partOf?.goal === id && g.partOf.key === REVIEW_KEY && g.status !== "removed")
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+    .at(-1);
+  if (!last) return null;
+  const lines = (type) =>
+    (last.outputs ?? [])
+      .filter((o) => o.type === type)
+      .flatMap((o) => String(o.words ?? "").split(/\r?\n/))
+      .map((x) => x.trim())
+      .filter((x) => x && !NOTHING.test(x));
+  return { id: last.id, name: last.way ?? last.aim, status: last.status, so: lines("claim").join(" "), work: lines("next step"), keep: lines("strength · method"), change: lines("doubt · method") };
 }

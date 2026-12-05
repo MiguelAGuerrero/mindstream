@@ -22,6 +22,12 @@
    - **A new goal's How is today's skeletons** (Make, Find out, Decide), shown as the outline and editable in place, with the person's kept ways offered first.
    - Mock v3 settled the outline's look (§9 question 1): the step being worked is open, done steps and finished parts fold to one line each, and Came back is a count with Show all.
 
+8. Review at integration points, 2026-12-05 (Miguel: "I wouldn't want this to be form-driven … every instruction encodes a methodology … iteration and review are just natural strategies by which the user can ensure that they're progressing towards their outcome and produce more work or identify gaps"):
+   - **Instructions, not questions.** I expect and So are asked for as instructions ("State what this will show, before it starts"; "State what it all comes to, against what was expected"), per lens. "What I'd change" is not a question either: it is what a review gives.
+   - **Review is a suite of strategies, not one routine.** Each is a routine of instructions with clear inputs and outputs, under the library's Review heading (ids `review-…`): Expected against got, After-action review, Five whys, Plus and delta, Keep, stop, start, Look at it cold (a wait), Ask someone to look (a wait). Each takes what a unit has (`aim`, `finding` from Came back, and `hypothesis` from I expect, which Expected against got needs) and gives four things: **what it all comes to** (`claim`, which becomes So when So is empty), **the work still open** (`next step`, each one a goal of its own, part of this one), **what to keep** (`strength · method`) and **what to change** in how the work is done (`doubt · method`, each proposed as a change to the way: a step chosen, then what changes, kept only on Keep, with Undo).
+   - **Offered where they are needed.** A unit offers review once something has come back. The person's own reviewing routines come first, then the library's. A review runs as a part of the goal, so it can be left halfway and ended like any part. The work it leaves open comes back into Came back when it is done, where it can be reviewed again: the same unit at every depth.
+   - **Library authorship** (Miguel: "I add them, telling it first"): routines are added to the shipped library by this session, and the ThinkPad session is told first.
+
 Everything else is proposed. Sections 3 to 7 of the earlier version (kinds of stuck, verdict chips, a menu of changes) are replaced by this one; their findings are kept in §9 and §10.
 
 ## 1. The problem it solves

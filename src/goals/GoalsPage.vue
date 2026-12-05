@@ -16,7 +16,7 @@ import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./g
 import { IN_THE_WAY } from "./starters";
 import { FAMILIES, givenFor, waysFor } from "./ways";
 import { readRoutine, readRun } from "../engine/run";
-import { SLOTS, cameBack, lensOf, nextLens, unitOutline } from "./unit";
+import { REVIEW_KEY, SLOTS, WORK_KEY, cameBack, lensOf, nextLens, reviewGiven, reviewOf, reviewWays, unitOutline } from "./unit";
 
 const route = useRoute();
 const router = useRouter();
@@ -494,7 +494,9 @@ const hereAt = computed(() => outline.value.findIndex((r) => r.state === "here")
 const rowsBefore = computed(() => (hereAt.value < 0 ? outline.value : outline.value.slice(0, hereAt.value)));
 const rowsAfter = computed(() => (hereAt.value < 0 ? [] : outline.value.slice(hereAt.value + 1)));
 const hereRow = computed(() => (hereAt.value < 0 ? null : outline.value[hereAt.value]));
-const back = computed(() => cameBack(outline.value));
+// The work a review left open, each a goal of its own, part of this one; once done, what it gave comes back here.
+const workParts = computed(() => (isUnit.value && goal.value ? partsAt(goals.goals, goal.value.id, WORK_KEY) : []));
+const back = computed(() => cameBack(outline.value, workParts.value));
 const lens = computed(() => lensOf(goal.value));
 const unitHow = computed(() => (isUnit.value && loaded.value ? readRoutine(rb.data, goal.value.routineId)?.words ?? "" : ""));
 const doneWhen = computed(() => goal.value?.answers?.["criterion · done"] ?? "");
@@ -507,6 +509,32 @@ function changeLens() {
   goals.setUnit({ id: goal.value.id, lens: to });
   notice.value = `Lens: ${lensOf(goal.value).name}. Only the words changed.`;
 }
+// ── Review (decision 8): a suite of strategies, offered once something has come back ──
+const review = computed(() => (isUnit.value && goal.value ? reviewOf(goals.goals, goal.value.id) : null));
+const reviews = computed(() => (isUnit.value && loaded.value && back.value.count ? reviewWays(rb.data, goal.value) : []));
+const showReviews = ref(false);
+/** A strategy started as a part of this goal, from what it has: what it is for, what was expected, what came back. */
+function startReview(way) {
+  const g = goal.value;
+  if (!g) return;
+  const r = said(goals.startGoal({ way, aim: way.name, given: reviewGiven(rb.data, way, g, back.value), partOf: { goal: g.id, key: REVIEW_KEY, ask: way.name, need: "claim" } }));
+  if (!r?.ok) return;
+  showReviews.value = false;
+  focusOnArrival = true;
+  router.push({ name: "goals", query: { goal: r.id } });
+}
+/** The goal already started for a piece of work the review left open, by its words. */
+const workFor = (line) => workParts.value.find((p) => sameWords(p.aim, line) && p.status !== "removed");
+/** A piece of work the review left open, worked as a goal of its own, part of this one (leaving the wizard changes nothing). */
+function workIt(line) {
+  if (!goal.value) return;
+  Object.assign(wizard, { open: true, at: 0, aim: line, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: WORK_KEY, ask: line }, need: "", ways: [], how: "", more: false, here: false });
+}
+/** A change to how the work is done, proposed as a change to the way: a step chosen, then what changes; its reason kept. */
+function proposeChange(line) {
+  Object.assign(changing, { open: true, at: 0, target: null, fromPlan: true, fromSheet: false, picked: "", kind: "", text: "", lines: "", type: "finding", why: line });
+}
+const openGoal = (id) => router.push({ name: "goals", query: { goal: id } });
 const stepLine = (t) => String(t ?? "").replace(/\s*\(one per line.*\)$/i, "").replace(/,? one per line$/i, "");
 
 function takeUp(id) {
@@ -717,6 +745,47 @@ function takeUp(id) {
             <div class="unit__val">
               <v-textarea :id="`so-${goal.id}`" :model-value="goal.unit.so ?? ''" :placeholder="lens.so" rows="2" auto-grow density="compact" variant="outlined" hide-details @update:model-value="(t) => unitWrite('so', t)" />
               <span v-if="goal.unit.expect" class="goals__row-note">{{ goal.status === "done" ? "You expected" : "Against" }}: {{ goal.unit.expect }}</span>
+              <p v-if="review && review.status !== 'done'" class="unit__review-open">
+                Reviewing with <a href="#" class="goals__from-link" @click.prevent="openGoal(review.id)">{{ review.name }}</a><span class="goals__row-note"> · {{ review.status === "aside" ? "set aside" : "not finished" }}</span>
+              </p>
+              <template v-if="review?.status === 'done'">
+                <div class="unit__review" :aria-label="`What ${review.name} gave`">
+                  <p class="goals__row-note">From {{ review.name }}:</p>
+                  <template v-if="review.work.length">
+                    <h3 class="unit__sub">Still open</h3>
+                    <ul class="unit__list">
+                      <li v-for="w in review.work" :key="w" class="unit__item">
+                        <span class="unit__item-words">{{ w }}</span>
+                        <v-btn v-if="workFor(w)" variant="text" size="small" class="unit__item-go" @click="openGoal(workFor(w).id)">{{ workFor(w).status === "done" ? "Done" : "Open" }}</v-btn>
+                        <v-btn v-else-if="goal.status !== 'aside'" variant="outlined" size="small" class="unit__item-go" :aria-label="`Work on: ${w}`" @click="workIt(w)">Work on it</v-btn>
+                      </li>
+                    </ul>
+                  </template>
+                  <template v-if="review.keep.length">
+                    <h3 class="unit__sub">Keep doing</h3>
+                    <ul class="unit__list">
+                      <li v-for="k in review.keep" :key="k" class="unit__item"><span class="unit__item-words">{{ k }}</span></li>
+                    </ul>
+                  </template>
+                  <template v-if="review.change.length">
+                    <h3 class="unit__sub">Do differently</h3>
+                    <ul class="unit__list">
+                      <li v-for="c in review.change" :key="c" class="unit__item">
+                        <span class="unit__item-words">{{ c }}</span>
+                        <v-btn v-if="goal.status !== 'aside'" variant="outlined" size="small" class="unit__item-go" :aria-label="`Change the way: ${c}`" @click="proposeChange(c)">Change the way</v-btn>
+                      </li>
+                    </ul>
+                  </template>
+                </div>
+              </template>
+              <template v-if="reviews.length && goal.status !== 'aside' && review?.status !== 'open'">
+                <v-btn variant="outlined" size="small" class="mt-2 unit__review-btn" :aria-expanded="showReviews" @click="showReviews = !showReviews">{{ review ? "Review again" : "Review what came back" }}</v-btn>
+                <ul v-if="showReviews" class="unit__ways" aria-label="Ways to review">
+                  <li v-for="w in reviews" :key="w.libId ?? w.routineId">
+                    <button type="button" class="unit__way" @click="startReview(w)"><strong>{{ w.name }}</strong><span v-if="w.about" class="goals__row-note">{{ w.about }}</span></button>
+                  </li>
+                </ul>
+              </template>
             </div>
           </div>
           <div v-if="goal.status === 'open'" class="unit__slot">
@@ -971,6 +1040,15 @@ function takeUp(id) {
 .unit__later-row { font-size: 0.9rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding: 6px 10px; border-left: 2px solid rgba(var(--v-theme-on-surface), 0.12); }
 .unit__back { margin: 4px 0 0; padding-left: 18px; }
 .unit__then { display: flex; flex-wrap: wrap; gap: 6px; }
+.unit__review-open { margin: 6px 0 0; }
+.unit__review { margin-top: 8px; }
+.unit__sub { font-size: 0.8rem; font-weight: 600; margin: 8px 0 2px; }
+.unit__list { list-style: none; margin: 0; padding: 0; }
+.unit__item { display: flex; align-items: center; gap: 8px; padding: 4px 0; min-width: 0; }
+.unit__item-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.unit__item-go { flex: none; }
+.unit__ways { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.unit__way { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; text-align: left; border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
 @media (max-width: 420px) {
   .unit__slot { grid-template-columns: 1fr; gap: 2px; }
   .unit__lab i { display: inline; margin-left: 6px; }

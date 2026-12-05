@@ -15,7 +15,7 @@ import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
 import { createGoal, noteChange, openPartsUnder, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
-import { setUnit as unitReducer } from "../unit";
+import { REVIEW_KEY, setUnit as unitReducer } from "../unit";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
 import { applyChange, CHANGES } from "../change";
@@ -202,6 +202,10 @@ export const useGoalsStore = defineStore("goals", () => {
       next = recordReducer(next, { id, type: name, words, ...(where && { link: { name: where, where } }), runId: g.runId }, env());
     }
     next = finishReducer(next, { id }, env());
+    // A review done (decision 8): what it all comes to is the goal's So, unless the person has written one.
+    const parent = g.partOf?.key === REVIEW_KEY ? next[g.partOf.goal] : undefined;
+    const claim = (next[id].outputs ?? []).filter((o) => o.type === "claim").at(-1)?.words;
+    if (parent?.unit && !String(parent.unit.so ?? "").trim() && claim) next = unitReducer(next, { id: parent.id, so: claim });
     put(next);
     return { ok: true };
   }

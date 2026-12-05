@@ -65,7 +65,7 @@ export interface LibraryDef {
  * it runs the one chosen; every such routine gives the same named output first. Those routines (`part-…`) sit under
  * Inside a goal and are not offered as ways of working.
  */
-export const LIBRARY_HEADINGS: readonly string[] = ['Start a goal', 'Inside a goal', 'Ask', 'Find', 'Argue', 'Decide', 'Make', 'Notice'];
+export const LIBRARY_HEADINGS: readonly string[] = ['Start a goal', 'Inside a goal', 'Ask', 'Find', 'Argue', 'Decide', 'Make', 'Notice', 'Review'];
 
 const sig = (takes: string[], gives: string[]) => ({ takes, gives });
 const def = (id: Id, name: string, heading: string, forLine: string, s: { takes: string[]; gives: string[] }, steps: Line[]): LibraryDef => ({
@@ -372,6 +372,71 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     'Say what caused each of {the turning points} >the causes',
     'Name what to keep doing, from what {the causes} show went well, or say that nothing went well >strength · method',
     'List what to do differently, from what {the causes} show went badly, or say that nothing went badly >doubt · method*',
+  ]),
+
+  // ───────── Review (decision 8: a suite of strategies, offered where what came back meets what it was for) ─────────
+  // Each gives what it all comes to, the work still open (each its own goal), and what to keep and change in the way
+  // of working (each proposed as a change to the way, kept only when accepted).
+  def('review-expected', 'Expected against got', 'Review', 'What was expected, set beside what came back: what held, what missed, and why.', sig(['aim', 'hypothesis', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'Set {hypothesis} beside {finding}, point by point: what held, what missed, and what came that was not expected >the gaps*',
+    'Say what caused each of {the gaps} that missed or was not expected >the causes*',
+    'State what {finding} comes to for {aim}, against {hypothesis} >claim',
+    'List what is still open for {aim}, from {the gaps}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from what {the causes} show went well, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from what {the causes} show went badly, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-after', 'After-action review', 'Review', 'What was meant to happen, what did, why they differ, and what to do about it.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'Say what was meant to happen in getting to {aim} >the plan',
+    'Recount what actually happened, in order, from {finding} >the account',
+    'List where {the account} differs from {the plan} >the differences*',
+    'Say why each of {the differences} happened >the causes*',
+    'State what {finding} comes to for {aim}, given {the differences} >claim',
+    'List what is still open for {aim}, from {the differences}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from what {the causes} show worked, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from what {the causes} show did not work, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-whys', 'Five whys', 'Review', 'The one place it fell furthest short, asked why until the answer is something that can be changed.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'Pick out the one place in {finding} that fell furthest short of {aim} >the worst miss',
+    'Ask why {the worst miss} happened, then why that happened, up to five times or until the answer is something that can be changed >the whys*',
+    'Name the last of {the whys}: the cause that can be changed >the root',
+    'State what {finding} comes to for {aim}, with {the worst miss} named >claim',
+    'List what is still open for {aim}, from what would deal with {the root}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from what went well in {finding}, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, so that {the root} does not come again, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-plus-delta', 'Plus and delta', 'Review', 'Quick: what worked, and what would change it next time.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'List what worked in getting {finding} >the pluses*',
+    'List what would change it next time >the deltas*',
+    'State what {finding} comes to for {aim} >claim',
+    'List what is still open for {aim}, after {finding}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from {the pluses}, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from {the deltas}, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-keep-stop-start', 'Keep, stop, start', 'Review', 'What helped and goes on, what got in the way and stops, what was missing and starts.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'List what helped in getting {finding} and should go on >the keeps*',
+    'List what got in the way and should stop >the stops*',
+    'List what was missing and should start >the starts*',
+    'State what {finding} comes to for {aim} >claim',
+    'List what is still open for {aim}, from {the starts}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from {the keeps}, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from {the stops} and {the starts}, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-cold', 'Look at it cold', 'Review', 'Left for a night, then read as someone new to it: what is unclear, unsupported or missing.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    { wait: 'Leave {finding} for a night.' },
+    'Read {finding} through as someone new to {aim}, and mark what is unclear, unsupported or missing >the marks*',
+    'State what {finding} comes to for {aim}, leaving out what {the marks} put in doubt >claim',
+    'List what is still open for {aim}, from {the marks}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from what read well in {finding}, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from {the marks}, or say that nothing should change >doubt · method*',
+  ]),
+  def('review-ask', 'Ask someone to look', 'Review', 'Shown to someone who knows the field, and their words kept before deciding what they mean.', sig(['aim', 'finding'], ['claim', 'next step', 'strength · method', 'doubt · method']), [
+    'Turn {finding} into a short account for someone who knows about {aim} >the account',
+    { wait: 'Share {the account} with someone who knows the field. Keep their words.' },
+    'Copy what they said about {the account}, word for word >their words',
+    'State what {finding} comes to for {aim}, given {their words} >claim',
+    'List what is still open for {aim}, from {their words}, each as a piece of work to do, or say that nothing is >next step*',
+    'Name what to keep doing in how the work is done, from what {their words} say works, or say that nothing should be kept >strength · method',
+    'List what to do differently in how the work is done, from what {their words} say does not, or say that nothing should change >doubt · method*',
   ]),
 ];
 
