@@ -21,9 +21,11 @@ const made = (words, lines) => {
 describe("what a step can call", () => {
   it("with nothing stored, the shipped routines that are writing only, by name, and none of the pieces a decision leads to", () => {
     const list = callableRoutines(emptyData());
+    // (The review strategies that are writing only are offered here too: Revision 85.)
     expect(list.map((r) => r.label)).toEqual([
-      "Argue the other side", "Back it up", "Choose", "Find the real question", "Find the weak spots", "Guess first", "Make them fit",
-      "Open up the options", "Put findings together", "Say it plainly", "Shape it", "Where to look",
+      "After-action review", "Argue the other side", "Back it up", "Choose", "Expected against got", "Find the real question", "Find the weak spots",
+      "Five whys", "Guess first", "Keep, stop, start", "Make them fit", "Open up the options", "Plus and delta", "Put findings together",
+      "Say it plainly", "Shape it", "Where to look",
     ]);
     for (const r of list) expect(r.about, r.label).toBeTruthy();
   });
