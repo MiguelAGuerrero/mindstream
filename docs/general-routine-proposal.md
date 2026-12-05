@@ -9,6 +9,13 @@
 4. A goal is **a chain of operations from input to output; any operation can produce work, which is a call to a strategy (a routine) that runs the same routine one level down** and returns its output as evidence. Structurally it is inquiry (aim, means, hypothesis, experiment, evaluation, refinement), and computationally map, fold and reduce. If a step produces nothing, there is nothing to fold or break down.
 5. **Lenses:** the structure stays the same at every level (the recursive invariant); a lens only sets the language, and different lenses can be borrowed at any point to make the work legible.
 
+6. After five worked examples (guitar practice, a job offer, a party, flat sourdough, a dreaded letter), 2026-12-05:
+   - **Labels:** the slots read **Aim · How · I expect · Doing · Came back · So · Then** under every lens ("Next" would clash with a stop's "Next I will…"); a lens changes the prompt wording inside a slot, never the label.
+   - **The means is the run's outline:** How names it, Doing shows its steps; a person edits them in place (this goal's copy, Revision 71); keeping is offered when a goal ends and right after a change that worked; How offers the person's own ways first, then the library's, by the unit's kind.
+   - **Where it lives:** built first on Goals' page, as an outline component rendered through the view layer, then moved into pads when the shared document surface lands.
+   - **Goals already started** keep running as they are; an old skeleton is just a means, so one can later reopen as a unit with nothing lost. D15 is fixed first.
+   - **Three rules added** (rules 10 to 12 below).
+
 Everything else is proposed. Sections 3 to 7 of the earlier version (kinds of stuck, verdict chips, a menu of changes) are replaced by this one; their findings are kept in §9 and §10.
 
 ## 1. The problem it solves
@@ -58,6 +65,9 @@ goal = investigate → investigate → …   each one's line is the next one's i
 7. **Stops keep context.** Every stop leaves "next I will… (when, where)"; Home shows one row per goal, with the deepest open unit, its path and the resume line, unchanged on return.
 8. **The path is always visible;** past about three levels the app suggests weighing up rather than going deeper (an inference, not a measured limit).
 9. **Expectations are rewritten when evidence arrives,** not carried over (mock v2).
+10. **So can run on what is back.** Units still out stay as leftovers; a goal is not blocked waiting on other people (the party).
+11. **An item is listed with its guess on one line** ("Does it slow onboarding? — yes"), which keeps an expectation per mapped item without a separate box.
+12. **A unit asks only for the slots its work uses.** No How when there is nothing to choose, no list when nothing is produced (the dreaded letter: aim, I expect, doing, so).
 
 ## 4. Means are the person's
 
@@ -123,12 +133,8 @@ How the slots are grounded: AIM is TOTE's test and Toyota Kata's target; MEANS i
 
 ## 9. Open questions
 
-1. The plain slot labels that stay constant under any lens (proposed: *aim, how, I expect, doing, came back, so, next*).
-2. How a person sees, keeps and edits their own means.
-3. Where a unit lives: in a pad (convergence proposal) or on Goals' page first.
-4. Goals started on the old skeletons keep running as they are (proposed).
-5. The depth nudge: about three levels is an inference.
-6. What carries over from the earlier version: the review's findings on typing cost (36 entries for the jug in mock v2), Home rows, the stale-expectation rule, and the card fields, all of which still apply to the unit.
+1. How the outline component looks on Goals' page, settled by mock v3 (the essay and the party).
+2. The depth nudge: about three levels is an inference; the worked examples reached three naturally and stayed readable.
 
 ## 10. Fresh review (2026-12-04)
 
