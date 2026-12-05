@@ -107,18 +107,40 @@ export function keptAs(goals, { id, routineId, name } = {}, { now } = {}) {
   return put(goals, { ...g, keptAs: { routineId, name: String(name ?? "").slice(0, MAX_WORDS), at: now } });
 }
 
-/** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */
+/** The open goals worked out as parts under this one, at any depth (D15). */
+export function openPartsUnder(goals, id) {
+  const out = [];
+  const walk = (pid) => {
+    for (const g of Object.values(goals ?? {})) {
+      if (g.partOf?.goal !== pid) continue;
+      if (g.status === "open") out.push(g.id);
+      if (g.status === "open" || g.status === "done") walk(g.id);
+    }
+  };
+  walk(id);
+  return out;
+}
+
+/**
+ * Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. Its open parts,
+ * at any depth, are set aside with it in the same write (D15), each remembering which goal took it (`asideWith`), so
+ * Take up brings back exactly those.
+ */
 export function setAsideGoal(goals, { id } = {}, { now }) {
   const g = own(goals, id);
   if (!g || g.status !== "open") return goals;
-  return put(goals, { ...g, status: "aside", setAsideAt: now });
+  let next = put(goals, { ...g, status: "aside", setAsideAt: now });
+  for (const pid of openPartsUnder(goals, id)) next = put(next, { ...next[pid], status: "aside", setAsideAt: now, asideWith: id });
+  return next;
 }
 
-/** Taken up again after being set aside (also the Undo of Set aside). */
+/** Taken up again after being set aside (also the Undo of Set aside), with the parts that were set aside with it. */
 export function takeUpGoal(goals, { id } = {}) {
   const g = own(goals, id);
   if (!g || g.status !== "aside") return goals;
-  return put(goals, { ...without(g, "setAsideAt"), status: "open" });
+  let next = put(goals, { ...without(g, "setAsideAt", "asideWith"), status: "open" });
+  for (const p of Object.values(goals)) if (p.asideWith === id && p.status === "aside") next = put(next, { ...without(p, "setAsideAt", "asideWith"), status: "open" });
+  return next;
 }
 
 /** Done: the goal gave its output. */
@@ -196,12 +218,15 @@ export function goalsView(goals) {
 }
 
 /**
- * Home's Pick up (CLAUDE.md, rule 3): each open goal, ending by Set aside from its row, with Take up as its Undo. Done
+ * Home's Pick up (CLAUDE.md, rule 3): each open goal that is not a part of an open goal, ending by Set aside from its row, with Take up as its Undo. Done
  * and Remove are where the goal opens. A set-aside goal is not unfinished: it is listed on Goals' page.
  */
 export function openLoopsForGoals(goals) {
+  // One row per goal (D15): a part whose parent is open is reached through the parent; one whose parent is not open
+  // (set aside on its own, done, removed or gone) is listed, so it can still be ended.
+  const parentOpen = (g) => g.partOf && own(goals, g.partOf.goal)?.status === "open";
   return goalsView(goals)
-    .filter((g) => g.status === "open")
+    .filter((g) => g.status === "open" && !parentOpen(g))
     .map((g) => ({
       tool: "goals",
       id: `goal:${g.id}`,

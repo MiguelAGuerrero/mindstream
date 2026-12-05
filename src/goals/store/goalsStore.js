@@ -13,7 +13,7 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
-import { createGoal, noteChange, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { createGoal, noteChange, openPartsUnder, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
@@ -118,14 +118,17 @@ export const useGoalsStore = defineStore("goals", () => {
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
   }
 
-  /** Set aside: kept, its run put down; taken up again with Take up. */
+  /** Set aside: kept, its run put down, with its open parts (D15); taken up again with Take up. */
   function setAsideGoal({ id } = {}) {
     if (!ready.value) return LOADING;
     const g = goalOf(id);
     const next = asideReducer(goals.value, { id }, env());
     if (next === goals.value) return { ok: false, reason: "cannot" };
-    const run = runOpen(g);
-    if (run && run.status === "running") runbook().leaveRun({ runId: run.id });
+    // Its open parts are set aside with it (D15): their runs are put down too.
+    for (const x of [g, ...openPartsUnder(goals.value, id).map(goalOf)]) {
+      const run = runOpen(x);
+      if (run && run.status === "running") runbook().leaveRun({ runId: run.id });
+    }
     put(next);
     return { ok: true };
   }
@@ -218,11 +221,15 @@ export const useGoalsStore = defineStore("goals", () => {
   /** Home's rows: each open goal, where it is, ending by Set aside from the row (Undo: Take up). */
   const openLoops = computed(() =>
     openLoopsForGoals(goals.value).map((l) => {
-      const g = goalOf(l.place.goal);
+      // Where the work is (D15): the deepest open part, with the path down to it; else the goal itself.
+      const path = [];
+      let g = goalOf(l.place.goal);
+      for (let child; (child = Object.values(goals.value).find((x) => x.partOf?.goal === g.id && x.status === "open")); g = child) path.push(child.aim);
       const at = g?.runId ? goalStep(runbook().data, g.runId) : null;
       // A wait says so (Goals slice 6): it stays listed, so it is there when the world has moved.
-      const next = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? at.step.text : `At: ${at.step.text}`;
-      return { ...l, next };
+      const here = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? at.step.text : `At: ${at.step.text}`;
+      const next = path.length ? `${path.join(" › ")} › ${here}` : here;
+      return { ...l, next, ...(path.length && { path }) };
     }),
   );
 

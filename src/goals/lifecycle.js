@@ -3,8 +3,9 @@
 // (goalModel.js). src/lifecycle.contract.test.js checks this file against the store.
 //
 //   a goal         ends by Done (finishGoal: its run ended, its outputs kept), Set aside (kept, its run put down; Take up
-//                  is its Undo), or Remove (never deleted; its open run is listed as a run of its own again, in Focus,
-//                  where End is; Restore brings the goal back). Home lists open goals, each with Set aside.
+//                  is its Undo; its open parts are set aside with it and come back with Take up: D15), or Remove (never deleted; its open run is listed as a run of its own again, in Focus,
+//                  where End is; Restore brings the goal back). Home lists one row per open goal (a part with an open
+//                  parent is reached through it), each with Set aside.
 //   a goal set aside  ends by Take up, Done, or Remove; it is listed on Goals' page, not as unfinished.
 //   a removed goal ends by Restore (its Undo). It is listed nowhere; its run, if open, is Focus's.
 export default {

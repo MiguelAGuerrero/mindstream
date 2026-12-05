@@ -760,8 +760,9 @@ const FLOWS = {
     await tap(page, step.getByRole("button", { name: "How this works" }));
     check(/Find the real question/.test(await page.locator(".goals__how-text").innerText()), "the part is not named by its way under How this works");
     check(/“A fitness certification”/.test(await step.locator(".goals__words").first().innerText()), "the way did not start from the aim");
+    // D15: one row per goal; the part is reached through the goal it is part of.
     await goHome(page);
-    check((await pickUp(page)).length === 2, `expected the goal and its part on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    check((await pickUp(page)).length === 1, `expected one row for the goal and its part, saw ${JSON.stringify(await pickUp(page))}`);
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "What I’m really deciding is" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
@@ -790,7 +791,7 @@ const FLOWS = {
     await step.locator(".goals__words", { hasText: "What I’m really deciding is…" }).waitFor({ state: "visible", timeout: 8000 });
   },
 
-  "a step worked out as its own goal: backing out makes nothing, both goals can be ended from Home, and what it gives comes back to the step": async (page) => {
+  "a step worked out as its own goal: backing out makes nothing, the goal and its part end from Home as one row, and what it gives comes back to the step": async (page) => {
     await startGoal(page, "A page for my pottery classes");
     const step = page.locator(".goals__step");
     // (The first screen may be a form: each of its questions has the action; this takes the first.)
@@ -825,10 +826,15 @@ const FLOWS = {
     await step.waitFor({ state: "visible", timeout: 8000 });
     const kinds = (await page.locator(".goals__kind").allTextContents()).join(" ");
     check(/Part of A page for my pottery classes/.test(kinds), `the part does not say what it is part of: ${JSON.stringify(kinds)}`);
-    // Walk away with both open: each is on Home with its own way to end it.
+    // Walk away with both open (D15): one row for the goal, and Set aside there ends it with its part; Undo brings both back.
     await goHome(page);
-    check((await pickUp(page)).length === 2, `expected both goals on Home, saw ${JSON.stringify(await pickUp(page))}`);
-    check((await page.getByRole("button", { name: "Set aside" }).count()) === 2, "a goal on Home has no Set aside");
+    check((await pickUp(page)).length === 1, `expected one row for the goal and its part, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(!(await pickUp(page)).length, `the part was left on Home after its goal was set aside: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.reload();
+    await page.waitForTimeout(800);
+    check((await pickUp(page)).length === 1, `Undo did not bring the goal back as one row: ${JSON.stringify(await pickUp(page))}`);
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "Which booking tool?" }));
     await step.waitFor({ state: "visible", timeout: 8000 });

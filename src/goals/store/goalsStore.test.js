@@ -165,6 +165,24 @@ describe("a goal", () => {
     expect(goals.openLoops).toHaveLength(1);
   });
 
+  // D15: one write, one Undo; the parts' runs are put down too, so nothing under the goal is left running.
+  it("set aside takes its open parts with it, their runs put down; Take up brings them back; Home has one row", async () => {
+    const { rb, goals } = await openPage();
+    const top = goals.startGoal({ aim: "Decorate my jug", kind: "make" });
+    const part = goals.startGoal({ aim: "What will it look like?", kind: "find", partOf: { goal: top.id, key: "k1", ask: "The look" } });
+    expect(part.ok).toBe(true);
+    expect(goals.openLoops.map((l) => l.title)).toEqual(["Decorate my jug"]);
+    expect(goals.openLoops[0].path).toEqual(["What will it look like?"]);
+    expect(goals.openLoops[0].next.startsWith("What will it look like? › ")).toBe(true);
+    expect(goals.setAsideGoal({ id: top.id }).ok).toBe(true);
+    expect(goals.goals[part.id].status).toBe("aside");
+    expect(readRun(rb.data, part.runId).status).not.toBe("running");
+    expect(goals.openLoops).toEqual([]);
+    goals.takeUpGoal({ id: top.id });
+    expect(goals.goals[part.id].status).toBe("open");
+    expect(goals.openLoops.map((l) => l.title)).toEqual(["Decorate my jug"]);
+  });
+
   it("removed: its open run goes back to Focus's list, where End is; Restore makes it the goal's again", async () => {
     const { rb, goals } = await openPage();
     const r = goals.startGoal({ aim: "A song", kind: "make" });
