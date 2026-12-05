@@ -15,6 +15,7 @@ import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
 import { createGoal, noteChange, openPartsUnder, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
 import { skeletonFor } from "../starters";
+import { setUnit as unitReducer } from "../unit";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
 import { applyChange, CHANGES } from "../change";
@@ -113,7 +114,8 @@ export const useGoalsStore = defineStore("goals", () => {
     const answers = {};
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
     if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
-    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
+    // Every new goal is an investigate unit (decision 7): its own slots beside its run. Goals made before keep their screen.
+    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, unit: true, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
     put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
   }
@@ -157,6 +159,12 @@ export const useGoalsStore = defineStore("goals", () => {
     if (run) runbook().setRunOwner({ runId: run.id, owner: id });
     put(next);
     return { ok: true };
+  }
+  /** A unit's own slots (src/goals/unit.js): I expect, So, the lens. Leaves nothing open. */
+  function setUnit({ id, expect, so, lens } = {}) {
+    if (!ready.value) return LOADING;
+    const next = unitReducer(goals.value, { id, expect, so, lens });
+    return { ok: next === goals.value ? !!goalOf(id)?.unit : put(next) };
   }
   /** What the person answered at a step, kept with the goal under the step's place, with its question. Leaves nothing open. */
   function noteStep({ id, key, text, ask } = {}) {
@@ -233,7 +241,7 @@ export const useGoalsStore = defineStore("goals", () => {
     }),
   );
 
-  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, keepAsWay, wayOf, noteStep, finishGoal };
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, keepAsWay, wayOf, noteStep, setUnit, finishGoal };
 });
 
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));

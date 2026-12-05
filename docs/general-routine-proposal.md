@@ -16,6 +16,12 @@
    - **Goals already started** keep running as they are; an old skeleton is just a means, so one can later reopen as a unit with nothing lost. D15 is fixed first.
    - **Three rules added** (rules 10 to 12 below).
 
+7. Building it, 2026-12-05 (after mock v3):
+   - **On the engine:** How is a routine and Doing is its run. A list step is an In any order block (map) or a For each with carry (fold), a stop is a wait, Open it up is a part goal (`partOf`). Goals adds only what the engine lacks: I expect, So, the lens and leftovers.
+   - **This round is slices 1 and 2:** the unit as pure domain, then Goals' page rendering a new goal as the unit, with Doing as the run's outline. Miguel tries it before list items, the partial So and Then are built.
+   - **A new goal's How is today's skeletons** (Make, Find out, Decide), shown as the outline and editable in place, with the person's kept ways offered first.
+   - Mock v3 settled the outline's look (§9 question 1): the step being worked is open, done steps and finished parts fold to one line each, and Came back is a count with Show all.
+
 Everything else is proposed. Sections 3 to 7 of the earlier version (kinds of stuck, verdict chips, a menu of changes) are replaced by this one; their findings are kept in §9 and §10.
 
 ## 1. The problem it solves

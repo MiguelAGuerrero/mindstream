@@ -28,8 +28,8 @@ const MAX_WORDS = 4000;
 /** The outputs a new goal can be started from: something you would now rather aim for, or ask. */
 export const STARTS_A_GOAL = Object.freeze(["aim · revised", "question · revised"]);
 
-/** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf, way } = {}, { now, makeId }) {
+/** A new goal, open; `unit`: made as an investigate unit (src/goals/unit.js), with its own slots; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
+export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf, way, unit } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
   const wayName = String(way ?? "").trim();
   if (!words || !KINDS.includes(kind) || !routineId || (kind === "way" && !wayName)) return { goals, id: undefined };
@@ -41,7 +41,7 @@ export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, par
   // what it gives when done is offered there.
   // (`need`: what the step's box gives, so a finished part hands back an output of that kind: Revision 75.)
   const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }) } } : {};
-  return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part }), id };
+  return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part, ...(unit && { unit: {} }) }), id };
 }
 
 /** The run that carries the goal out. */

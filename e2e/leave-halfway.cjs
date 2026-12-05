@@ -486,6 +486,39 @@ const FLOWS = {
     check((await pickUp(page)).length === 1, "the goal is not listed after Take up");
   },
 
+  // The investigate unit (general-routine proposal, decision 7): a new goal reads Aim · How · I expect · Doing · Came
+  // back · So · Then. What the person expects survives a reload; done steps fold to a line each; left halfway it is one
+  // row on Home; Then's Set aside ends it, with Undo.
+  "a goal as a unit: I expect survives a reload, done steps fold, left halfway it is one row, and Then sets it aside with Undo": async (page) => {
+    await startGoal(page, "Sam's 30th, Saturday");
+    const expectBox = page.locator('textarea[id^="expect-"]:not(.v-textarea__sizer)');
+    await expectBox.waitFor({ state: "visible", timeout: 8000 });
+    await expectBox.fill("Food is the big job");
+    const step = page.locator(".goals__step");
+    // Walk until the first step (Shape it, a part of several questions) is done and folds.
+    for (let i = 0; i < 15 && !(await page.locator(".unit__fold").count()); i++) {
+      const areas = step.locator("textarea:not(.v-textarea__sizer)");
+      for (let k = 0; k < (await areas.count()); k++) await areas.nth(k).fill(`answer ${i}.${k}`);
+      await tap(page, step.getByRole("button", { name: /^(Next|Begin|Send)$/ }));
+      await page.waitForTimeout(200);
+    }
+    check((await page.locator(".unit__fold").count()) >= 1, "no done step is folded in Doing");
+    check(!(await page.locator(".unit__fold", { hasText: "Sam's 30th, Saturday" }).count()), "the aim is said again in Doing");
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one row for the unit, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Sam's 30th, Saturday" }));
+    await expectBox.waitFor({ state: "visible", timeout: 8000 });
+    check((await expectBox.inputValue()) === "Food is the big job", "I expect was lost on a reload");
+    await tap(page, page.locator(".unit__then").getByRole("button", { name: "Set aside" }));
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `Undo did not bring the unit back: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Set aside" }));
+    check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a goal waiting on the world stays on Home as waiting, in its own words, and I'm back goes on": async (page) => {
     await startGoal(page, "A short story");
     const answer = async (text) => {

@@ -169,7 +169,11 @@ export function goalPlan(data, routineId, runId) {
   const top = run && !run.endedAt ? place(data, run)?.frames?.[0] : undefined;
   const hereAt = top && top.seq === routineId ? s.items.findIndex((i) => i.id === top.at) : -1;
   const mark = (row, i) => (hereAt < 0 ? row : { ...row, ...(i === hereAt && { here: true }), ...(i < hereAt && { done: true }) });
-  return s.items.map((i, n) => {
+  // (`itemId`: which step of the routine the row is, for the unit's outline.)
+  return s.items.map((i, n) => ({ itemId: i.id, ...rowOf(data, i, n, mark) }));
+}
+function rowOf(data, i, n, mark) {
+  {
     if (!isRef(i)) return mark({ kind: i.wait !== undefined ? "wait" : "step", text: stepText(i.text ?? i.wait ?? "") }, n);
     const t = readRoutine(data, i.ref);
     if (t?.named) return mark({ kind: "part", text: t.words, about: aboutOf(t.words) }, n);
@@ -178,7 +182,7 @@ export function goalPlan(data, routineId, runId) {
       return mark({ kind: "each", text: `For each of ${phrase(t.each.list)}: ${inner.join(", ")}` }, n);
     }
     return mark({ kind: "step", text: t?.words ?? "" }, n);
-  });
+  }
 }
 
 const bare = (s) => String(s ?? "").trim().replace(/[….\s]+$/u, "").trim().toLowerCase();
