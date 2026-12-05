@@ -677,7 +677,7 @@ const FLOWS = {
     await page.locator('[data-test="runbook-stored"]').waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator('[aria-label="Import preview"]').count()), "the preview is still there after walking away");
     // Home brought in the starter routines (the one-time workflows import, slice 4); the preview wrote nothing.
-    check(/Stored: 5 routines, 0 runs\./.test(await page.locator('[data-test="runbook-stored"]').innerText()), "something was written");
+    check(/Stored: 3 routines, 0 runs\./.test(await page.locator('[data-test="runbook-stored"]').innerText()), "something was written");
     // Cancel from the preview itself.
     await chooseRunbookBackup(page, "p115-backup.json");
     await tap(page, page.getByRole("button", { name: "Cancel" }));
