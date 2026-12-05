@@ -16,7 +16,7 @@ import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./g
 import { IN_THE_WAY } from "./starters";
 import { FAMILIES, givenFor, waysFor } from "./ways";
 import { readRoutine, readRun } from "../engine/run";
-import { REVIEW_KEY, SLOTS, WORK_KEY, cameBack, lensOf, nextLens, reviewGiven, reviewOf, reviewWays, unitOutline } from "./unit";
+import { SLOTS, lensOf, nextLens, unitOutline } from "./unit";
 
 const route = useRoute();
 const router = useRouter();
@@ -479,10 +479,11 @@ function undoRemove() {
 const startsAGoal = (o) =>
   STARTS_A_GOAL.includes(o.type) && !sameWords(o.words, goal.value?.aim) && !(goal.value?.outputs ?? []).some((x) => x !== o && /^question(?! · revised)/.test(x.type) && sameWords(x.words, o.words));
 
-// ── The investigate unit (docs/general-routine-proposal.md, decisions 6 and 7) ──
-// A goal made as a unit reads Aim · How · I expect · Doing · Came back · So · Then. Doing is the run's outline: done
-// steps folded to one line each, the step being worked opened in place (the step card below, unchanged), later ones
-// dimmed. Goals made before have no unit and keep the screen they had.
+// ── The unit (docs/general-routine-proposal.md, decisions 6, 7 and 10) ──
+// A new goal is worked by the general routine (`goal-investigate`), whose steps are instructions; the seven slots,
+// Aim · How · I expect · Doing · Came back · So · Then, are labels over its steps, in the lens's words. Done steps fold
+// to one line each, the step being worked is opened in place (the step card below), later ones are dimmed. Goals made
+// before have no unit and keep the screen they had.
 const isUnit = computed(() => !!goal.value?.unit);
 // The aim is said once, as the title (Revision 78): a first step that only gave the aim is not shown again.
 const outline = computed(() => {
@@ -494,47 +495,19 @@ const hereAt = computed(() => outline.value.findIndex((r) => r.state === "here")
 const rowsBefore = computed(() => (hereAt.value < 0 ? outline.value : outline.value.slice(0, hereAt.value)));
 const rowsAfter = computed(() => (hereAt.value < 0 ? [] : outline.value.slice(hereAt.value + 1)));
 const hereRow = computed(() => (hereAt.value < 0 ? null : outline.value[hereAt.value]));
-// The work a review left open, each a goal of its own, part of this one; once done, what it gave comes back here.
-const workParts = computed(() => (isUnit.value && goal.value ? partsAt(goals.goals, goal.value.id, WORK_KEY) : []));
-const back = computed(() => cameBack(outline.value, workParts.value));
+/** A row's slot label, said once for a run of rows under the same slot. */
+const newSlot = (r) => {
+  const i = outline.value.indexOf(r);
+  return i <= 0 || outline.value[i - 1].slot !== r.slot;
+};
 const lens = computed(() => lensOf(goal.value));
-const unitHow = computed(() => (isUnit.value && loaded.value ? readRoutine(rb.data, goal.value.routineId)?.words ?? "" : ""));
-const doneWhen = computed(() => goal.value?.answers?.["criterion · done"] ?? "");
 const unfolded = reactive({});
-const showBack = ref(false);
-const unitWrite = (field, text) => goal.value && goals.setUnit({ id: goal.value.id, [field]: text ?? "" });
 function changeLens() {
   if (!goal.value) return;
   const to = nextLens(goal.value);
   goals.setUnit({ id: goal.value.id, lens: to });
   notice.value = `Lens: ${lensOf(goal.value).name}. Only the words changed.`;
 }
-// ── Review (decision 8): a suite of strategies, offered once something has come back ──
-const review = computed(() => (isUnit.value && goal.value ? reviewOf(goals.goals, goal.value.id) : null));
-const reviews = computed(() => (isUnit.value && loaded.value && back.value.count ? reviewWays(rb.data, goal.value) : []));
-const showReviews = ref(false);
-/** A strategy started as a part of this goal, from what it has: what it is for, what was expected, what came back. */
-function startReview(way) {
-  const g = goal.value;
-  if (!g) return;
-  const r = said(goals.startGoal({ way, aim: way.name, given: reviewGiven(rb.data, way, g, back.value), partOf: { goal: g.id, key: REVIEW_KEY, ask: way.name, need: "claim" } }));
-  if (!r?.ok) return;
-  showReviews.value = false;
-  focusOnArrival = true;
-  router.push({ name: "goals", query: { goal: r.id } });
-}
-/** The goal already started for a piece of work the review left open, by its words. */
-const workFor = (line) => workParts.value.find((p) => sameWords(p.aim, line) && p.status !== "removed");
-/** A piece of work the review left open, worked as a goal of its own, part of this one (leaving the wizard changes nothing). */
-function workIt(line) {
-  if (!goal.value) return;
-  Object.assign(wizard, { open: true, at: 0, aim: line, kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: { goal: goal.value.id, key: WORK_KEY, ask: line }, need: "", ways: [], how: "", more: false, here: false });
-}
-/** A change to how the work is done, proposed as a change to the way: a step chosen, then what changes; its reason kept. */
-function proposeChange(line) {
-  Object.assign(changing, { open: true, at: 0, target: null, fromPlan: true, fromSheet: false, picked: "", kind: "", text: "", lines: "", type: "finding", why: line });
-}
-const openGoal = (id) => router.push({ name: "goals", query: { goal: id } });
 const stepLine = (t) => String(t ?? "").replace(/\s*\(one per line.*\)$/i, "").replace(/,? one per line$/i, "");
 
 function takeUp(id) {
@@ -576,32 +549,19 @@ function takeUp(id) {
                 </v-list>
               </v-menu>
           </div>
-          <div v-if="doneWhen" class="unit__slot">
-            <div class="unit__lab">{{ SLOTS[0] }} <i>{{ lens.words[0] }}</i></div>
-            <div class="unit__val">Done when: {{ doneWhen }}</div>
-          </div>
-          <div class="unit__slot">
-            <div class="unit__lab">{{ SLOTS[1] }} <i>{{ lens.words[1] }}</i></div>
-            <div class="unit__val"><strong>{{ unitHow }}</strong><span v-if="goal.status === 'open'"> · <a href="#" class="goals__from-link" @click.prevent="startChange">Change how this goes</a></span></div>
-          </div>
-          <div class="unit__slot">
-            <label class="unit__lab" :for="`expect-${goal.id}`">{{ SLOTS[2] }} <i>{{ lens.words[2] }}</i></label>
-            <div class="unit__val">
-              <v-textarea :id="`expect-${goal.id}`" :model-value="goal.unit.expect ?? ''" :placeholder="lens.expect" rows="1" auto-grow density="compact" variant="outlined" hide-details @update:model-value="(t) => unitWrite('expect', t)" />
-            </div>
-          </div>
-          <div class="unit__slot">
-            <div class="unit__lab">{{ SLOTS[3] }} <i>{{ lens.words[3] }}</i></div>
-            <ol class="unit__steps" aria-label="Doing">
-              <li v-for="(r, i) in rowsBefore" :key="r.itemId">
-                <button type="button" class="unit__fold" :aria-expanded="!!unfolded[r.itemId]" @click="unfolded[r.itemId] = !unfolded[r.itemId]">
-                  <span class="unit__num">{{ r.n }}.</span> <span class="unit__step">{{ stepLine(r.text) }}</span>
-                  <span v-if="r.gave" class="unit__gave" :class="{ 'unit__gave--all': unfolded[r.itemId] }">{{ r.gave }}</span>
-                </button>
-              </li>
-              <li v-if="hereRow && (view?.crumbs?.length ?? 0) > 1" class="unit__here-row" aria-current="step"><span class="unit__num">{{ hereRow.n }}.</span> {{ stepLine(hereRow.text) }}</li>
-            </ol>
-          </div>
+          <ol class="unit__steps" aria-label="Doing">
+            <li v-for="r in rowsBefore" :key="r.itemId" class="unit__slot">
+              <div class="unit__lab"><template v-if="newSlot(r)">{{ SLOTS[r.slot] }} <i>{{ lens.words[r.slot] }}</i></template></div>
+              <button type="button" class="unit__fold" :aria-expanded="!!unfolded[r.itemId]" @click="unfolded[r.itemId] = !unfolded[r.itemId]">
+                <span class="unit__num">{{ r.n }}.</span> <span class="unit__step">{{ stepLine(r.text) }}</span>
+                <span v-if="r.gave" class="unit__gave" :class="{ 'unit__gave--all': unfolded[r.itemId] }">{{ r.gave }}</span>
+              </button>
+            </li>
+            <li v-if="hereRow" class="unit__slot" :class="{ 'unit__here-row': (view?.crumbs?.length ?? 0) > 1 }" aria-current="step">
+              <div class="unit__lab"><template v-if="newSlot(hereRow)">{{ SLOTS[hereRow.slot] }} <i>{{ lens.words[hereRow.slot] }}</i></template></div>
+              <div v-if="(view?.crumbs?.length ?? 0) > 1"><span class="unit__num">{{ hereRow.n }}.</span> {{ stepLine(hereRow.text) }}</div>
+            </li>
+          </ol>
         </section>
 
         <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What came of it">
@@ -726,75 +686,13 @@ function takeUp(id) {
           </div>
         </section>
 
-        <section v-if="isUnit" class="unit unit--tail" aria-label="What came back, and what it comes to">
-          <ol v-if="rowsAfter.length" class="unit__steps unit__later" aria-label="Later">
-            <li v-for="r in rowsAfter" :key="r.itemId" class="unit__later-row"><span class="unit__num">{{ r.n }}.</span> {{ stepLine(r.text) }}</li>
+        <section v-if="isUnit && rowsAfter.length" class="unit unit--tail" aria-label="Later">
+          <ol class="unit__steps unit__later">
+            <li v-for="r in rowsAfter" :key="r.itemId" class="unit__slot unit__later-row">
+              <div class="unit__lab"><template v-if="newSlot(r)">{{ SLOTS[r.slot] }} <i>{{ lens.words[r.slot] }}</i></template></div>
+              <div><span class="unit__num">{{ r.n }}.</span> {{ stepLine(r.text) }}</div>
+            </li>
           </ol>
-          <div class="unit__slot">
-            <div class="unit__lab">{{ SLOTS[4] }} <i>{{ lens.words[4] }}</i></div>
-            <div class="unit__val">
-              <template v-if="back.count">{{ back.count }} back <a href="#" class="goals__from-link" :aria-expanded="showBack" @click.prevent="showBack = !showBack">{{ showBack ? "Hide" : "Show all" }}</a></template>
-              <span v-else class="goals__row-note">Nothing yet.</span>
-              <ul v-if="showBack" class="unit__back">
-                <li v-for="(b, i) in back.items" :key="i"><span class="goals__row-note">{{ stepLine(b.text) }} →</span> {{ b.gave }}</li>
-              </ul>
-            </div>
-          </div>
-          <div class="unit__slot">
-            <label class="unit__lab" :for="`so-${goal.id}`">{{ SLOTS[5] }} <i>{{ lens.words[5] }}</i></label>
-            <div class="unit__val">
-              <v-textarea :id="`so-${goal.id}`" :model-value="goal.unit.so ?? ''" :placeholder="lens.so" rows="2" auto-grow density="compact" variant="outlined" hide-details @update:model-value="(t) => unitWrite('so', t)" />
-              <span v-if="goal.unit.expect" class="goals__row-note">{{ goal.status === "done" ? "You expected" : "Against" }}: {{ goal.unit.expect }}</span>
-              <p v-if="review && review.status !== 'done'" class="unit__review-open">
-                Reviewing with <a href="#" class="goals__from-link" @click.prevent="openGoal(review.id)">{{ review.name }}</a><span class="goals__row-note"> · {{ review.status === "aside" ? "set aside" : "not finished" }}</span>
-              </p>
-              <template v-if="review?.status === 'done'">
-                <div class="unit__review" :aria-label="`What ${review.name} gave`">
-                  <p class="goals__row-note">From {{ review.name }}:</p>
-                  <template v-if="review.work.length">
-                    <h3 class="unit__sub">Still open</h3>
-                    <ul class="unit__list">
-                      <li v-for="w in review.work" :key="w" class="unit__item">
-                        <span class="unit__item-words">{{ w }}</span>
-                        <v-btn v-if="workFor(w)" variant="text" size="small" class="unit__item-go" @click="openGoal(workFor(w).id)">{{ workFor(w).status === "done" ? "Done" : "Open" }}</v-btn>
-                        <v-btn v-else-if="goal.status !== 'aside'" variant="outlined" size="small" class="unit__item-go" :aria-label="`Work on: ${w}`" @click="workIt(w)">Work on it</v-btn>
-                      </li>
-                    </ul>
-                  </template>
-                  <template v-if="review.keep.length">
-                    <h3 class="unit__sub">Keep doing</h3>
-                    <ul class="unit__list">
-                      <li v-for="k in review.keep" :key="k" class="unit__item"><span class="unit__item-words">{{ k }}</span></li>
-                    </ul>
-                  </template>
-                  <template v-if="review.change.length">
-                    <h3 class="unit__sub">Do differently</h3>
-                    <ul class="unit__list">
-                      <li v-for="c in review.change" :key="c" class="unit__item">
-                        <span class="unit__item-words">{{ c }}</span>
-                        <v-btn v-if="goal.status !== 'aside'" variant="outlined" size="small" class="unit__item-go" :aria-label="`Change the way: ${c}`" @click="proposeChange(c)">Change the way</v-btn>
-                      </li>
-                    </ul>
-                  </template>
-                </div>
-              </template>
-              <template v-if="reviews.length && goal.status !== 'aside' && review?.status !== 'open'">
-                <v-btn variant="outlined" size="small" class="mt-2 unit__review-btn" :aria-expanded="showReviews" @click="showReviews = !showReviews">{{ review ? "Review again" : "Review what came back" }}</v-btn>
-                <ul v-if="showReviews" class="unit__ways" aria-label="Ways to review">
-                  <li v-for="w in reviews" :key="w.libId ?? w.routineId">
-                    <button type="button" class="unit__way" @click="startReview(w)"><strong>{{ w.name }}</strong><span v-if="w.about" class="goals__row-note">{{ w.about }}</span></button>
-                  </li>
-                </ul>
-              </template>
-            </div>
-          </div>
-          <div v-if="goal.status === 'open'" class="unit__slot">
-            <div class="unit__lab">{{ SLOTS[6] }} <i>{{ lens.words[6] }}</i></div>
-            <div class="unit__val unit__then">
-              <v-btn variant="outlined" size="small" @click="startChange">Change how</v-btn>
-              <v-btn variant="outlined" size="small" @click="setAside(goal.id)">Set aside</v-btn>
-            </div>
-          </div>
         </section>
 
         <section class="goals__more goals__actions" aria-label="More about this goal">
@@ -1035,24 +933,12 @@ function takeUp(id) {
 .unit__gave--all { white-space: normal; }
 .unit__gave::before { content: "→ "; color: rgb(var(--v-theme-primary)); }
 .unit__num { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
-.unit__here-row { font-weight: 600; font-size: 0.9rem; padding: 4px 0 0 12px; border-left: 2px solid rgb(var(--v-theme-primary)); }
-.unit__later { margin-left: 92px; }
-.unit__later-row { font-size: 0.9rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding: 6px 10px; border-left: 2px solid rgba(var(--v-theme-on-surface), 0.12); }
-.unit__back { margin: 4px 0 0; padding-left: 18px; }
-.unit__then { display: flex; flex-wrap: wrap; gap: 6px; }
-.unit__review-open { margin: 6px 0 0; }
-.unit__review { margin-top: 8px; }
-.unit__sub { font-size: 0.8rem; font-weight: 600; margin: 8px 0 2px; }
-.unit__list { list-style: none; margin: 0; padding: 0; }
-.unit__item { display: flex; align-items: center; gap: 8px; padding: 4px 0; min-width: 0; }
-.unit__item-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.unit__item-go { flex: none; }
-.unit__ways { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
-.unit__way { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; text-align: left; border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+.unit__here-row > div:last-child { font-weight: 600; font-size: 0.9rem; padding: 4px 0 0 12px; border-left: 2px solid rgb(var(--v-theme-primary)); }
+.unit__later-row > div:last-child { font-size: 0.9rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding: 6px 10px; border-left: 2px solid rgba(var(--v-theme-on-surface), 0.12); }
 @media (max-width: 420px) {
   .unit__slot { grid-template-columns: 1fr; gap: 2px; }
   .unit__lab i { display: inline; margin-left: 6px; }
-  .unit__later { margin-left: 0; }
+  .unit__lab:empty { display: none; }
 }
 .goals__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .goals__title, .goals__aim { margin: 0; font-size: 1.35rem; font-weight: 600; overflow-wrap: anywhere; }

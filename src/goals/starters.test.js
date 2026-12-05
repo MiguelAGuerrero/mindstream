@@ -135,7 +135,8 @@ describe("what ships", () => {
         expect(later, where).toContain(nameKey(sigs[0].gives[0]));
       });
     }
-    expect(routed).toBe(6);
+    // Six in the skeletons' parts (Revision 79); seven in the general routine and its ways (decision 10).
+    expect(routed).toBe(13);
   });
 
   it("the three skeletons end on what they are for, and none looks back on itself before it has ended", () => {

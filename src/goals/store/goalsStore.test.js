@@ -32,6 +32,22 @@ afterEach(async () => {
   opened = [];
 });
 
+/**
+ * Decision 10: a goal is worked by the general routine. Its first step is the guess; its way was said at Start a goal.
+ * Into the way: the guess answered, the way chosen (as the page does, from what was said), and begun.
+ */
+function intoTheWay(rb, goals, r) {
+  const v = goalStep(rb.data, r.runId);
+  rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text: "a guess" });
+  rb.nextStep({ runId: r.runId });
+  const w = goalStep(rb.data, r.runId);
+  rb.typeValue({ runId: r.runId, item: w.step.itemId, name: w.field.name, text: goals.goals[r.id].answers["the way"] });
+  rb.nextStep({ runId: r.runId });
+  rb.stepIn({ runId: r.runId });
+}
+/** At a decision, the option to take: the way said at Start a goal, no deeper, else the first. */
+const optionFor = (goals, id, f) => (f.name === "the way" ? goals.goals[id].answers["the way"] : f.name === "whether to go deeper" ? "Settle it on what came back" : f.options[0]);
+
 describe("a goal", () => {
   it("starts from a copy of its skeleton, its aim given, its run listed by the goal and not as a Focus run", async () => {
     const { rb, goals } = await openPage();
@@ -39,9 +55,12 @@ describe("a goal", () => {
     expect(r.ok).toBe(true);
     const g = goals.goals[r.id];
     expect(g).toMatchObject({ aim: "A song for my sister", kind: "make", status: "open", runId: r.runId, answers: { "criterion · done": "it plays end to end", "criterion · limit": "two evenings" } });
-    expect(readRoutine(rb.data, g.routineId).words).toBe("Make something");
-    expect(goalStep(rb.data, r.runId).step).toMatchObject({ kind: "part", text: "Shape it" });
+    expect(readRoutine(rb.data, g.routineId).words).toBe("Work it out");
+    expect(goalStep(rb.data, r.runId).field.name).toBe("hypothesis");
     expect(openLoopsForRunbook(rb.data).some((l) => l.place.run === r.runId)).toBe(false);
+    expect(goals.openLoops[0].next).toMatch(/^At: State what working on “A song for my sister” will come to/);
+    intoTheWay(rb, goals, r);
+    expect(goalStep(rb.data, r.runId).step).toMatchObject({ kind: "part", text: "Shape it" });
     expect(goals.openLoops.map((l) => [l.title, l.next])).toEqual([["A song for my sister", "At: Shape it"]]);
   });
 
@@ -51,13 +70,14 @@ describe("a goal", () => {
     const a = goals.startGoal({ aim: "A song", kind: "make" });
     const b = goals.startGoal({ aim: "A poem", kind: "make" });
     expect(b.routineId).not.toBe(a.routineId);
-    expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Make something", ownedBy: a.id });
-    expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Make something", ownedBy: b.id });
-    // Its ways of working are its own too: the Shape it each goal steps into is not the other's.
-    const shapeOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.map((i) => i.ref).filter(Boolean);
-    expect(shapeOf(a).some((ref) => shapeOf(b).includes(ref))).toBe(false);
-    expect(routineList(rb.data).map((r) => r.words)).not.toContain("Make something");
-    expect(routineNamed(rb.data, "Make something")).toBeUndefined();
+    expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Work it out", ownedBy: a.id });
+    expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Work it out", ownedBy: b.id });
+    // Its ways of working are its own too: the routines its decisions lead to are not the other's.
+    const waysOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.flatMap((i) => i.routes ?? []);
+    expect(waysOf(a).length).toBeGreaterThan(0);
+    expect(waysOf(a).some((ref) => waysOf(b).includes(ref))).toBe(false);
+    expect(routineList(rb.data).map((r) => r.words)).not.toContain("Work it out");
+    expect(routineNamed(rb.data, "Work it out")).toBeUndefined();
   });
 
   it("a change made in one goal stays in that goal; the next goal starts as the template has it", async () => {
@@ -129,6 +149,7 @@ describe("a goal", () => {
   it("a way that fits a step runs as a part of it, starts from what it takes, and hands back what the step needs", async () => {
     const { rb, goals } = await openPage();
     const g = goals.startGoal({ aim: "A fitness certification", kind: "decide" });
+    intoTheWay(rb, goals, g);
     const v = goalStep(rb.data, g.runId);
     expect(v.field.name).toBe("question");
     const way = waysAt(rb.data, g.runId)[0];
@@ -205,7 +226,7 @@ describe("a goal", () => {
       if (v.canBegin) rb.stepIn({ runId: r.runId });
       else {
         if (v.field) {
-          const text = v.field.name === "decision" ? "Stay, and shadow a nurse first: https://example.com/notes" : v.field.list ? "" : `some ${v.field.name}`;
+          const text = v.field.options ? optionFor(goals, r.id, v.field) : v.field.name === "decision" ? "Stay, and shadow a nurse first: https://example.com/notes" : v.field.list ? "" : `some ${v.field.name}`;
           if (text) rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text });
         }
         rb.nextStep({ runId: r.runId });
@@ -228,8 +249,8 @@ describe("a goal", () => {
       if (v.canBegin) rb.stepIn({ runId: r.runId });
       else {
         if (v.field) {
-          const text = v.field.name === "decision" ? "Stay, and shadow a nurse first" : `${v.field.name} ${long}`;
-          const items = v.field.list ? [`one ${long}`, `two ${long}`] : undefined;
+          const text = v.field.options ? optionFor(goals, r.id, v.field) : v.field.name === "decision" ? "Stay, and shadow a nurse first" : `${v.field.name} ${long}`;
+          const items = v.field.list && !v.field.options ? [`one ${long}`, `two ${long}`] : undefined;
           rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text, ...(items && { items }) });
         }
         rb.nextStep({ runId: r.runId });
@@ -252,6 +273,7 @@ describe("a goal", () => {
   it("Change how this goes: made on the way of working, noted with the goal, and one Undo takes it back", async () => {
     const { rb, goals } = await openPage();
     const r = goals.startGoal({ aim: "A song", kind: "make" });
+    intoTheWay(rb, goals, r);
     rb.stepIn({ runId: r.runId });
     const target = changeTarget(rb.data, r.runId);
     const shape = JSON.stringify(rb.data.routines[target.seq]);

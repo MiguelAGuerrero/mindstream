@@ -28,6 +28,15 @@
    - **Offered where they are needed.** A unit offers review once something has come back. The person's own reviewing routines come first, then the library's. A review runs as a part of the goal, so it can be left halfway and ended like any part. The work it leaves open comes back into Came back when it is done, where it can be reviewed again: the same unit at every depth.
    - **Library authorship** (Miguel: "I add them, telling it first"): routines are added to the shipped library by this session, and the ThinkPad session is told first.
 
+9. The general routine is a routine, 2026-12-05 (Miguel: "So this still seems like a checklist template. Where's the procedurization of this?"; then "Yes, as drafted"). Supersedes the slot fields of decisions 7 and 8:
+   - **`goal-investigate` ("Work it out") in the library**, taking `aim` and giving `claim` (with what the way made, and what to keep and change in how the work is done). Its steps are instructions like every other routine's: state what working on the aim will come to before starting (`hypothesis`); decide how to go about it (each option a routine: Make it, Find it out, Decide it, each ending on what it found, `finding`); run it; decide how to review what came back against what was expected (each option one of the review strategies); run it; decide whether any of the work still open has to be worked out first (Work out what is still open, or Settle it on what came back); then decide what next (Send it up, Rewrite the aim, Go about it another way).
+   - **Recursion is a call.** Work out what is still open goes through each piece of work and runs `goal-investigate` on it, in the same run; Rewrite the aim and Go about it another way run it again on the new aim or the same one. The engine's depth limit bounds it.
+   - **The seven slots are a view.** Aim is the title; I expect, How, Doing, Came back, So and Then are labels the page lays over the routine's steps, in the lens's words. Goals keeps only the lens. The page has no boxes or buttons of the unit's own: it walks the routine with the step card, as it walks any routine.
+   - **Every new goal is worked by it.** What is in the way right now (Start a goal) answers its "how to go about it" decision, so that is not asked twice. Goals started before keep their skeleton.
+   - **Judgement calls, for Miguel to overrule:** "done enough" is asked by the way that uses it (Shape it), not by the general routine; the guess is the first step, before the way is chosen (a decision's routine runs on the row right after it); the person's own ways are reached through Change how this goes, not yet as options of the decision.
+
+10. The slot fields and buttons built after decision 7 (I expect and So boxes, the review offer and its parts, Then's buttons, list items worked by Got it / Away / Open it up) are withdrawn. The review strategies stay, as the options of the general routine's review step.
+
 Everything else is proposed. Sections 3 to 7 of the earlier version (kinds of stuck, verdict chips, a menu of changes) are replaced by this one; their findings are kept in §9 and §10.
 
 ## 1. The problem it solves

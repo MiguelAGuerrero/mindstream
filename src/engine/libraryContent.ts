@@ -120,6 +120,80 @@ export const LIBRARY_DEFS: LibraryDef[] = [
       { call: 'way-choose' },
     ]),
 
+  // Decision 10 (2026-12-05, Miguel: "where's the procedurization of this?"): the general routine is itself a routine.
+  // Every goal is worked by it, at every depth: a guess, a way of going about it, a review of what came back, the work
+  // still open worked out by this same routine, then what next. The seven slots are a view over its steps.
+  def('goal-investigate', 'Work it out', 'Start a goal', 'Any aim: a guess first, a way of going about it, a review of what came back, the work still open worked out the same way, then what it comes to.',
+    sig(['aim'], ['claim', 'strength · method', 'doubt · method', 'piece', 'decision', 'aim · revised']), [
+      'State what working on {aim} will come to, before starting >hypothesis',
+      { decide: 'Decide how to go about {aim} >the way', routes: ['part-how-make', 'part-how-find', 'part-how-decide'] },
+      { slot: 'the way' },
+      { decide: 'Decide how to review {finding} against {hypothesis} >the review', routes: ['review-expected', 'review-after', 'review-whys', 'review-plus-delta', 'review-keep-stop-start', 'review-cold', 'review-ask'] },
+      { slot: 'the review' },
+      { decide: 'Decide whether the work still open, {next step}, has to be worked out before {aim} can be settled >whether to go deeper', routes: ['part-go-deeper', 'part-settle-now'] },
+      { slot: 'whether to go deeper' },
+      { decide: 'Decide whether {claim} settles {aim} as it was set >what next', routes: ['part-send-up', 'part-reaim', 'part-rehow'] },
+      { slot: 'what next' },
+    ]),
+  def('part-how-make', 'Make it', 'Inside a goal', 'A rough whole first, then the biggest problems one at a time; what it shows comes back.',
+    sig(['aim'], ['finding', 'piece']), [
+      { call: 'way-shape' },
+      'Suppose {aim} is finished and it failed. List the reasons, going through {outline} part by part >doubt · early*',
+      { call: 'way-rough' },
+      { call: 'way-fresh' },
+      { decide: 'Decide whether any of {counterpoint · big} has to be fixed before {draft} can meet {criterion · done} >what to do about the big problems', routes: ['part-fix-big', 'part-keep-draft'] },
+      { slot: 'what to do about the big problems' },
+      { call: 'way-done' },
+      'State what {piece} shows about {aim}, against {criterion · done} and {doubt · early}, with {next step} still to do >finding',
+    ]),
+  def('part-how-find', 'Find it out', 'Inside a goal', 'The real question, a guess, a look until one look will do, then what was found, side by side.',
+    sig(['aim'], ['finding', 'piece']), [
+      { call: 'way-question' },
+      { call: 'way-guess' },
+      'Suppose a year has passed and {hypothesis} was the wrong answer to {question}. Say what was missed >doubt · early',
+      { call: 'goal-look' },
+      { call: 'way-fit' },
+      { decide: 'Decide whether any of {question · open} must be answered before a claim can be made from {claim · reconciled} >whether to look again', routes: ['part-look-again', 'part-claim-stands'] },
+      { slot: 'whether to look again' },
+      { call: 'way-plain' },
+      { call: 'way-write' },
+      'State what {claim} finds out about {aim}, by {piece} >finding',
+    ]),
+  def('part-how-decide', 'Decide it', 'Inside a goal', 'What matters first, then the options, slowing down only for what is hard to undo.',
+    sig(['aim'], ['finding', 'decision']), [
+      'Restate {aim} as the question it has to answer >question',
+      { call: 'way-options' },
+      { each: 'option · this', list: 'option', steps: [{ call: 'way-try-on', with: { option: '{option · this}' } }] },
+      'Say where each of {option} loses on {criterion}, going by {finding} >counterpoint*',
+      { decide: 'Decide whether any of {option} would be hard to undo, going by {finding} >how carefully to check', routes: ['part-one-way', 'part-undo'] },
+      { slot: 'how carefully to check' },
+      { call: 'way-choose' },
+      'State {decision} and what it rests on, for {aim}: what would reverse it, {question · crux}, and its first act, {next step} >finding',
+    ]),
+  def('part-go-deeper', 'Work out what is still open', 'Inside a goal', 'Each piece of work still open, worked out the same way, then what it all comes to.',
+    sig(['aim', 'next step', 'claim', 'hypothesis'], ['claim', 'strength · method', 'doubt · method', 'piece', 'decision', 'aim · revised']), [
+      { each: 'next step · this', list: 'next step', steps: [{ call: 'goal-investigate', with: { aim: '{next step · this}' } }] },
+      'State what {claim} comes to for {aim} now, with the work still open worked out, against {hypothesis} >claim',
+    ]),
+  def('part-settle-now', 'Settle it on what came back', 'Inside a goal', 'Nothing still open has to be worked out first: what came back is enough.',
+    sig(['claim'], ['claim']), [
+      'State {claim} as it stands, on what came back >claim',
+    ]),
+  def('part-send-up', 'Send it up', 'Inside a goal', 'It settles the aim: what it comes to goes to whatever it was for.',
+    sig(['claim'], ['claim']), [
+      'State {claim} as the answer, to hand on >claim',
+    ]),
+  def('part-reaim', 'Rewrite the aim', 'Inside a goal', 'It settles a different aim: the aim rewritten, the old one kept, and the new one worked out.',
+    sig(['aim', 'claim'], ['claim', 'aim · revised', 'strength · method', 'doubt · method', 'piece', 'decision']), [
+      'Rewrite {aim} as what {claim} shows it is really about >aim · revised',
+      { call: 'goal-investigate', with: { aim: '{aim · revised}' } },
+    ]),
+  def('part-rehow', 'Go about it another way', 'Inside a goal', 'The way taken fell short: why, then the same aim worked out again, another way.',
+    sig(['aim', 'claim'], ['claim', 'doubt · method', 'strength · method', 'piece', 'decision', 'aim · revised']), [
+      'Say what in the way taken kept {claim} short of {aim} >doubt · method*',
+      { call: 'goal-investigate', with: { aim: '{aim}' } },
+    ]),
+
   // ───────── Inside a goal: what the skeletons go round in, and what their decisions lead to ─────────
   def('goal-fix', 'Fix a part', 'Inside a goal', 'One problem fixed: in one sitting, or split into smaller fixes first.',
     sig(['aim', 'draft', 'strength'], ['draft', 'counterpoint · small']), [

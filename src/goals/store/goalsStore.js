@@ -14,8 +14,8 @@ import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
 import { createGoal, noteChange, openPartsUnder, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
-import { skeletonFor } from "../starters";
-import { REVIEW_KEY, setUnit as unitReducer } from "../unit";
+import { INVESTIGATE, WAY_FOR, skeletonFor } from "../starters";
+import { setUnit as unitReducer } from "../unit";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
 import { applyChange, CHANGES } from "../change";
@@ -107,14 +107,22 @@ export const useGoalsStore = defineStore("goals", () => {
     const e = env();
     const id = e.makeId();
     const from = fromGoal ? goalOf(fromGoal) : undefined;
+    // Decision 10: a goal is worked by the general routine, given its aim; one started from an earlier goal's method
+    // runs that method (given the aim when it takes one, else answering its first step with it, as skeletons did).
+    const fromRoutine = way ? undefined : wayOf(from) ?? from?.routineId;
+    const takesAim = (rid) => (readRoutine(runbook().data, rid)?.sig?.takes ?? []).includes("aim");
+    const aimGiven = [{ name: "aim", items: [words] }];
     const run = way
       ? runbook().startGoalRun({ routineId: way.routineId, libId: way.libId, owner: id, given })
-      : runbook().startGoalRun({ routineId: wayOf(from) ?? from?.routineId, libId: skeleton.id, owner: id, aim: words });
+      : fromRoutine && !takesAim(fromRoutine)
+        ? runbook().startGoalRun({ routineId: fromRoutine, libId: skeleton.id, owner: id, aim: words })
+        : runbook().startGoalRun({ routineId: fromRoutine, libId: INVESTIGATE, owner: id, given: aimGiven });
     if (!run.ok) return run;
     const answers = {};
+    if (!way && WAY_FOR[kind]) answers["the way"] = WAY_FOR[kind];
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
     if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
-    // Every new goal is an investigate unit (decision 7): its own slots beside its run. Goals made before keep their screen.
+    // Every new goal is a unit (decisions 7 and 10): its run is the general routine's, seen through a lens. Goals made before keep their screen.
     const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, unit: true, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
     put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
@@ -160,10 +168,10 @@ export const useGoalsStore = defineStore("goals", () => {
     put(next);
     return { ok: true };
   }
-  /** A unit's own slots (src/goals/unit.js): I expect, So, the lens. Leaves nothing open. */
-  function setUnit({ id, expect, so, lens } = {}) {
+  /** The lens a unit is seen through (src/goals/unit.js). Leaves nothing open. */
+  function setUnit({ id, lens } = {}) {
     if (!ready.value) return LOADING;
-    const next = unitReducer(goals.value, { id, expect, so, lens });
+    const next = unitReducer(goals.value, { id, lens });
     return { ok: next === goals.value ? !!goalOf(id)?.unit : put(next) };
   }
   /** What the person answered at a step, kept with the goal under the step's place, with its question. Leaves nothing open. */
@@ -202,10 +210,6 @@ export const useGoalsStore = defineStore("goals", () => {
       next = recordReducer(next, { id, type: name, words, ...(where && { link: { name: where, where } }), runId: g.runId }, env());
     }
     next = finishReducer(next, { id }, env());
-    // A review done (decision 8): what it all comes to is the goal's So, unless the person has written one.
-    const parent = g.partOf?.key === REVIEW_KEY ? next[g.partOf.goal] : undefined;
-    const claim = (next[id].outputs ?? []).filter((o) => o.type === "claim").at(-1)?.words;
-    if (parent?.unit && !String(parent.unit.so ?? "").trim() && claim) next = unitReducer(next, { id: parent.id, so: claim });
     put(next);
     return { ok: true };
   }

@@ -15,7 +15,7 @@ export default {
     { what: "a goal set aside", start: ["setAsideGoal"], ends: ["takeUpGoal", "finishGoal", "removeGoal"] },
     { what: "a removed goal", start: ["removeGoal"], ends: ["restoreGoal"] },
   ],
-  // setUnit writes a unit's own slots (I expect, So, the lens), which start and end nothing.
+  // setUnit sets the lens a unit is seen through, which starts and ends nothing.
   // recordOutput keeps an output with an open goal, noteStep what was answered at a step, changeHowItGoes changes its
   // way of working (one write, with Undo, noted with the goal); none leaves anything open. The rest read.
   // keepAsWay keeps the goal's method as a routine (the runbook's, ended there) and remembers it; wayOf reads.
