@@ -50,7 +50,7 @@ describe("bringing in the library's workflows", () => {
     const id = report.workflows["wf:old:2"];
     expect(routineSteps(data, id)).toEqual([
       { prompt: "Passport", produces: "text" },
-      { prompt: "Which bag?", produces: "text", expects: "decide", options: ["Big", "Small"] },
+      { prompt: "Which bag?", produces: "text", expects: "decide", options: ["Big", "Small"], gives: "bag" }, // a decision gives a value, and its name goes with it
       { prompt: "Book the taxi", produces: "action" },
     ]);
   });

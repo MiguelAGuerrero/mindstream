@@ -109,6 +109,29 @@ export function reconcileIdeasFromText(existingIdeas, text, { makeId } = {}) {
   });
 }
 
+/**
+ * Keep ids by words rather than by place (Revision 81): a paragraph whose
+ * words are unchanged keeps its id wherever it moved; a changed paragraph
+ * takes an id left over, in order; anything else is new. Used where results
+ * are spliced in, so an outline's groups still name the right paragraphs.
+ */
+export function reconcileIdeasByText(existingIdeas, text, { makeId } = {}) {
+  const bodies = splitTextIntoBodies(text);
+  const prior = existingIdeas ?? [];
+  const used = new Set();
+  const ids = bodies.map((body) => {
+    const hit = prior.findIndex((p, i) => !used.has(i) && p.text === body);
+    if (hit === -1) return null;
+    used.add(hit);
+    return prior[hit].id;
+  });
+  const left = prior.filter((_, i) => !used.has(i));
+  return bodies.map((body, i) => ({
+    id: ids[i] ?? left.shift()?.id ?? (typeof makeId === "function" ? makeId("idea") : `idea:${i}`),
+    text: body,
+  }));
+}
+
 /** @deprecated Use reconcileIdeasFromText. */
 export const reconcileBlocksFromText = reconcileIdeasFromText;
 

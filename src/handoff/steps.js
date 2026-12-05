@@ -13,6 +13,15 @@
 //                                 both names; writers write only "decide".
 //   options:  string[]            for a call, the outputs to choose from.
 //                                 Empty or absent → a short free answer.
+//   gives:    string              a short name for what the step gives ("The
+//                                 claim"); absent → it is known by its prompt.
+//   optionsFrom: number           the step is a choice from a list the person
+//                                 wrote: the lines of that earlier step's
+//                                 answer are the options (Revision 79).
+//   takes:    ("given" | number)[] what the step works on: what the routine
+//                                 was given, or the output of an earlier step
+//                                 (by index). Absent → the step before it, or
+//                                 what was given for the first (Revision 79).
 //
 // A tool that doesn't know `expects` / `options` still reads the step as a
 // plain prompt, so the list always renders as numbered text.
@@ -30,6 +39,9 @@ const DECISION_MARKERS = Object.freeze([DECIDE, "call"]);
 export const MAX_OPTIONS = 6;
 export const PRODUCES = Object.freeze(["text", "action"]);
 const MAX_PROMPT = 200;
+const MAX_GIVES = 80;
+/** What a step may take from outside its routine: the text the routine was called on. */
+export const GIVEN = "given";
 const MAX_OPTION = 80;
 
 function oneLine(value, max) {
@@ -58,6 +70,13 @@ export function cleanStep(step) {
     const options = cleanOptions(raw.options ?? legacyDecision?.options);
     if (options.length) out.options = options;
   }
+  const gives = oneLine(raw.gives, MAX_GIVES);
+  if (gives) out.gives = gives;
+  if (Array.isArray(raw.takes)) {
+    const takes = [...new Set(raw.takes.filter((t) => t === GIVEN || (Number.isInteger(t) && t >= 0)))];
+    out.takes = takes;
+  }
+  if (Number.isInteger(raw.optionsFrom) && raw.optionsFrom >= 0) out.optionsFrom = raw.optionsFrom;
   return out;
 }
 

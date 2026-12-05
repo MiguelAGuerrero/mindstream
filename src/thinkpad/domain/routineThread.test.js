@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createPad, setPadText, padForThread, enterReflect, drillIntoSpan, writeStepsInto, addPendingSlot, applySlot,
-  routineAt, setThreadView, setRoutineAnswer,
+  routineAt, setThreadView, setRoutineAnswer, passRoutineStep,
 } from "./thinkPadModel";
 import { buildPadSnapshot, normalizePad } from "./padPersistenceMapper";
 import { makeTestEnv } from "./__testkit__";
@@ -66,9 +66,11 @@ describe("a routine in a thread", () => {
     const env = makeTestEnv();
     let { pad, thread } = withThread(env);
     pad = writeStepsInto(pad, { threadId: thread.id, steps }, env);
-    pad = setRoutineAnswer(pad, { threadId: thread.id, index: 0, answer: "Most days I start late." }, env);
-    expect(routineAt(pad, thread.id).result).toBe("");
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "Most days I start late." }, env);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 1, answer: "Short lists stall too." }, env);
     pad = setRoutineAnswer(pad, { threadId: thread.id, index: 2, answer: "Starting holds me back most." }, env);
+    expect(routineAt(pad, thread.id).result).toBe(""); // typed, not yet passed
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 2, answer: "Starting holds me back most." }, env);
     expect(routineAt(pad, thread.id).result).toBe("Starting holds me back most.");
   });
 
@@ -109,8 +111,39 @@ describe("a routine in a thread", () => {
     pad = writeStepsInto(pad, { threadId: thread.id, steps: [steps[0]] }, env);
     pad = writeStepsInto(pad, { threadId: thread.id, steps: [steps[2]] }, env);
     expect(routineAt(pad, thread.id).routine.steps.map((s) => s.prompt)).toEqual([steps[0].prompt, steps[2].prompt]);
-    pad = setRoutineAnswer(pad, { threadId: thread.id, index: 1, answer: "The result." }, env);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "First." }, env);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 1, answer: "The result." }, env);
     expect(routineAt(pad, thread.id).result).toBe("The result.");
+  });
+
+  it("unfolds one step at a time: only the open step takes an answer, and each works on what the last gave", () => {
+    const env = makeTestEnv();
+    let { pad, thread } = withThread(env);
+    pad = writeStepsInto(pad, { threadId: thread.id, steps }, env);
+    let pipe = routineAt(pad, thread.id).pipe;
+    expect(pipe.steps.map((s) => s.state)).toEqual(["open", "locked", "locked"]);
+    expect(pipe.steps[0].takes).toEqual([{ label: "The passage", text: "Overload" }]);
+    expect(setRoutineAnswer(pad, { threadId: thread.id, index: 1, answer: "too early" }, env)).toBe(pad);
+    expect(passRoutineStep(pad, { threadId: thread.id, index: 1, answer: "too early" }, env)).toBe(pad);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "Most days I start late." }, env);
+    pipe = routineAt(pad, thread.id).pipe;
+    expect(pipe.steps.map((s) => s.state)).toEqual(["done", "open", "locked"]);
+    expect(pipe.steps[1].takes).toEqual([{ label: steps[0].prompt, text: "Most days I start late." }]);
+  });
+
+  it("an earlier answer changed sends the later steps round again, keeping what they held as last time", () => {
+    const env = makeTestEnv();
+    let { pad, thread } = withThread(env);
+    pad = writeStepsInto(pad, { threadId: thread.id, steps }, env);
+    for (const [index, answer] of [[0, "a"], [1, "b"], [2, "c"]]) pad = passRoutineStep(pad, { threadId: thread.id, index, answer }, env);
+    expect(routineAt(pad, thread.id).result).toBe("c");
+    expect(passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "a" }, env)).toBe(pad);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "A" }, env);
+    const r = routineAt(pad, thread.id);
+    expect(r.result).toBe("");
+    expect(r.pipe.steps.map((s) => [s.state, s.answer, s.before])).toEqual([["done", "A", ""], ["open", "", "b"], ["locked", "", "c"]]);
+    const back = normalizePad(JSON.parse(JSON.stringify(buildPadSnapshot(pad))), { now: env.now });
+    expect(routineAt(back, thread.id).pipe).toEqual(r.pipe);
   });
 
   it("survives being saved and loaded; a thread saved before this loads as a plain thread", () => {

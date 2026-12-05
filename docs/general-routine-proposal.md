@@ -1,6 +1,6 @@
 # The general routine: one recursive unit, seen through lenses
 
-**Status:** proposal, rewritten 2026-12-05. Follows `docs/convergence-proposal.md` (Revision 80). Built up in conversation with Miguel from the Gatorade jug report, three research passes and a source check (§8), a fresh review with persona runs (§10), and two tap-through mocks.
+**Status:** proposal, rewritten 2026-12-05. Follows `docs/convergence-proposal.md` (Revision 83). Built up in conversation with Miguel from the Gatorade jug report, three research passes and a source check (§8), a fresh review with persona runs (§10), and two tap-through mocks.
 
 **Decided by Miguel, in order:**
 1. This is the general routine he is after, with a prediction step: inquiry needs reflection that keeps the person engaged with the method, and that engagement is how they decide what to keep.

@@ -1,6 +1,7 @@
 # Views, the document surface, and what remains of ThinkPad
 
 **Status:** proposal, 2026-12-03, following roadmap Revision 79. Slices 1 and 2 of §7 are built on the branch (see the roadmap's Revision 79 for exactly what); slice 3, the surface, is not. Decision 1 of §8 was settled differently: a place is a shared shape, its attachment a mark, "needs a source" ThinkPad's.
+**Superseded in part (2026-12-04):** a routine in a thread no longer shows through a form view with every field live. It runs as a pipe, one step at a time (roadmap Revision 79, "A pipe is a series of transformations"); §3.2 and §4 describe the earlier form. Views remain for gathering input before a pipe.
 **Asked by Miguel:** draft how views would be put into ThinkPad and how the document surface would be taken out of it, then see what is left. If what is left matches the model of a tool, that is a reason to go ahead.
 
 ## 1. The answer first
