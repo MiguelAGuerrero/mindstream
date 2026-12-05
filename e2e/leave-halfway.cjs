@@ -713,9 +713,9 @@ const FLOWS = {
     check(inFix, "never reached the fix for the first problem");
     const crumbs = (await page.locator(".goals__crumb").allTextContents()).join(" ");
     check(/No dates/.test(crumbs) && !/Booking/.test(crumbs) && /1 of 2/.test(crumbs), `the path does not say which problem of how many: ${JSON.stringify(crumbs)}`);
-    await tap(page, page.getByRole("button", { name: "The whole plan" }));
-    const here = await page.locator(".goals__row--here").allTextContents();
-    check(here.length === 1 && /big problems/.test(here[0]) && /Here/.test(here[0]), `the plan does not mark where the goal is: ${JSON.stringify(here)}`);
+    // (A goal made as a unit has no "The whole plan": its Doing is the plan, the step it is inside marked there.)
+    const here = await page.locator(".unit__here-row").allTextContents();
+    check(here.length === 1 && /big problems/.test(here[0]), `the plan does not mark where the goal is: ${JSON.stringify(here)}`);
     await tap(page, page.getByRole("button", { name: "Written so far" }));
     const written = await page.locator("[aria-label='Written so far'] .goals__written").allTextContents();
     check(written.some((w) => /No dates\s+Booking is confusing/.test(w)), `what was written is not shown: ${JSON.stringify(written.slice(-3))}`);

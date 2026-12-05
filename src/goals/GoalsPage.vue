@@ -483,6 +483,7 @@ const outline = computed(() => {
 const hereAt = computed(() => outline.value.findIndex((r) => r.state === "here"));
 const rowsBefore = computed(() => (hereAt.value < 0 ? outline.value : outline.value.slice(0, hereAt.value)));
 const rowsAfter = computed(() => (hereAt.value < 0 ? [] : outline.value.slice(hereAt.value + 1)));
+const hereRow = computed(() => (hereAt.value < 0 ? null : outline.value[hereAt.value]));
 const back = computed(() => cameBack(outline.value));
 const lens = computed(() => lensOf(goal.value));
 const unitHow = computed(() => (isUnit.value && loaded.value ? readRoutine(rb.data, goal.value.routineId)?.words ?? "" : ""));
@@ -522,7 +523,21 @@ function takeUp(id) {
 
         <!-- The investigate unit: Aim · How · I expect, then Doing (the done steps folded, one line each). -->
         <section v-if="isUnit" class="unit" aria-label="The goal, slot by slot">
-          <div class="unit__lens-row"><v-btn variant="outlined" size="small" class="unit__lens" :aria-label="`Lens: ${lens.name}. Change it`" @click="changeLens">{{ lens.name }} ▾</v-btn></div>
+          <div class="unit__lens-row"><v-btn variant="outlined" size="small" class="unit__lens" :aria-label="`Lens: ${lens.name}. Change it`" @click="changeLens">{{ lens.name }} ▾</v-btn>
+          <!-- For a unit, ⋯ sits at the top, beside the lens: at the bottom a notice (with Undo) covered it on a phone. -->
+              <v-menu location="bottom end">
+                <template #activator="{ props: menu }">
+                  <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
+                </template>
+                <v-list density="compact">
+                  <v-list-item v-if="goal.status !== 'removed'" title="Change how this goes…" @click="startChange" />
+                  <v-list-item v-if="goal.status !== 'removed' && !keptWay" title="Keep as a way of working…" subtitle="How this goal goes, as a routine in Routines" @click="startKeep" />
+                  <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="underneath" />
+                  <v-list-item v-if="goal.status === 'open'" title="Set aside" @click="setAside(goal.id)" />
+                  <v-list-item v-if="goal.status !== 'removed'" title="Remove" @click="remove(goal.id)" />
+                </v-list>
+              </v-menu>
+          </div>
           <div v-if="doneWhen" class="unit__slot">
             <div class="unit__lab">{{ SLOTS[0] }} <i>{{ lens.words[0] }}</i></div>
             <div class="unit__val">Done when: {{ doneWhen }}</div>
@@ -546,6 +561,7 @@ function takeUp(id) {
                   <span v-if="r.gave" class="unit__gave" :class="{ 'unit__gave--all': unfolded[r.itemId] }">{{ r.gave }}</span>
                 </button>
               </li>
+              <li v-if="hereRow && (view?.crumbs?.length ?? 0) > 1" class="unit__here-row" aria-current="step"><span class="unit__num">{{ hereRow.n }}.</span> {{ stepLine(hereRow.text) }}</li>
             </ol>
           </div>
         </section>
@@ -717,7 +733,7 @@ function takeUp(id) {
             <li v-for="(c, i) in goal.changes ?? []" :key="`c${i}`" class="goals__row goals__row-note">Changed: {{ c.what }}<template v-if="c.why"> — {{ c.why }}</template></li>
           </ol>
           <!-- One primary action in view (Revision 56): the rest behind ⋯. -->
-          <v-menu location="top end">
+          <v-menu v-if="!isUnit" location="top end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
             </template>
@@ -919,7 +935,7 @@ function takeUp(id) {
 /* The investigate unit: a label column beside each slot; one column on a phone. */
 .unit { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
 .unit--tail { margin-top: 16px; }
-.unit__lens-row { display: flex; justify-content: flex-end; }
+.unit__lens-row { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
 .unit__lens { text-transform: none; letter-spacing: 0; }
 .unit__slot { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: start; min-width: 0; }
 .unit__lab { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding-top: 4px; line-height: 1.25; }
@@ -932,6 +948,7 @@ function takeUp(id) {
 .unit__gave--all { white-space: normal; }
 .unit__gave::before { content: "→ "; color: rgb(var(--v-theme-primary)); }
 .unit__num { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.unit__here-row { font-weight: 600; font-size: 0.9rem; padding: 4px 0 0 12px; border-left: 2px solid rgb(var(--v-theme-primary)); }
 .unit__later { margin-left: 92px; }
 .unit__later-row { font-size: 0.9rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding: 6px 10px; border-left: 2px solid rgba(var(--v-theme-on-surface), 0.12); }
 .unit__back { margin: 4px 0 0; padding-left: 18px; }
