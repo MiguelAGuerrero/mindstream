@@ -245,6 +245,9 @@ export function useThinkPadSurface() {
     const head = padStore.surfaceHead;
     // A routine's last step is its result (Revision 79): only that goes up, the rest stays as the thread's working.
     const result = (padStore.routineHere?.result ?? "").trim();
+    // A routine still being gone through has no output yet: nothing goes up until its last step gives one.
+    const pipe = padStore.routineHere?.pipe;
+    if (pipe?.matched && !pipe.finished) return;
     if (typeof head !== "string" || !head || (!canResolve.value && !result)) return;
     // The open-item gate first: every move started here must be decided.
     if (openItems.value.length) {

@@ -8,8 +8,13 @@ import { computed, reactive, ref, watch } from "vue";
 const props = defineProps({
   /** `pipeState(...)`'s result when matched: { at, finished, steps, result }. */
   pipe: { type: Object, required: true },
+  /** Routines the open step can call to do its work: [{ id, label }]. A plain thread is always offered. */
+  calls: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["draft", "pass", "text"]);
+const emit = defineEmits(["draft", "pass", "text", "call", "open-call"]);
+// A step can call out when there is something to work on: what it has written so far, else what it takes.
+const canCall = (step) => step.state === "open" && !step.options.length && !step.call
+  && !!((drafts[step.index] ?? "").trim() || step.takes.some((t) => (t.text ?? "").trim()));
 
 // A step passed earlier, opened again to change it; a locked step being read ahead.
 const editing = ref(null);
@@ -25,7 +30,7 @@ watch(() => props.pipe, (pipe) => {
   for (const step of pipe?.steps ?? []) {
     if (focused.value !== step.index && (drafts[step.index] ?? "").trim() !== step.answer && editing.value !== step.index) drafts[step.index] = step.answer;
   }
-  if (editing.value != null && editing.value >= (pipe?.at ?? 0)) editing.value = null;
+  if (editing.value != null && pipe?.steps?.[editing.value]?.state !== "done") editing.value = null;
 }, { immediate: true, deep: true });
 
 function onInput(step, event) {
@@ -80,7 +85,13 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
           <div class="pipe__label">Last time</div>
           <div>{{ step.before }}</div>
         </div>
-        <div v-if="step.options.length" class="pipe__choices" role="radiogroup" :aria-label="step.prompt">
+        <div v-if="step.call" class="pipe__call">
+          <div class="pipe__label">Being worked in a thread of its own</div>
+          <div class="pipe__taken">{{ step.answer }}</div>
+          <button type="button" class="pipe__btn" @click="emit('open-call', step.call)">Continue it</button>
+          <div class="pipe__hint">What that thread gives becomes this step's answer.</div>
+        </div>
+        <div v-else-if="step.options.length" class="pipe__choices" role="radiogroup" :aria-label="step.prompt">
           <button
             v-for="o in step.options"
             :key="o"
@@ -102,8 +113,15 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
           @blur="focused = null"
           @input="onInput(step, $event)"
         />
-        <div v-if="editing === step.index && step.index < total - 1" class="pipe__hint">Changing this means going through the later steps again.</div>
-        <div class="pipe__actions">
+        <div v-if="editing === step.index && step.index < total - 1" class="pipe__hint">Changing this blanks every answer that was made from it.</div>
+        <div v-if="canCall(step)" class="pipe__calls" role="group" aria-label="Work this step through a routine">
+          <span class="pipe__label">Or work this step through</span>
+          <div class="pipe__call-choices">
+            <button v-for="c in calls" :key="c.id" type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: c.id })">{{ c.label }}</button>
+            <button type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: null })">A thread</button>
+          </div>
+        </div>
+        <div v-if="!step.call" class="pipe__actions">
           <button v-if="editing === step.index" type="button" class="pipe__btn pipe__btn--quiet" @click="cancelEdit(step)">Cancel</button>
           <button type="button" class="pipe__btn" :disabled="!(drafts[step.index] ?? '').trim()" @click="pass(step)">{{ step.last ? "Finish" : "Next" }}</button>
         </div>
@@ -144,6 +162,7 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
         </div>
       </div>
     </template>
+    <p v-if="!pipe.finished" class="pipe__foot">The last step's answer is what goes back to the passage. Resolve is there once it is given.</p>
   </section>
 </template>
 
@@ -297,6 +316,24 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
 .pipe__field:focus-visible {
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: 1px;
+}
+
+.pipe__calls,
+.pipe__call {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pipe__call-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pipe__foot {
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .pipe__actions {

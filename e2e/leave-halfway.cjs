@@ -330,6 +330,63 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Miguel, 2026-12-05: a step in a routine can call a routine or a thread; its output is the step's answer.
+  "a step in a routine calls a thread of its own, takes what it gives as its answer, and left halfway it can be ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Step call check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Overload is what holds me back most.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    // A routine has no output until its last step gives one: Resolve waits, and says why.
+    check(await page.getByRole("button", { name: /^Resolve/ }).first().isDisabled(), "Resolve is offered before the routine has an output");
+    await view.locator("textarea").fill("Too much on is the cause.");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    // The second step calls a plain thread to do its work.
+    const calls = view.locator(".pipe__calls");
+    for (const name of ["Doubt", "Find the question", "Decide", "Weigh options", "A thread"]) {
+      const box = await calls.getByRole("button", { name, exact: true }).boundingBox();
+      check(box && box.x >= 0 && box.x + box.width <= 390, `"${name}" is not on the screen among a step's calls: ${JSON.stringify(box)}`);
+    }
+    await tap(page, calls.getByRole("button", { name: "A thread", exact: true }));
+    await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".pipe").count()), "the called thread did not open");
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Starting late is the cause.");
+    await page.waitForTimeout(500);
+    // Walk away with the call open: the routine's thread and the thread it called are both on Home, each with an ending.
+    await goHome(page);
+    check((await pickUp(page)).length === 2, `expected two Pick up rows, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    await goHome(page);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await page.waitForTimeout(800);
+    // Wherever the row opens, the step waiting on the call says so and leads back to it.
+    if (await page.locator(".pipe").count()) {
+      check(await view.locator(".pipe__call").count() === 1 && !(await view.locator("textarea").count()), "the step does not wait for the thread it called");
+      await tap(page, view.getByRole("button", { name: "Continue it" }));
+      await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
+    }
+    await tap(page, page.getByRole("button", { name: /^Resolve/ }).first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    check((await view.locator("textarea").inputValue()) === "Starting late is the cause.", `the call's result is not the step's answer: "${await view.locator("textarea").inputValue()}"`);
+    check(!(await view.locator(".pipe__call").count()), "the step still waits after its call resolved");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    check((await view.locator(".pipe__now .pipe__taken").allInnerTexts()).join(" | ").includes("Starting late is the cause."), "the next step does not work on what the call gave");
+    // Call again and leave it: every row on Home has an ending.
+    await tap(page, view.locator(".pipe__calls").getByRole("button", { name: "Find the question", exact: true }));
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".pipe .pipe__now").innerText()).includes("List every question"), "the routine called is not running in the thread opened");
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });

@@ -218,6 +218,8 @@ function undoUngroup() {
 const routineAsText = ref(false);
 watch(() => surface.surfaceHead, () => { routineAsText.value = false; });
 const routinePipe = computed(() => (padStore.routineHere?.pipe?.matched ? padStore.routineHere.pipe : null));
+// A routine is a function: it has an output only once its last step has given one.
+const pipeUnfinished = computed(() => !!routinePipe.value && !routinePipe.value.finished);
 const routineViewOn = computed(() => !!routinePipe.value && !isDraftFrozen.value && !padStore.isDraftHistoryView);
 const showRoutineView = computed(() => routineViewOn.value && !routineAsText.value);
 
@@ -660,13 +662,13 @@ watch(
                     </v-list>
                   </v-menu>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
-                  <span :title="surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
+                  <span :title="pipeUnfinished ? 'Finish the steps first: the last step gives what goes back.' : surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
                     <v-btn
                       size="small"
                       :color="surface.openItems.length ? 'warning' : 'primary'"
                       :variant="surface.openItems.length ? 'outlined' : 'flat'"
                       prepend-icon="mdi-arrow-up-bold-box-outline"
-                      :disabled="!surface.canResolve"
+                      :disabled="!surface.canResolve || pipeUnfinished"
                       @click="surface.handleResolve()"
                     >
                       {{ surface.openItems.length ? `Resolve · ${surface.openItems.length} open` : "Resolve" }}
@@ -699,7 +701,10 @@ watch(
                     :pipe="routinePipe"
                     @draft="(a) => padStore.setRoutineAnswer(a)"
                     @pass="(a) => padStore.passRoutineStep(a)"
+                    :calls="padStore.moves"
                     @text="routineAsText = true"
+                    @call="(c) => padStore.callFromStep(c)"
+                    @open-call="(c) => padStore.navigateToThread(c.threadId)"
                   />
                   <ThinkPadPanel
                     v-else

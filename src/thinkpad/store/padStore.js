@@ -54,6 +54,7 @@ import {
   routineAt as routineAtOnPad,
   setThreadView as setThreadViewOnPad,
   passRoutineStep as passRoutineStepOnPad,
+  callFromStep as callFromStepOnPad,
   setRoutineAnswer as setRoutineAnswerOnPad,
   landReplyInto as landReplyIntoOnPad,
   withCaveats as withCaveatsOnPad,
@@ -556,6 +557,22 @@ export const usePadStore = defineStore("pad", {
     passRoutineStep({ index, answer } = {}) {
       const threadId = this.surfaceHead;
       this._applyOnPad((pad, now) => passRoutineStepOnPad(pad, { threadId, index, answer }, { now, makeId }));
+    },
+
+    /**
+     * The open step of the pipe in view calls a move, or a plain thread, to do its work: a thread opens on the step's
+     * answer (or on what it works on), and what it resolves to becomes that answer. Returns the thread, or null.
+     */
+    callFromStep({ index, move = null } = {}) {
+      if (!this.currentPad) return null;
+      const threadId = this.surfaceHead;
+      const steps = move ? moveSteps(this.tagShortcuts, move) : null;
+      if (move && !steps.length) return null;
+      const now = nowIso();
+      const { pad, frame } = callFromStepOnPad(this.currentPad, { threadId, index, steps }, { now, makeId });
+      if (!frame) return null;
+      this._replaceCurrent(pushSurfaceOnPad(pad, frame.id, { now }));
+      return frame;
     },
 
     /**

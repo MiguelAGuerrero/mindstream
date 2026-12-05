@@ -120,6 +120,13 @@ function normalizeRoutine(thread) {
       ...(thread.routine.before && typeof thread.routine.before === "object"
         ? { before: Object.fromEntries(Object.entries(thread.routine.before).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v)) }
         : {}),
+      ...(thread.routine.seeded && typeof thread.routine.seeded === "object"
+        ? { seeded: Object.fromEntries(Object.entries(thread.routine.seeded).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v)) }
+        : {}),
+      // Steps past the open one whose answers stood through a change they did not depend on.
+      ...(Array.isArray(thread.routine.keep) && thread.routine.keep.length
+        ? { keep: thread.routine.keep.filter((i) => Number.isInteger(i) && i >= 0 && i < steps.length) }
+        : {}),
     },
     ...(typeof thread.view === "string" && thread.view ? { view: thread.view } : {}),
   };

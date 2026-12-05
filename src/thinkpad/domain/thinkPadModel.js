@@ -27,7 +27,7 @@ import { INTENT_CLASSES, ANNOTATION_TAG_LIST } from "../moves";
 import { formTextFromSteps } from "./formFromSteps";
 import { asPlace, openable } from "../../engine/places";
 import { cleanSteps } from "../../handoff/steps.js";
-import { readRoutineText, resultOf, setAnswer } from "../../views/routineText.js";
+import { answerRange, readRoutineText, resultOf, setAnswer } from "../../views/routineText.js";
 import { pipeState, passStep } from "../../views/pipe.js";
 import { fit, preferredView, viewById, viewsThatFit } from "../../views/views.js";
 import {
@@ -2353,7 +2353,17 @@ export function routineAt(pad, threadId) {
   const ann = (parentDoc?.annotations ?? []).find((a) => a.id === anchor?.annotationId);
   const text = padForThread(pad, threadId)?.text ?? "";
   const given = ann?.originalText ?? ann?.selectedText ?? "";
-  const pipe = pipeState(routine, { text, given, at: routine.at, before: routine.before });
+  const pipe = pipeState(routine, { text, given, at: routine.at, before: routine.before, keep: routine.keep });
+  // A step being worked in a thread of its own (a call): its answer waits for what that thread gives.
+  if (pipe.matched) {
+    const calls = openCalls(pad, threadId, routine, text);
+    pipe.steps = pipe.steps.map((st) => {
+      if (calls[st.index]) return { ...st, call: calls[st.index] };
+      // A call that gave nothing back (backed out of, set aside): the input it started from is not the answer.
+      if (st.state === "open" && st.answer && routine.seeded?.[st.index] === st.answer) return { ...st, answer: "" };
+      return st;
+    });
+  }
   return {
     routine,
     view: viewById(thread.view) ? thread.view : preferredView(routine).id,
@@ -2374,12 +2384,65 @@ export function passRoutineStep(pad, { threadId, index, answer } = {}, { now, ma
   const doc = thread?.routine ? padForThread(pad, threadId) : null;
   if (!doc) return pad;
   const r = thread.routine;
-  const next = passStep(r, { text: doc.text ?? "", at: r.at, before: r.before }, index, answer);
+  const next = passStep(r, { text: doc.text ?? "", at: r.at, before: r.before, keep: r.keep }, index, answer);
   if (!next) return pad;
-  const same = next.text === (doc.text ?? "") && next.at === r.at && JSON.stringify(next.before) === JSON.stringify(r.before ?? {});
+  const same = next.text === (doc.text ?? "") && next.at === r.at && JSON.stringify(next.before) === JSON.stringify(r.before ?? {}) && JSON.stringify(next.keep) === JSON.stringify(r.keep ?? []);
   if (same) return pad;
   let out = next.text === (doc.text ?? "") ? pad : setPadText(pad, { padLocator: threadId, text: next.text }, { now, makeId });
-  out = withThreads(out, patchThreadById(out.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, at: next.at, before: next.before } })), { now });
+  out = withThreads(out, patchThreadById(out.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, at: next.at, before: next.before, keep: next.keep } })), { now });
+  return out;
+}
+
+/**
+ * A step calls a routine, or a plain thread, to do its work (Miguel, 2026-12-05: a step in a routine "should operate
+ * as any other routine and allow recursive calls or calls to other functions"). It is a drill on a span, as any
+ * breakdown is: the span is the open step's answer so far, or, with nothing written, what the step works on, written
+ * in as where the answer starts. A thread opens on that span (with `steps`, running them); its result replaces the
+ * span when it resolves, so what the call gives is the step's answer, which the person then passes. Returns
+ * `{ pad, frame }`; the same pad and no frame when the step is not the open one, is a choice, or has nothing to work on.
+ */
+export function callFromStep(pad, { threadId, index, steps = null } = {}, { now, makeId } = {}) {
+  const none = { pad, frame: null };
+  const at = routineAt(pad, threadId);
+  const step = at?.pipe?.matched ? at.pipe.steps[index] : null;
+  if (!step || step.state !== "open" || step.options.length || step.call) return none;
+  const seed = (step.answer || step.takes.map((t) => t.text.trim()).filter(Boolean).join("\n\n")).trim();
+  if (!seed) return none;
+  const routine = findThreadById(pad, threadId).routine;
+  let next = step.answer === seed ? pad : setPadText(pad, { padLocator: threadId, text: setAnswer(padForThread(pad, threadId).text ?? "", routine.steps, index, seed) }, { now, makeId });
+  const text = padForThread(next, threadId)?.text ?? "";
+  const range = answerRange(text, routine.steps, index);
+  if (!range) return none;
+  const made = drillIntoSpan(next, {
+    parentThreadId: threadId,
+    title: step.prompt,
+    selectionStart: range.start,
+    selectionEnd: range.end,
+    selectedText: text.slice(range.start, range.end),
+  }, { now, makeId });
+  if (!made.frame) return none;
+  next = Array.isArray(steps) && steps.length ? writeStepsInto(made.pad, { threadId: made.frame.id, steps }, { now, makeId }) : made.pad;
+  // What was written in for the call to start from is the step's input, not an answer: remembered, so that if the
+  // call is backed out of or set aside the step is not left holding its own input as its output.
+  if (step.answer !== seed) {
+    next = withThreads(next, patchThreadById(next.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, seeded: { ...(t.routine.seeded ?? {}), [index]: seed } } })), { now });
+  }
+  return { pad: next, frame: made.frame };
+}
+
+/** The open calls of a routine thread, by the step each is working: `{ [index]: { threadId, title } }`. */
+function openCalls(pad, threadId, routine, text) {
+  const doc = padForThread(pad, threadId);
+  const out = {};
+  for (const d of drillThreadsAt(pad, threadId)) {
+    if (d.completed || d.disposition) continue;
+    const ann = (doc?.annotations ?? []).find((a) => a.id === d.annotationId);
+    if (!ann) continue;
+    for (let i = 0; i < routine.steps.length; i += 1) {
+      const r = answerRange(text, routine.steps, i);
+      if (r && ann.selectionStart >= r.start && ann.selectionStart < r.end) { out[i] = { threadId: d.threadId, title: d.title }; break; }
+    }
+  }
   return out;
 }
 
@@ -2396,7 +2459,9 @@ export function setRoutineAnswer(pad, { threadId, index, answer } = {}, { now, m
   const thread = findThreadById(pad, threadId);
   const doc = thread?.routine ? padForThread(pad, threadId) : null;
   if (!doc) return pad;
-  if (pipeState(thread.routine, { text: doc.text ?? "", at: thread.routine.at }).at !== index) return pad;
+  if (pipeState(thread.routine, { text: doc.text ?? "", at: thread.routine.at, keep: thread.routine.keep }).at !== index) return pad;
+  // A step being worked in a thread of its own takes its answer from there.
+  if (routineAt(pad, threadId)?.pipe?.steps?.[index]?.call) return pad;
   const text = setAnswer(doc.text ?? "", thread.routine.steps, index, answer);
   if (text === (doc.text ?? "")) return pad;
   return setPadText(pad, { padLocator: threadId, text }, { now, makeId });
