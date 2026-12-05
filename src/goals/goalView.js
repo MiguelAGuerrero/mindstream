@@ -6,7 +6,7 @@
 // "routine". Pure.
 // ---------------------------------------------------------------------------
 import { library } from "../engine/library";
-import { bindingsOf, callInto, callIO, eachPlace, isRef, outOf, place, readRoutine, readRun, view, visibleValue } from "../engine/run";
+import { bindingsOf, callInto, callIO, eachPlace, heldBy, isRef, outOf, place, readRoutine, readRun, routesOf, slotOf, view, visibleValue } from "../engine/run";
 import { runnerView } from "../engine/runView";
 import { nameKey } from "../engine/values";
 import { phrase, stepParts, stepText } from "./phrases";
@@ -34,6 +34,9 @@ function callStarts(data, item) {
  * The goal's run where it stands, for the screen: `step` (`kind`: "step", a question to answer; "part", a way of working
  * to begin; "each", a block it goes through; "wait"), its words with what was given filled in, `startsFrom` and
  * `endsWith` as phrases, the `field` to answer in, the `path` of where it is, and what the buttons do. Null for no run.
+ *
+ * Revision 79: a decision's `field` carries its `options` (what is chosen from: words, or the ways of working each
+ * leads to, by name); the row after a decision whose options are ways of working is the one chosen, a part to begin.
  */
 export function goalStep(data, runId) {
   const v = runnerView(data, runId);
@@ -72,7 +75,10 @@ export function goalStep(data, runId) {
     return e ? e.items : [];
   };
   // A list: one the run goes through, or a step marked as giving several (Goals slice 6).
-  const field = giving ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list || item?.list === true, text: giving.text, items: giving.items?.length ? giving.items : givenAt(item, giving.name) } : null;
+  const options = item?.expects === "decide" && Array.isArray(item.options) ? item.options.filter((o) => typeof o === "string" && o.trim()) : [];
+  const field = giving
+    ? { name: giving.name, label: capital(phrase(giving.name)), list: !!giving.list || item?.list === true, text: giving.text, items: giving.items?.length ? giving.items : givenAt(item, giving.name), ...(options.length > 1 && { options }) }
+    : null;
   /**
    * Revision 64: a step's words with what it reads filled in — one value as its words, quoted; a list of several as its
    * phrase, with the list itself shown under the question (`lists`), never "A, B and C" inside a sentence.
@@ -93,11 +99,14 @@ export function goalStep(data, runId) {
   let step;
   let startsFrom = [];
   let endsWith = [];
-  const target = isRef(item) ? readRoutine(data, item.ref) : undefined;
+  // The way of working a row runs: the one it names, or (after a decision) the one chosen there.
+  const held = slotOf(item) ? heldBy(data, run, frames, item) : undefined;
+  const target = isRef(item) ? readRoutine(data, item.ref) : held && "routine" in held ? readRoutine(data, held.routine) : undefined;
   if (v.step.kind === "routine" && target?.named) {
     step = { kind: "part", itemId: item.id, text: target.words, about: aboutOf(target.words) };
-    startsFrom = uniq(callStarts(data, item));
-    endsWith = uniq(callIO(data, item.ref).gives.map((n) => phrase(n)));
+    // (A way of working chosen at a decision starts from the routine's own values, said as the caller named them.)
+    startsFrom = uniq(held ? callIO(data, target.id).asks.map((n) => said(n)) : callStarts(data, item));
+    endsWith = uniq(callIO(data, target.id).gives.map((n) => phrase(n)));
   } else if (v.step.kind === "routine" && target?.each) {
     const inner = target.items.map((i) => (isRef(i) ? readRoutine(data, i.ref)?.words : stepText(i.text ?? ""))).filter(Boolean);
     step = { kind: "each", itemId: item.id, text: `For each of ${phrase(target.each.list)}: ${inner.join(", ")}` };
@@ -170,10 +179,16 @@ export function goalPlan(data, routineId, runId) {
   const hereAt = top && top.seq === routineId ? s.items.findIndex((i) => i.id === top.at) : -1;
   const mark = (row, i) => (hereAt < 0 ? row : { ...row, ...(i === hereAt && { here: true }), ...(i < hereAt && { done: true }) });
   // (`itemId`: which step of the routine the row is, for the unit's outline.)
-  return s.items.map((i, n) => ({ itemId: i.id, ...rowOf(data, i, n, mark) }));
+  return s.items.map((i, n) => ({ itemId: i.id, ...rowOf(data, i, n, mark, s) }));
 }
-function rowOf(data, i, n, mark) {
+function rowOf(data, i, n, mark, s) {
   {
+    // Revision 79: the row after a decision is one of the ways of working the decision chooses between.
+    const slot = slotOf(i);
+    if (slot) {
+      const routes = routesOf(s.items.find((x) => routesOf(x) && nameKey(outOf(x) ?? "") === nameKey(slot)))?.options ?? [];
+      return mark({ kind: "part", text: routes.length ? routes.join(", or ") : capital(phrase(slot)), about: "" }, n);
+    }
     if (!isRef(i)) return mark({ kind: i.wait !== undefined ? "wait" : "step", text: stepText(i.text ?? i.wait ?? "") }, n);
     const t = readRoutine(data, i.ref);
     if (t?.named) return mark({ kind: "part", text: t.words, about: aboutOf(t.words) }, n);

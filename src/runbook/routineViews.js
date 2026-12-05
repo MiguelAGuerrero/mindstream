@@ -4,7 +4,7 @@
 // picker and the routine editor draw. They read through the engine's own
 // selectors (`planView`, places) and routineMeta.js, and never write.
 // ---------------------------------------------------------------------------
-import { callIO, isRef, outOf, openRuns, readRoutine } from "../engine/run";
+import { callIO, isRef, outOf, openRuns, readRoutine, routesOf, slotOf } from "../engine/run";
 import { nameKey, namesIn } from "../engine/values";
 import { readTyped } from "../goals/vocabulary";
 import { chipLabel } from "../goals/phrases";
@@ -101,7 +101,16 @@ function rowIO(view, item, r) {
     return { gives: [], reads: r?.each ? [r.each.list] : [] };
   }
   const o = outOf(item);
-  return { gives: o ? [o] : [], reads: namesIn(item.text ?? item.wait ?? "").map((x) => x.name) };
+  const reads = namesIn(item.text ?? item.wait ?? "").map((x) => x.name);
+  // Revision 79: a row that runs the routine a decision chose reads what any of those routines takes, and gives what
+  // every one of them gives (the output they share).
+  const slot = slotOf(item);
+  const routes = slot && r?.seq ? routesOf((readRoutine(view, r.seq)?.items ?? []).find((i) => routesOf(i) && nameKey(outOf(i) ?? "") === nameKey(slot)))?.routes : undefined;
+  if (routes?.length) {
+    const ios = routes.map((id) => callIO(view, id));
+    return { gives: ios[0].gives.filter((g) => ios.every((io) => io.gives.some((x) => nameKey(x) === nameKey(g)))), reads: uniq([...reads, ...ios.flatMap((io) => io.asks)]) };
+  }
+  return { gives: o ? [o] : [], reads };
 }
 
 /**

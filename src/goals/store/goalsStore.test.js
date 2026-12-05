@@ -141,12 +141,14 @@ describe("a goal", () => {
     const first = goalStep(rb.data, p.runId);
     expect(first.step.text).toMatch(/“A fitness certification”/);
     expect(partsAt(goals.goals, g.id, v.key)).toMatchObject([{ id: p.id, status: "open", way: "Find the real question" }]);
-    // Walk it: the smaller questions, then the one worth answering.
+    // Walk it: every question the aim raises, then four steps that work one of them into the question to answer.
     rb.typeValue({ runId: p.runId, item: first.step.itemId, name: first.field.name, text: "which pays\nwhich is respected", items: ["which pays", "which is respected"] });
     rb.nextStep({ runId: p.runId });
-    const second = goalStep(rb.data, p.runId);
-    rb.typeValue({ runId: p.runId, item: second.step.itemId, name: second.field.name, text: "Which certification is worth the money" });
-    rb.nextStep({ runId: p.runId });
+    for (const words of ["which pays", "How does each pay back its cost", "choosing one this month", "Which certification is worth the money"]) {
+      const at = goalStep(rb.data, p.runId);
+      rb.typeValue({ runId: p.runId, item: at.step.itemId, name: at.field.name, text: words });
+      rb.nextStep({ runId: p.runId });
+    }
     expect(readRun(rb.data, p.runId).endedAt).toBeTruthy();
     expect(goals.finishGoal({ id: p.id }).ok).toBe(true);
     expect(partsAt(goals.goals, g.id, v.key)[0].gave).toBe("Which certification is worth the money");

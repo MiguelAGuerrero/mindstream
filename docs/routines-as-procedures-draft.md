@@ -1,6 +1,6 @@
 # Routines as procedures: a draft rewrite
 
-Draft for Miguel. Nothing here is built. It proposes new steps for the 30 library routines (`src/engine/libraryContent.ts`) and the 5 starters (`src/runbook/starters.js`), following Revision 79 and the model of Doubt in `SHIPPED_MOVES`.
+Draft for Miguel. **Built since (2026-12-05):** the starters, and the library as rewritten in `src/engine/libraryContent.ts` (roadmap Revision 79); where the two differ, the code is what ships. As drafted, nothing here was built. It proposes new steps for the 30 library routines (`src/engine/libraryContent.ts`) and the 5 starters (`src/runbook/starters.js`), following Revision 79 and the model of Doubt in `SHIPPED_MOVES`.
 
 ## What changed in general
 
