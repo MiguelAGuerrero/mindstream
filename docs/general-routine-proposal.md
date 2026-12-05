@@ -1,6 +1,15 @@
-# The general routine: one loop for working any problem, at any depth
+# The general routine: one recursive unit, seen through lenses
 
-**Status:** proposal, 2026-12-04. Follows `docs/convergence-proposal.md` (Revision 80). Built up in conversation with Miguel from the Gatorade jug report; grounded in three research passes (§8). **Decided by Miguel:** this is the general routine he is after; the prediction step stays, because inquiry needs a reflection step that keeps the person engaged with the method. After a fresh review (§10): EXPECT is asked on every pass, pre-filled from the last; review points 2 to 5 are adopted (two families of what is in the way, the added kinds, closing a whole tree, no same-question copies, card fields). Everything else here is proposed.
+**Status:** proposal, rewritten 2026-12-05. Follows `docs/convergence-proposal.md` (Revision 80). Built up in conversation with Miguel from the Gatorade jug report, three research passes and a source check (§8), a fresh review with persona runs (§10), and two tap-through mocks.
+
+**Decided by Miguel, in order:**
+1. This is the general routine he is after, with a prediction step: inquiry needs reflection that keeps the person engaged with the method, and that engagement is how they decide what to keep.
+2. The prediction is asked every pass, pre-filled from the last (and not pre-filled when something has come back since; mock v2).
+3. It must read as a **procedure that leads, not a toolbox the person steers**: decisions are held off and embedded as steps that produce work, worked in order when the procedure reaches them; judgment comes at points of integration.
+4. A goal is **a chain of operations from input to output; any operation can produce work, which is a call to a strategy (a routine) that runs the same routine one level down** and returns its output as evidence. Structurally it is inquiry (aim, means, hypothesis, experiment, evaluation, refinement), and computationally map, fold and reduce. If a step produces nothing, there is nothing to fold or break down.
+5. **Lenses:** the structure stays the same at every level (the recursive invariant); a lens only sets the language, and different lenses can be borrowed at any point to make the work legible.
+
+Everything else is proposed. Sections 3 to 7 of the earlier version (kinds of stuck, verdict chips, a menu of changes) are replaced by this one; their findings are kept in §9 and §10.
 
 ## 1. The problem it solves
 
@@ -13,118 +22,98 @@ A goal today runs a fixed skeleton (`goal-make` and the ways it calls, `src/engi
 - **Integration exists for Find and Decide** (`way-together`, `way-fit`, `way-choose`) **but not for Make**; reorientation and re-strategy happen only at the end of a skeleton or on a separate screen.
 - **Depth is hidden.** A call replaces the screen, so "how did I get here?" has no answer.
 
-## 2. The idea in one paragraph
+## 2. The unit
 
-There is one general routine, the same at every level: orient, say what is in the way, expect, work, compare, decide. What is in the way, by its kind, opens a sub-problem that runs the same routine one level down and returns one line. Each pass produces a line that either moves the problem toward done or prompts a pivot. The routine is fixed; *how* a person finds out, chooses or tries is their own strategy, which they shape by using it and can keep.
-
-## 3. The routine
-
-Every level is a card. Its header always says where the person is:
+Everything is one unit, the same at every depth:
 
 ```
-Goal › What will it look like? › What styles do I like?      the path (about 3 deep at most)
-FOR:        unblocks "What will it look like?"
-DONE WHEN:  I can name 2–3 things I like
-WORKING ON: Find out · pass 2
+investigate(aim, input):
+ 1 AIM        What must this give, and how will I know it's enough?        goal · done-when
+ 2 MEANS      How I'll go about it: a strategy, which is a routine          (mine or the library's)
+ 3 GUESS      What I expect it to give                                     hypothesis
+ 4 RUN        The means, step by step                                      experiment
+              a step that produces a list → each item is investigate(item)     map (recursion)
+              or, if the means says so, each item worked in turn on one thing  fold
+              a step that produces nothing → nothing to map; go on
+              stops happen here, each with "next I will…"
+ 5 EVIDENCE   What came back, item by item, beside the guess
+ 6 WEIGH      All of it, against the aim and the guess → one line            reduce · evaluation
+ 7 REFINE     leftovers → back to 4 for them                                refinement
+              the aim was off → rewrite 1 (the old one kept)
+              the means didn't serve → swap 2
+              otherwise → return the line
+goal = investigate → investigate → …   each one's line is the next one's input
 ```
 
-A card holds these fields (review point 5): its question; what it is for (the parent step it unblocks); DONE WHEN; limits, if any (time, money, a date); the kind of work it is; and, per pass, the expectation, the line produced, the verdict, and a resume line if it stopped.
+**The recursive invariant.** Every unit has these seven slots in this order. Every piece of work a unit produces is a unit of the same type. Every unit returns one line, which its parent receives as evidence. A framing, lens or screen may change the words; it may never change this.
 
-The loop at a card:
+## 3. Rules
 
-```
-1 ORIENT      What am I answering, what is it for, what counts as done? Any limits?   (asked once, editable)
-2 IN THE WAY  nothing → answer it
-              Work: opens one card one level down, FOR this step, only for a different question (review point 4)
-                I don't know            → Find out
-                I can't choose          → Choose
-                I haven't tried it      → Try it
-                I need to practise      → Practise
-                Something else…         → a card in my own words
-              In place: no card opens; this card stops, with a resume line
-                I'm waiting on someone or something → Wait
-                I just need to do it    → Do it
-              (a card's own kind is its work: at a Choose card, "I can't choose" is the card itself, not a copy of it)
-3 EXPECT      "I expect…"     every pass, pre-filled from the last pass; confirm or change it
-4 WORK        the person's strategy for this kind → one line
-5 COMPARE + DECIDE   one row of taps (review point 1); words only when surprised
-              as expected   → settled: return the line up; the parent reviews it (in the spirit of an After Action Review: what I expected, what I got, why, so…)
-              surprised     → say what, then settled, go again, or a new question
-              closer        → go again (the normal day of practice: neither settled nor stuck)
-              didn't help   → go again, or change the problem (below)
-              new question  → work it one level down, or replace this question
-              after three "didn't help" in a row, the app asks: progress, or patching?
-   CHANGE THE PROBLEM (review point 2: moves on the problem, offered beside the pivots, at any DECIDE)
-              Break it down    → this step becomes several cards in order
-              Simpler first    → a simpler or related problem, worked first, beside it
-              Reframe          → replace the question; the old one kept as "was: …"
-              Change strategy  → a different way of doing this kind of work
-              Change "done"    → edit DONE WHEN
-              Set aside        → the card and everything under it, one Undo (review point 3)
-END           at the top, DONE WHEN is met → the final line lands in the pad; look back; keep the method if wanted
-```
+1. **No menus.** A judgment is either a step's content ("what would I need to know?" → a list) or happens at WEIGH and REFINE, the only places the person decides anything, and always shown.
+2. **Recursion only where work appears.** A list item opens a unit; a step that produces nothing opens nothing (Soar: no impasse, no substate).
+3. **A small unit shrinks to *guess → result*.** All seven slots appear only when its run produces work.
+4. **Map or fold is set by the means, not chosen at run time.** "Read each source" maps; "apply each fix to the draft" folds.
+5. **WEIGH always runs, over nothing if need be,** so nothing is skipped silently. The only loop is leftovers back to RUN, and it is shown.
+6. **A unit exists only for its parent.** It opens knowing what it is for; if the parent's step is answered another way, reframed or set aside, the unit is set aside with it in the same write, one Undo for the tree (the lifecycle rule; roadmap D15).
+7. **Stops keep context.** Every stop leaves "next I will… (when, where)"; Home shows one row per goal, with the deepest open unit, its path and the resume line, unchanged on return.
+8. **The path is always visible;** past about three levels the app suggests weighing up rather than going deeper (an inference, not a measured limit).
+9. **Expectations are rewritten when evidence arrives,** not carried over (mock v2).
 
-Rules:
+## 4. Means are the person's
 
-1. **One question, one box, one line out.** A card's output is the line its last DECIDE returns.
-2. **A child exists only to unblock its parent's step.** It opens knowing what it is for and what counts as done. If the parent's step is answered another way, reframed or set aside, the child is no longer needed: it is set aside with it in the same write, with one Undo for the whole tree, never deleted (the lifecycle rule in `CLAUDE.md`). Home shows one row per goal: the deepest open card and its path under it, ended from there.
-3. **A routine branches only on a choice the person makes.** The sequence never branches on an empty box. What is in the way, and the verdict, are choices made at a step, not branches written in advance.
-4. **A step stays open until it is answered.** Several passes, and several sub-problems, can sit under one step in order. That is how iteration shows.
-5. **Between cards, values pass by position; inside a strategy, steps keep names.** A card sees its parent's question and every line above it in the outline; a strategy's own steps still name what they give, so the engine's signatures keep working inside it. "I'm not sure yet" offers strategies by the kind of work, not by value type.
-6. **Every stop leaves a resume line**: "Next I will… (when, where)". A stopped card is *incubating*, listed on Home under its path, and on return shows the goal, the path, the last line and the note, unchanged.
-7. **The path is always visible.** Past about three levels, the app suggests going up or reframing rather than going deeper. (Three is an inference: Cowan's limit concerns items held in attention, not how deeply goals nest.)
+A means is a routine. The library supplies defaults; a person keeps, changes or writes their own ("my Find out" can be just "look on Etsy"). REFINE can swap a means mid-goal; the look back at the end offers to keep what was changed. The fixed parts are the seven slots and the rules; the means are personal.
 
-## 4. What is fixed and what is the person's
+## 5. Lenses
 
-- **Fixed (the method):** the loop, the kinds of stuck, the card header, EXPECT and COMPARE, the control check, the pivots, the resume line.
-- **The person's (strategies):** what *Find out*, *Choose*, *Try it* and the rest actually do for them. "My Find out" can be four steps (guess, where, look, what I saw) or one ("look on Etsy"). The shipped library becomes the default strategies.
-- **How strategies are shaped:** by use. A skipped or changed step in a pass is noted; after a pattern, the app offers "keep this as how I find things out" (Revision 76's keep-as-a-way, applied per kind). They can also be written out ahead.
-- **Why the reflection is fixed:** EXPECT, COMPARE and the control check keep the person engaged with the method. That engagement is how they decide what is working, what to keep, and whether to keep it in the app or in their own head (Miguel).
+A lens is a vocabulary laid over the seven slots: a view of the unit in words (Revision 79: a routine knows nothing of presentation; views are defined elsewhere).
 
-## 5. A routine is a script; a goal is a session
+| Slot | Investigation | Workshop | Dialogue | Expedition | Kata |
+|---|---|---|---|---|---|
+| Aim | question · what would settle it | brief · what "good" means | what I'm asking | destination | target condition |
+| Means | method | approach | line of reasoning | route | plan for the next experiment |
+| Guess | hypothesis | intent | my position | expected arrival | I expect… |
+| Run | experiment → sub-inquiries | studies, sketches → sub-pieces | reasons, objections → sub-questions | scouting, detours → sub-legs | experiments → obstacles |
+| Evidence | findings | what the work shows | what each settled | field notes | what happened |
+| Weigh | conclusion | crit | synthesis | reckoning | what I learned |
+| Refine | revise hypothesis or question | revise, or rethink the brief | follow-up, reframe | re-route | next target |
 
-A routine is turns of the loop written down ahead (the old Make skeleton: look → need → rough → good enough). A goal in progress is the loop run turn by turn. Keeping a way of working is saving part of a session as a script. Both run on the same card.
+Proposed defaults: each unit starts in the lens that suits its work (make → Workshop, find → Investigation, decide → Dialogue, learn → Kata); the person can switch any unit's lens with a tap; only words change; the slots keep their order and position, so the shape is recognisable through any lens. A contract lens (precondition, call, postcondition, retry) suits the Routines editor's technical view, not Goals.
 
-## 6. The jug through it
+## 6. The essay through it
 
 ```
-Decorate my Gatorade jug                      DONE WHEN: it's mine and survives the gym
-1. What will it look like?                     IN THE WAY: I don't know → Find out
-   └ What styles do I like?                    FOR: step 1 · DONE WHEN: 2–3 things I like
-       EXPECT  Etsy will have a few I like
-       WORK    (my Find out: just look on Etsy) ⏸ stop · resume: "after the gym, browse 'custom gallon jug'"
-       COMPARE more than I expected; settled
-       → "neon drips, name decals, matte"
-   COMPARE (back at 1) three things, not a look → IN THE WAY: I can't choose → Choose
-       → "matte black, neon green drip, my name"   settled ✔
-2. What do I need?                             IN THE WAY: I can't choose (paint or vinyl)
-   └ Paint or vinyl?   IN THE WAY: I don't know if paint chips → Try it
-       EXPECT  paint will hold   ·  WORK paint the cap ⏸  ·  COMPARE chipped after one wash: surprise
-       → "paint chips; vinyl for the base"
-   → "black vinyl sleeve, green pen for the drip, name decal" ✔
-3. Make a rough one        Try it ⏸ → "done; drip uneven"
-4. Is it good enough?      COMPARE against DONE WHEN: not yet → Try it (stencil) → "yes"
-END  "Matte black, neon drip, my name. Survives the gym."   look back: keep "my Find out = look on Etsy"? yes
+investigate("Does remote work make teams worse?")                         lens: Investigation
+ AIM     1,500 words my class can't easily dismiss · by Friday
+ MEANS   my essay method: gather → shape → draft → review
+ GUESS   "Worse for new people, fine for experienced teams"
+ RUN
+  ├ investigate("What would I need to know?")                              → 4 unknowns (map)
+  │   ├ investigate("Does it slow onboarding?")  guess yes · look ⏸ → "two studies, slower ramp-up"
+  │   ├ … three more, some just guess → result
+  │   WEIGH → "worse for onboarding; neutral on output; unclear on trust"   LEFTOVER: trust
+  │   REFINE → trust back into RUN → "trust drops without in-person time"
+  ├ investigate("Shape it")     claims → support and objection each → WEIGH → thesis + gaps
+  ├ investigate("Draft it")     lens: Workshop · write ⏸ → "rough draft; trust section hardest"
+  └ investigate("Review it")    FOLD each problem over the draft → WEIGH against AIM
+ EVIDENCE   the four lines that came back
+ WEIGH      against the guess: sharper. "Remote work costs new people and trust, not output"
+ REFINE     nothing left over → done
 ```
 
-## 7. Where it meets what exists (to be checked by the review)
+The jug has the same shape: "What will it look like?" produces a find-out (Etsy ⏸) whose WEIGH gives the look; "What do I need?" produces the paint question, whose experiment (the cap ⏸) comes back as evidence for vinyl.
 
-| Today | Under this routine |
-|---|---|
-| `goal-look`, `goal-fix` (recursion by a list of "smaller ones first") | Default strategies for *Find out* and for fixing under *Try it*; the list becomes optional, not the way recursion starts. |
-| `way-question`, `way-guess`, `way-where`, `way-read`, `way-ask`, `way-count`, `way-try`, `way-together` | Candidate strategies for *Find out* (and `way-try` for *Try it*). `way-guess` overlaps EXPECT. |
-| `way-options`, `way-try-on`, `way-choose`, `way-weak` | Candidate strategies for *Choose*. |
-| `way-shape`, `way-rough`, `way-fresh`, `way-better`, `way-sketch`, `way-done` | Make strategies; `way-fresh` overlaps COMPARE; `way-done` overlaps the END check against DONE WHEN. |
-| `way-plain`, `way-fit`, `way-back`, `way-other-side`, `way-write` | Integration and checking strategies, usable at COMPARE or at a parent's review. |
-| `way-change` | The look back at END. |
-| `aim · revised`, `question · revised` | Reframe, available at any DECIDE, not only at the end. |
-| Goals' "Change how this goes" (`src/goals/change.js`) | Change strategy, as a pivot at DECIDE. |
-| `partOf` (a step worked as a goal of its own, Revision 70) | The mechanism a sub-problem card already has. |
-| ThinkPad drill and resolve | The same descend-and-return, in a pad (`docs/convergence-proposal.md`). |
+## 7. Where it meets what exists
+
+- **Engine:** `for each` is map; `for each` with `carry` is fold (`goal-fix` already folds a draft through fixes); `wait` is a stop; a call is a means. Missing: WEIGH as a required, visible step after every map; leftovers flowing back to RUN; a unit's seven slots as fields.
+- **Library:** most `way-*` routines become default means almost unchanged. `way-together`, `way-fit`, `way-choose` and `way-plain` are reducers (WEIGH strategies). `way-guess` folds into GUESS, `way-fresh` into the evidence of a draft, `way-done` into WEIGH against the aim. `goal-fix` and `goal-look` dissolve: the unit does their recursion. See §10 for the full fit.
+- **Goals today:** `partOf` (a step worked as a goal of its own) is the mechanism a sub-unit already has; Change how this goes (`src/goals/change.js`) becomes REFINE's swap of a means.
+- **ThinkPad:** drill and resolve is the same descend-and-return in a pad (`docs/convergence-proposal.md`).
 
 ## 8. Grounding
 
 Three research passes (2026-12-04; write-ups kept with the session, to be committed as reports with the final draft). The fields converge on the same loop:
+
+How the slots are grounded: AIM is TOTE's test and Toyota Kata's target; MEANS is the method of hierarchical task networks, kept apart from the task; GUESS is PDSA's prediction, Peirce's abduction, Popper's tentative theory; RUN is TOTE's operate and the experiment, a sub-unit is Soar's sub-goal; EVIDENCE is induction and Schön's back-talk; WEIGH is PDSA's study and the After Action Review, with Toulmin and Minto (the parent's answer is the "so what" of its evidence); REFINE is Popper's P1 → P2, Lakatos' progress or patching, Schön's reframing.
 
 - **Cognitive science and AI:** TOTE (Miller, Galanter & Pribram 1960); Newell & Simon's means-ends analysis; Soar's impasse-driven subgoaling (four impasse types: tie, conflict, constraint failure, no change; a substate ends when its impasse is resolved, or when a higher level makes it irrelevant; only its results survive, and chunking learns only from a resolution); Pólya (solve a simpler or related problem; look back); Schoenfeld (control and self-monitoring; "what am I doing, why, does it help?" is a paraphrase); ACT-R's dropped goal stack and Cowan's working-memory limit (show the path, limit depth); Altmann & Trafton (resume from cues set on leaving); hierarchical task networks (task apart from method).
 - **Inquiry and reflective practice:** Dewey's pattern of inquiry (five phases in the SEP's reading); Peirce's abduction, deduction, induction; Popper's P1 → tentative theory → error elimination → P2; Lakatos (progress or patching); Schön (reframing, the situation's back-talk); IBIS (question-rooted trees); Minto and Toulmin (a parent's answer as the "so what" of its children, with what would overturn it).
@@ -134,11 +123,12 @@ Three research passes (2026-12-04; write-ups kept with the session, to be commit
 
 ## 9. Open questions
 
-1. The six kinds of stuck: right set, right words?
-2. How strategies are offered and kept (by use, ahead, or both), and how a person sees and edits "my Find out".
-3. Where the card lives: in a pad (convergence proposal) or on Goals' page first.
-4. What happens to goals started on the old skeletons.
-5. The depth nudge: about three levels is an inference, not a measured limit.
+1. The plain slot labels that stay constant under any lens (proposed: *aim, how, I expect, doing, came back, so, next*).
+2. How a person sees, keeps and edits their own means.
+3. Where a unit lives: in a pad (convergence proposal) or on Goals' page first.
+4. Goals started on the old skeletons keep running as they are (proposed).
+5. The depth nudge: about three levels is an inference.
+6. What carries over from the earlier version: the review's findings on typing cost (36 entries for the jug in mock v2), Home rows, the stale-expectation rule, and the card fields, all of which still apply to the unit.
 
 ## 10. Fresh review (2026-12-04)
 
