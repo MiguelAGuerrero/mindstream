@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { copyFromLibrary, copyOwned, keepCopy, library } from './library';
-import { editRoutine, Env, isRef, readRoutine, routineNamed, runVerb } from './run';
+import { editRoutine, Env, isRef, readRoutine, routesOf, routineNamed, runVerb } from './run';
 import { Data, emptyData, Id } from './types';
 
 let n = 0;
@@ -16,12 +16,12 @@ beforeEach(() => {
   n = 0;
 });
 const env = (): Env => ({ now: '2026-12-02T10:00:00.000Z', id: () => `k${++n}` });
-/** Every routine reachable from `id` (itself first), by following its rows. */
+/** Every routine reachable from `id` (itself first), by following its rows and what its decisions lead to. */
 function reach(d: Data, id: Id, seen = new Set<Id>()): Id[] {
   if (seen.has(id)) return [];
   seen.add(id);
   const s = readRoutine(d, id);
-  return s ? [id, ...s.items.flatMap((i) => (isRef(i) ? reach(d, i.ref, seen) : []))] : [];
+  return s ? [id, ...s.items.flatMap((i) => (isRef(i) ? reach(d, i.ref, seen) : (routesOf(i)?.routes ?? []).flatMap((r) => reach(d, r, seen))))] : [];
 }
 const owned = () => {
   const c = copyOwned(emptyData(), library().data, 'goal-make', env(), 'goal-1');

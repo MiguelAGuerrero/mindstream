@@ -26,7 +26,7 @@ describe("the step a change is for", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);
     expect(readRoutine(d, t.seq).words).toBe("Shape it");
-    expect(t).toMatchObject({ way: "Shape it", text: "“a song” is for…" });
+    expect(t).toMatchObject({ way: "Shape it", text: "Name who “a song” is for" });
   });
 });
 
@@ -46,7 +46,7 @@ describe("the changes", () => {
     const r = applyChange(d, t, { kind: "skip" }, env());
     expect(r.ok).toBe(true);
     expect(readRoutine(r.data, t.seq).items.map((i) => i.text)).not.toContain(readRoutine(d, t.seq).items[0].text);
-    expect(goalStep(r.data, runId).step.text).toMatch(/^Things I’ve seen, heard or used/);
+    expect(goalStep(r.data, runId).step.text).toMatch(/^Say the one or two things “a song” must do/);
     expect(r.reach).toBe("now");
     expect(r.said).toBe("Skipped from now on, here and in every goal that uses “Shape it”.");
   });
@@ -111,9 +111,9 @@ describe("the preview", () => {
     const t = changeTarget(d, runId);
     const p = previewChange(d, t, { kind: "extra", text: "What would she hum along to?", type: "finding" }, env());
     expect(p.slice(0, 3)).toEqual([
-      { text: "My aim is for…", here: true },
+      { text: "Name who my aim is for", here: true },
       { text: "What would she hum along to?", changed: true },
-      { text: "Things I’ve seen, heard or used that have something I want" },
+      { text: "Say the one or two things my aim must do for who it’s for to be done enough" },
     ]);
   });
 });

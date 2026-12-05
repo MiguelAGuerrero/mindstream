@@ -15,7 +15,7 @@
  */
 import { fromBackup } from './backup';
 import { LIBRARY_BACKUP, LIBRARY_DEFS, LIBRARY_HEADINGS, LibraryDef } from './libraryContent';
-import { ANY_WORDS, callIO, editRoutine, eachWords, Env, Item, isRef, outOf, readRoutine, Result, routineNamed, slotOf } from './run';
+import { ANY_WORDS, callIO, editRoutine, eachWords, Env, Item, isRef, outOf, readRoutine, Result, routineNamed, routesOf, slotOf } from './run';
 import { fold } from './tags';
 import { Data, Id, Routine } from './types';
 import { nameKey, tidyName } from './values';
@@ -186,6 +186,17 @@ export function libraryPreview(id: Id, lib: Library = library()): PreviewRow[] {
   return out;
 }
 
+/**
+ * Revision 79: a decision step's routes carried into a copy — each routine an option leads to copied with it (`to`),
+ * and the option named as that copy is. A route that cannot be followed is left as it was. Any other item: as it is.
+ */
+function rerouted(i: Item, to: (ref: Id) => { id: Id; words: string } | undefined): Item {
+  const r = routesOf(i);
+  if (!r) return i;
+  const next = r.routes.map((ref) => to(ref));
+  return { ...i, routes: r.routes.map((ref, k) => next[k]?.id ?? ref), options: r.options.map((o, k) => next[k]?.words ?? o) } as unknown as Item;
+}
+
 /** What a copy did, for its notice: the routine copied (its name), and how many more it brought with it. */
 export interface Copied extends Result {
   /** The names of the routines it made, the one asked for first. */
@@ -200,11 +211,14 @@ function namesBrought(lib: Library, id: Id): string[] {
   const seen = new Set<Id>([id]);
   const walk = (x: Id) => {
     for (const i of readRoutine(lib.data, x)?.items ?? []) {
-      if (!isRef(i) || seen.has(i.ref)) continue;
-      seen.add(i.ref);
-      const s = readRoutine(lib.data, i.ref);
-      if (s?.named) out.push(s.words);
-      walk(i.ref);
+      // What it calls, and what a decision's options lead to.
+      for (const ref of isRef(i) ? [i.ref] : (routesOf(i)?.routes ?? [])) {
+        if (seen.has(ref)) continue;
+        seen.add(ref);
+        const s = readRoutine(lib.data, ref);
+        if (s?.named) out.push(s.words);
+        walk(ref);
+      }
     }
   };
   walk(id);
@@ -247,7 +261,7 @@ export function copyFromLibrary(data: Data, id: Id, env: Env, opts: { words?: st
     to.set(libId, made1);
     if (seq.named) made.push(made1.words);
     const items = seq.items.map((i: Item) => {
-      if (!isRef(i)) return { ...i, id: env.id() };
+      if (!isRef(i)) return rerouted({ ...i, id: env.id() } as Item, (r) => (readRoutine(lib.data, r) ? copy(r) : undefined));
       const target = copy(i.ref);
       const named = readRoutine(lib.data, i.ref)?.named;
       return { ...i, id: env.id(), ref: target.id, ...(named && { words: target.words }) };
@@ -282,7 +296,11 @@ export function copyOwned(data: Data, from: Data, id: Id, env: Env, owner: strin
     const seq = readRoutine(from, srcId)!;
     const made = env.id();
     to.set(srcId, made);
-    const items = seq.items.map((i: Item) => (isRef(i) && readRoutine(from, i.ref) ? { ...i, id: env.id(), ref: copy(i.ref) } : { ...i, id: env.id() }));
+    const items = seq.items.map((i: Item) =>
+      isRef(i) && readRoutine(from, i.ref)
+        ? { ...i, id: env.id(), ref: copy(i.ref) }
+        : rerouted({ ...i, id: env.id() } as Item, (r) => (readRoutine(from, r) ? { id: copy(r), words: readRoutine(from, r)!.words } : undefined)),
+    );
     const own = JSON.parse(JSON.stringify(from.routines[srcId])) as Routine;
     delete own.removedAt;
     delete own.draft;
@@ -358,7 +376,7 @@ export function keepCopy(data: Data, id: Id, env: Env, wordsIn: string): Copied 
     to.set(srcId, made1);
     if (seq.named) made.push(as);
     const items = seq.items.map((i: Item) => {
-      if (!isRef(i) || !readRoutine(data, i.ref)) return { ...i, id: env.id() };
+      if (!isRef(i) || !readRoutine(data, i.ref)) return rerouted({ ...i, id: env.id() } as Item, (r) => (readRoutine(data, r) ? copy(r) : undefined));
       const target = copy(i.ref);
       const named = readRoutine(data, i.ref)?.named;
       return { ...i, id: env.id(), ref: target.id, ...(named && { words: target.words }) };
