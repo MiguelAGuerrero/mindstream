@@ -74,6 +74,7 @@ import { answerMove as answerMoveOnPad, removeMove as removeMoveOnPad } from "..
 import { buildPadSnapshot, normalizePadRecord } from "../domain/padPersistenceMapper";
 import { normalizeTagShortcuts, setTagShortcut, clearTagShortcut as clearTagShortcutInMap, withShippedMoves, movesOf, moveSteps } from "../domain/tagShortcuts";
 import { revisionHistory } from "../domain/revisionHistory";
+import { cleanSteps } from "../../handoff/steps.js";
 
 // ThinkPad's own copy of the per-tag shortcuts (Revision 29), in this browser.
 const SHORTCUTS_KEY = "mindstream.thinkpad.tagShortcuts";
@@ -560,14 +561,15 @@ export const usePadStore = defineStore("pad", {
     },
 
     /**
-     * The open step of the pipe in view calls a move, or a plain thread, to do its work: a thread opens on the step's
-     * answer (or on what it works on), and what it resolves to becomes that answer. Returns the thread, or null.
+     * The open step of the pipe in view calls a move, a routine from the library (its `steps`), or a plain thread, to
+     * do its work: a thread opens on the step's answer (or on what it works on), and what it resolves to becomes that
+     * answer. Returns the thread, or null.
      */
-    callFromStep({ index, move = null } = {}) {
+    callFromStep({ index, move = null, steps: given = null } = {}) {
       if (!this.currentPad) return null;
       const threadId = this.surfaceHead;
-      const steps = move ? moveSteps(this.tagShortcuts, move) : null;
-      if (move && !steps.length) return null;
+      const steps = move ? moveSteps(this.tagShortcuts, move) : Array.isArray(given) ? cleanSteps(given) : null;
+      if ((move || given) && !steps.length) return null;
       const now = nowIso();
       const { pad, frame } = callFromStepOnPad(this.currentPad, { threadId, index, steps }, { now, makeId });
       if (!frame) return null;

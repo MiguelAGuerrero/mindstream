@@ -10,11 +10,33 @@ const props = defineProps({
   pipe: { type: Object, required: true },
   /** Routines the open step can call to do its work: [{ id, label }]. A plain thread is always offered. */
   calls: { type: Array, default: () => [] },
+  /**
+   * The library's routines the open step can call: [{ id, label, about, steps }]. Listed in the step itself when
+   * "A routine…" is tapped; one tap on a row starts it, and closing the list starts nothing.
+   */
+  routines: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["draft", "pass", "text", "call", "open-call"]);
 // A step can call out when there is something to work on: what it has written so far, else what it takes.
 const canCall = (step) => step.state === "open" && !step.options.length && !step.call
   && !!((drafts[step.index] ?? "").trim() || step.takes.some((t) => (t.text ?? "").trim()));
+
+// The list of library routines, open under one step at a time, and what is typed to narrow it.
+const picking = ref(null);
+const find = ref("");
+const fold = (s) => String(s ?? "").toLowerCase();
+const found = computed(() => {
+  const q = fold(find.value).trim();
+  return q ? props.routines.filter((r) => fold(`${r.label} ${r.about}`).includes(q)) : props.routines;
+});
+function togglePick(step) {
+  picking.value = picking.value === step.index ? null : step.index;
+  find.value = "";
+}
+function callRoutine(step, r) {
+  picking.value = null;
+  emit("call", { index: step.index, move: null, steps: r.steps });
+}
 
 // A step passed earlier, opened again to change it; a locked step being read ahead.
 const editing = ref(null);
@@ -31,6 +53,7 @@ watch(() => props.pipe, (pipe) => {
     if (focused.value !== step.index && (drafts[step.index] ?? "").trim() !== step.answer && editing.value !== step.index) drafts[step.index] = step.answer;
   }
   if (editing.value != null && pipe?.steps?.[editing.value]?.state !== "done") editing.value = null;
+  if (picking.value != null && pipe?.steps?.[picking.value]?.state !== "open") picking.value = null;
 }, { immediate: true, deep: true });
 
 function onInput(step, event) {
@@ -118,7 +141,36 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
           <span class="pipe__label">Or work this step through</span>
           <div class="pipe__call-choices">
             <button v-for="c in calls" :key="c.id" type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: c.id })">{{ c.label }}</button>
+            <button
+              v-if="routines.length"
+              type="button"
+              class="pipe__btn pipe__btn--quiet"
+              :aria-expanded="picking === step.index"
+              @click="togglePick(step)"
+            >A routine…</button>
             <button type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: null })">A thread</button>
+          </div>
+          <!-- The library, listed here: a routine that is writing from start to finish. One tap starts it. -->
+          <div v-if="picking === step.index" class="pipe__pick" role="group" aria-label="Routines from the library">
+            <div class="pipe__pick-head">
+              <input
+                v-model="find"
+                class="pipe__find"
+                type="search"
+                placeholder="Find a routine"
+                aria-label="Find a routine"
+              />
+              <button type="button" class="pipe__btn pipe__btn--quiet" @click="togglePick(step)">Close</button>
+            </div>
+            <ul class="pipe__routines">
+              <li v-for="r in found" :key="r.id">
+                <button type="button" class="pipe__routine" @click="callRoutine(step, r)">
+                  <span class="pipe__routine-name">{{ r.label }}</span>
+                  <span v-if="r.about" class="pipe__routine-about">{{ r.about }}</span>
+                </button>
+              </li>
+            </ul>
+            <div v-if="!found.length" class="pipe__hint">No routine by that name. Only routines that are writing from start to finish are listed.</div>
           </div>
         </div>
         <div v-if="!step.call" class="pipe__actions">
@@ -329,6 +381,62 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.pipe__pick {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: var(--ms-border);
+  border-radius: 8px;
+}
+
+.pipe__pick-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pipe__find {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: var(--ms-border);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+.pipe__routines {
+  display: grid;
+  gap: 4px;
+  max-height: 46vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.pipe__routine {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  cursor: pointer;
+}
+
+.pipe__routine-about {
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .pipe__foot {
