@@ -83,6 +83,7 @@ export {
   setThreadView,
   setRoutineAnswer,
   passRoutineStep,
+  callFromStep,
   landReplyInto,
   hasLanded,
   withCaveats,

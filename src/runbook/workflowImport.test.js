@@ -78,9 +78,10 @@ describe("the starter routines", () => {
     const { data, report } = importWorkflows(emptyData(), [], makeEnv(), { starters: true });
     expect(report).toMatchObject({ found: 0, routines: 0, starters: STARTER_ROUTINES.length });
     expect(named(data).map((r) => r.words).sort()).toEqual(STARTER_ROUTINES.map((s) => s.label).sort());
-    const decisions = Object.values(data.routines).flatMap((r) => r.items ?? []).filter((i) => i.expects === "decide");
-    expect(decisions.length).toBeGreaterThan(0);
-    expect(decisions.every((i) => typeof i.out === "string")).toBe(true);
+    // Revision 79: no starter step is a decision without options; each says what it gives.
+    const items = Object.values(data.routines).flatMap((r) => r.items ?? []);
+    expect(items.some((i) => i.expects === "decide")).toBe(false);
+    expect(items.every((i) => typeof i.pipe?.gives === "string" && i.pipe.gives)).toBe(true);
   });
 
   it("are not brought in once seeded (they were deleted), nor beside workflows that were there", () => {
@@ -93,5 +94,18 @@ describe("reading one workflow", () => {
   it("needs an id; everything else has a default", () => {
     expect(readWorkflow({ steps: [] })).toBeNull();
     expect(readWorkflow({ id: "wf:x" })).toMatchObject({ label: "Untitled workflow", gap: "", version: 1, steps: [], uses: 0 });
+  });
+});
+
+describe("a starter keeps what each step gives and works on (Revision 79)", () => {
+  it("comes back out as a pipe: gives, takes and a choice from an earlier list", () => {
+    const { data } = importWorkflows(emptyData(), [], makeEnv(), { starters: true });
+    const id = Object.keys(data.routines).find((k) => readRoutine(data, k)?.named && readRoutine(data, k).words === "Disambiguate options");
+    const steps = routineSteps(data, id);
+    expect(steps.map((s) => s.gives)).toEqual(["The criteria", "The options", "The scores", "The contenders", "The worst cases", "What would reverse it", "The one to trial", "The trial"]);
+    expect(steps[0].takes).toEqual(["given"]);
+    expect(steps[6]).toMatchObject({ takes: [3, 4], optionsFrom: 3 });
+    for (const s of STARTER_ROUTINES) s.steps.forEach((st, i) => { for (const t of st.takes) expect(t === "given" || t < i).toBe(true); });
+    expect(STARTER_ROUTINES.map((s) => s.label)).toEqual(["Clarify the problem", "Disambiguate options", "Plan execution"]);
   });
 });

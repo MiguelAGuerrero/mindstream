@@ -235,14 +235,17 @@ export function routineSteps(data, routineId) {
     const words = itemWords(data, i);
     if (!String(words ?? "").trim()) continue; // dropped by cleanSteps: it takes no place in the list
     const read = typeof i.text === "string" ? namesIn(i.text) : [];
-    const takes = [...new Set(read.map((n) => (gave.has(n.key) ? gave.get(n.key) : GIVEN)))];
-    const gives = outOf(rec) ?? outOf(i);
+    // A step kept with its pipe (a starter, or a routine brought in with one) says these itself.
+    const pipe = rec.pipe && typeof rec.pipe === "object" ? rec.pipe : {};
+    const takes = Array.isArray(pipe.takes) ? pipe.takes : [...new Set(read.map((n) => (gave.has(n.key) ? gave.get(n.key) : GIVEN)))];
+    const gives = pipe.gives ?? outOf(rec) ?? outOf(i);
     steps.push({
       prompt: read.reduce((w, n) => w.split(`{${n.name}}`).join(n.name), words),
       produces: m.produces,
       ...(m.decide && { expects: DECIDE, ...(m.options.length && { options: m.options }) }),
       ...(gives && { gives }),
       ...(takes.length && { takes }),
+      ...(Number.isInteger(pipe.optionsFrom) && { optionsFrom: pipe.optionsFrom }),
     });
     if (gives) gave.set(nameKey(gives), steps.length - 1);
   }

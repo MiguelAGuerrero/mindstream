@@ -69,21 +69,42 @@ export function passed(routine, answers, at) {
   return k;
 }
 
+/** The earlier steps a step's answer is made from: what it takes, and the list it chooses from. */
+export function dependsOn(routine, index) {
+  const step = stepsOf(routine)[index];
+  const from = takesOf(routine, index).filter((t) => t !== GIVEN);
+  if (Number.isInteger(step?.optionsFrom) && step.optionsFrom >= 0 && step.optionsFrom < index) from.push(step.optionsFrom);
+  return [...new Set(from)];
+}
+
+/** Every later step whose answer depends on step `index`, directly or through another step. */
+export function dependents(routine, index) {
+  const n = stepsOf(routine).length;
+  const hit = new Set([index]);
+  for (let i = index + 1; i < n; i += 1) if (dependsOn(routine, i).some((t) => hit.has(t))) hit.add(i);
+  hit.delete(index);
+  return [...hit];
+}
+
+const keptOf = (keep, done, n) => [...new Set((Array.isArray(keep) ? keep : []).filter((i) => Number.isInteger(i) && i > done && i < n))];
+
 /**
  * The pipe as it stands: `{ matched, at, finished, steps, result }`. Each step is
  * `{ index, prompt, name, state: "done" | "open" | "locked", answer, before, takes: [{ label, text }], last, options }`.
  * `matched` is false when the text no longer holds the routine's headings (then there is nothing to show).
+ * A step past the open one is still done when its answer was kept through a change it did not depend on (`keep`).
  */
-export function pipeState(routine, { text = "", given = "", givenLabel = "The passage", at, before } = {}) {
+export function pipeState(routine, { text = "", given = "", givenLabel = "The passage", at, before, keep } = {}) {
   const steps = stepsOf(routine);
   const read = readRoutineText(text, steps);
   if (!steps.length || !read.matched) return { matched: false, at: 0, finished: false, steps: [], result: "" };
   const done = passed(routine, read.answers, at);
+  const kept = keptOf(keep, done, steps.length);
   const out = steps.map((step, index) => ({
     index,
     prompt: String(step.prompt ?? ""),
     name: givesName(step),
-    state: index < done ? "done" : index === done ? "open" : "locked",
+    state: index < done || kept.includes(index) ? "done" : index === done ? "open" : "locked",
     answer: read.answers[index] ?? "",
     before: String(before?.[index] ?? ""),
     takes: takesOf(routine, index).map((t) => (t === GIVEN
@@ -97,30 +118,43 @@ export function pipeState(routine, { text = "", given = "", givenLabel = "The pa
 }
 
 /**
- * Pass a step with an answer: `{ text, at, before }`, or null when it cannot be (no answer, a locked step, a text
- * that is not this routine). Passing the open step moves on by one. Passing an earlier step with a different answer
- * sets aside every later answer and makes the step after it the open one; with the same answer, nothing changes.
+ * Pass a step with an answer: `{ text, at, before, keep }`, or null when it cannot be (no answer, a locked step, a
+ * text that is not this routine). Passing the open step moves on to the next step that is not done. Passing a done
+ * step with a different answer blanks every answer that depended on it (a routine is a function: a changed input
+ * cannot keep its old output) and sets each aside as "last time"; answers that did not depend on it stay, and the
+ * first blanked step becomes the open one. With the same answer, nothing changes.
  */
-export function passStep(routine, { text = "", at, before } = {}, index, answer) {
+export function passStep(routine, { text = "", at, before, keep } = {}, index, answer) {
   const steps = stepsOf(routine);
+  const n = steps.length;
   const read = readRoutineText(text, steps);
   const next = String(answer ?? "").trim();
-  if (!read.matched || !Number.isInteger(index) || index < 0 || index >= steps.length || !next) return null;
+  if (!read.matched || !Number.isInteger(index) || index < 0 || index >= n || !next) return null;
   const done = passed(routine, read.answers, at);
-  if (index > done) return null;
+  const kept = keptOf(keep, done, n);
+  const isDone = (i) => i < done || kept.includes(i);
+  if (index !== done && !isDone(index)) return null;
   const answers = read.answers.slice();
-  const kept = { ...(before ?? {}) };
+  const set = { ...(before ?? {}) };
   if (index === done) {
     answers[index] = next;
-    delete kept[index];
-    return { text: writeRoutineText(steps, answers, read.before), at: done + 1, before: kept };
+    delete set[index];
+    let to = done + 1;
+    while (kept.includes(to)) to += 1;
+    return { text: writeRoutineText(steps, answers, read.before), at: to, before: set, keep: kept.filter((i) => i > to) };
   }
-  if (answers[index] === next) return { text, at: done, before: kept };
+  if (answers[index] === next) return { text, at: done, before: set, keep: kept };
   answers[index] = next;
-  delete kept[index];
-  for (let i = index + 1; i < steps.length; i += 1) {
-    if (answers[i]) kept[i] = answers[i];
+  delete set[index];
+  const blank = new Set(dependents(routine, index));
+  for (const i of blank) {
+    if (answers[i]) set[i] = answers[i];
     answers[i] = "";
   }
-  return { text: writeRoutineText(steps, answers, read.before), at: index + 1, before: kept };
+  const stillDone = (i) => isDone(i) && !blank.has(i);
+  let to = 0;
+  while (to < n && stillDone(to)) to += 1;
+  const nextKeep = [];
+  for (let i = to + 1; i < n; i += 1) if (stillDone(i)) nextKeep.push(i);
+  return { text: writeRoutineText(steps, answers, read.before), at: to, before: set, keep: nextKeep };
 }

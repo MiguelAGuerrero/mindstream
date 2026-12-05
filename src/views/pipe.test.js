@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSteps } from "../handoff/steps.js";
 import { writeRoutineText, readRoutineText } from "./routineText.js";
-import { givesName, takesOf, passed, pipeState, passStep, linesOf as _linesOf, optionsOf as _optionsOf } from "./pipe.js";
+import { givesName, takesOf, passed, pipeState, passStep, linesOf as _linesOf, optionsOf as _optionsOf, dependsOn, dependents } from "./pipe.js";
 
 const steps = cleanSteps([
   { prompt: "Strip it to the bare claim", gives: "The claim", takes: ["given"] },
@@ -145,5 +145,72 @@ describe("a choice from a list the person wrote (Revision 79)", () => {
     expect(pipe.steps[1].options).toEqual(["Stay", "Move out"]);
     state = passStep(routine, state, 1, "Move out");
     expect(pipeState(routine, state).steps[2].takes).toEqual([{ label: "The best", text: "Move out" }]);
+  });
+});
+
+// Miguel, 2026-12-05: "If changing any part in the step occurs, then all answers that depended on that input should
+// be blanked out, because we have to maintain a routine's representation as a function."
+describe("a changed step blanks what depended on it, and only that", () => {
+  // 0 the claim (given) · 1 the rival (from 0) · 2 the audience (given) · 3 the case (from 1) · 4 the piece (from 2, 3)
+  const routine = { given: true, steps: cleanSteps([
+    { prompt: "Say the claim", gives: "The claim", takes: ["given"] },
+    { prompt: "Say the rival", gives: "The rival", takes: [0] },
+    { prompt: "Say who it is for", gives: "The audience", takes: ["given"] },
+    { prompt: "Make the case", gives: "The case", takes: [1] },
+    { prompt: "Write the piece", gives: "The piece", takes: [2, 3] },
+  ]) };
+  const through = (answers) => {
+    let state = { text: writeRoutineText(routine.steps, []), at: 0 };
+    answers.forEach((a, i) => { state = passStep(routine, state, i, a); });
+    return state;
+  };
+  const answersOf = (state) => readRoutineText(state.text, routine.steps).answers;
+
+  it("knows what each step is made from, the list it chooses from included", () => {
+    expect(dependsOn(routine, 4)).toEqual([2, 3]);
+    expect(dependsOn(routine, 0)).toEqual([]);
+    expect(dependsOn({ steps: [{ prompt: "a" }, { prompt: "b" }, { prompt: "c", takes: [1], optionsFrom: 0 }] }, 2)).toEqual([1, 0]);
+    expect(dependents(routine, 1)).toEqual([3, 4]);
+    expect(dependents(routine, 2)).toEqual([4]);
+    expect(dependents(routine, 4)).toEqual([]);
+  });
+
+  it("blanks the answers made from the changed one, sets each aside as last time, and keeps the rest", () => {
+    const done = through(["c", "r", "a", "k", "p"]);
+    const next = passStep(routine, done, 1, "another rival");
+    expect(answersOf(next)).toEqual(["c", "another rival", "a", "", ""]);
+    expect(next.before).toEqual({ 3: "k", 4: "p" });
+    expect(next.at).toBe(3);
+    expect(pipeState(routine, next).finished).toBe(false);
+    expect(pipeState(routine, next).result).toBe("");
+  });
+
+  it("goes on past an answer that stood, to the next step that was blanked", () => {
+    const done = through(["c", "r", "a", "k", "p"]);
+    let next = passStep(routine, done, 0, "a new claim");
+    // The audience did not depend on the claim: it stands, though it now comes after the open step.
+    expect(answersOf(next)).toEqual(["a new claim", "", "a", "", ""]);
+    expect(next.at).toBe(1);
+    expect(next.keep).toEqual([2]);
+    expect(pipeState(routine, next).steps.map((s) => s.state)).toEqual(["done", "open", "done", "locked", "locked"]);
+    next = passStep(routine, next, 1, "r2");
+    expect(next.at).toBe(3);
+    expect(next.keep).toEqual([]);
+  });
+
+  it("lets an answer that stood be changed too, blanking what was made from it", () => {
+    let next = passStep(routine, through(["c", "r", "a", "k", "p"]), 0, "a new claim");
+    next = passStep(routine, next, 2, "a new audience");
+    expect(next.at).toBe(1);
+    expect(next.keep).toEqual([2]);
+    expect(answersOf(next)[2]).toBe("a new audience");
+    expect(passStep(routine, next, 3, "too early")).toBe(null);
+  });
+
+  it("changes nothing when the answer is the same", () => {
+    const done = through(["c", "r", "a", "k", "p"]);
+    const same = passStep(routine, done, 1, "r");
+    expect(same.text).toBe(done.text);
+    expect(same.at).toBe(5);
   });
 });

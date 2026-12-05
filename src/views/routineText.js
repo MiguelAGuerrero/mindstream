@@ -89,6 +89,40 @@ export function setAnswer(text, steps, index, answer) {
   return writeRoutineText(steps, answers, read.before);
 }
 
+/**
+ * Where a step's answer sits in the text: `{ start, end }` character offsets of the answer as written (trimmed), or
+ * null when the text is not this routine or the step has no answer.
+ */
+export function answerRange(text, steps, index) {
+  const source = typeof text === "string" ? text : "";
+  const read = readRoutineText(source, steps);
+  const answer = read.matched ? read.answers[index] : "";
+  if (!answer) return null;
+  const wanted = headed(steps);
+  const n = wanted.findIndex((w) => w.index === index);
+  if (n < 0) return null;
+  // Walk the headings in order, as the reader does, to the one this step is under.
+  let from = 0;
+  for (let k = 0; k <= n; k += 1) {
+    const lineStart = (() => {
+      let pos = from;
+      while (pos <= source.length) {
+        const nl = source.indexOf("\n", pos);
+        const line = source.slice(pos, nl < 0 ? source.length : nl);
+        if (/^\s*#/.test(line) && `# ${oneLine(line)}` === wanted[k].heading) return pos;
+        if (nl < 0) return -1;
+        pos = nl + 1;
+      }
+      return -1;
+    })();
+    if (lineStart < 0) return null;
+    const nl = source.indexOf("\n", lineStart);
+    from = nl < 0 ? source.length : nl + 1;
+  }
+  const start = source.indexOf(answer, from);
+  return start < 0 ? null : { start, end: start + answer.length };
+}
+
 /** The result of a routine worked in this text: its last step's answer ("" when there is none yet). */
 export function resultOf(text, steps) {
   const wanted = headed(steps);

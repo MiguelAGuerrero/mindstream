@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createPad, setPadText, padForThread, enterReflect, drillIntoSpan, writeStepsInto, addPendingSlot, applySlot,
-  routineAt, setThreadView, setRoutineAnswer, passRoutineStep,
+  routineAt, setThreadView, setRoutineAnswer, passRoutineStep, callFromStep, resolveThreadIntoParent, openItems, discardThread,
 } from "./thinkPadModel";
 import { buildPadSnapshot, normalizePad } from "./padPersistenceMapper";
 import { makeTestEnv } from "./__testkit__";
@@ -157,5 +157,97 @@ describe("a routine in a thread", () => {
     const r = routineAt(back, thread.id);
     expect(r.view).toBe("line");
     expect(r.routine).toEqual(routineAt(pad, thread.id).routine);
+  });
+});
+
+// Miguel, 2026-12-05: "each step within a routine that's being embedded in the document itself should operate as any
+// other routine and allow recursive calls or calls to other functions."
+describe("a step calls a routine or a thread to do its work", () => {
+  const pipe = [
+    { prompt: "Say its one claim", gives: "The claim", takes: ["given"] },
+    { prompt: "Say what would be true instead", gives: "The rival", takes: [0] },
+    { prompt: "Rewrite the passage", gives: "The passage, rewritten", takes: ["given", 1] },
+  ];
+  const sub = [{ prompt: "List what it could mean" }, { prompt: "Name the one meant" }];
+  const start = (env) => {
+    let { pad, thread } = withThread(env);
+    pad = writeStepsInto(pad, { threadId: thread.id, steps: pipe }, env);
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "Too much on is the cause." }, env);
+    return { pad, thread };
+  };
+
+  it("opens a thread on what the step works on, running the routine called, and the step waits for it", () => {
+    const env = makeTestEnv();
+    const { pad, thread } = start(env);
+    const made = callFromStep(pad, { threadId: thread.id, index: 1, steps: sub }, env);
+    expect(made.frame).toBeTruthy();
+    const child = routineAt(made.pad, made.frame.id);
+    expect(child.given).toBe("Too much on is the cause.");
+    expect(child.pipe.steps.map((s) => s.prompt)).toEqual(sub.map((s) => s.prompt));
+    const parent = routineAt(made.pad, thread.id).pipe;
+    expect(parent.steps[1].call).toEqual({ threadId: made.frame.id, title: "Say what would be true instead" });
+    expect(parent.at).toBe(1);
+    // While it is out, the step's answer is not typed over, and the call is an open item of the routine's thread.
+    expect(setRoutineAnswer(made.pad, { threadId: thread.id, index: 1, answer: "typed over" }, env)).toBe(made.pad);
+    expect(openItems(made.pad, thread.id).length).toBe(1);
+  });
+
+  it("what the called thread gives becomes the step's answer, for the person to pass", () => {
+    const env = makeTestEnv();
+    const { pad, thread } = start(env);
+    const made = callFromStep(pad, { threadId: thread.id, index: 1, steps: sub }, env);
+    let next = passRoutineStep(made.pad, { threadId: made.frame.id, index: 0, answer: "Two readings." }, env);
+    next = passRoutineStep(next, { threadId: made.frame.id, index: 1, answer: "Starting late is the cause." }, env);
+    const result = routineAt(next, made.frame.id).result;
+    expect(result).toBe("Starting late is the cause.");
+    next = resolveThreadIntoParent(next, { threadId: made.frame.id, result }, env).pad;
+    const parent = routineAt(next, thread.id).pipe;
+    expect(parent.steps[1].call).toBeUndefined();
+    expect(parent.steps[1].answer).toBe("Starting late is the cause.");
+    expect(parent.steps[1].state).toBe("open");
+    next = passRoutineStep(next, { threadId: thread.id, index: 1, answer: parent.steps[1].answer }, env);
+    expect(routineAt(next, thread.id).pipe.steps[2].takes[1]).toEqual({ label: "The rival", text: "Starting late is the cause." });
+  });
+
+  it("calls on what is already written when there is something, and a plain thread when no routine is named", () => {
+    const env = makeTestEnv();
+    const { pad, thread } = start(env);
+    const drafted = setRoutineAnswer(pad, { threadId: thread.id, index: 1, answer: "Maybe it is the mornings" }, env);
+    const made = callFromStep(drafted, { threadId: thread.id, index: 1 }, env);
+    expect(routineAt(made.pad, made.frame.id)).toBe(null);
+    expect(routineAt(made.pad, thread.id).pipe.steps[1].answer).toBe("Maybe it is the mornings");
+  });
+
+  it("a call backed out of leaves the step unanswered, not holding its own input", () => {
+    const env = makeTestEnv();
+    const { pad, thread } = start(env);
+    const made = callFromStep(pad, { threadId: thread.id, index: 1 }, env);
+    const left = discardThread(made.pad, made.frame.id, env);
+    const step = routineAt(left, thread.id).pipe.steps[1];
+    expect(step.call).toBeUndefined();
+    expect(step.answer).toBe("");
+    expect(routineAt(normalizePad(buildPadSnapshot(left)), thread.id).pipe.steps[1].answer).toBe("");
+  });
+
+  it("is refused for a step that is not the open one, and for one already out on a call", () => {
+    const env = makeTestEnv();
+    const { pad, thread } = start(env);
+    expect(callFromStep(pad, { threadId: thread.id, index: 2 }, env).frame).toBe(null);
+    expect(callFromStep(pad, { threadId: thread.id, index: 0 }, env).frame).toBe(null);
+    const made = callFromStep(pad, { threadId: thread.id, index: 1 }, env);
+    expect(callFromStep(made.pad, { threadId: thread.id, index: 1 }, env).frame).toBe(null);
+  });
+
+  it("keeps the answers that stood through a change across a save", () => {
+    const env = makeTestEnv();
+    let { pad, thread } = withThread(env);
+    const steps4 = [
+      { prompt: "One", takes: ["given"] }, { prompt: "Two", takes: [0] }, { prompt: "Three", takes: ["given"] }, { prompt: "Four", takes: [1, 2] },
+    ];
+    pad = writeStepsInto(pad, { threadId: thread.id, steps: steps4 }, env);
+    ["a", "b", "c", "d"].forEach((x, i) => { pad = passRoutineStep(pad, { threadId: thread.id, index: i, answer: x }, env); });
+    pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "a2" }, env);
+    const back = normalizePad(buildPadSnapshot(pad));
+    expect(routineAt(back, thread.id).pipe.steps.map((s) => s.state)).toEqual(["done", "open", "done", "locked"]);
   });
 });
