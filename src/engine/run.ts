@@ -4009,7 +4009,11 @@ function setValue(data: Data, runId: Id, typedName: string, typedText: string, i
     const owes = isRef(item) ? owedBy(data, l.run, frames, item).find((n) => nameKey(n) === key) : undefined;
     // P-108: a for each that asks for its own list gives it on its row.
     const gives = outOf(item) ?? ownBlock(data, l.run, item)?.each?.list ?? owes;
-    const reads = isRef(item) ? undefined : namesIn(words).find((x) => x.key === key);
+    // (2026-12-05: a call reads what its routine takes — a run that opens on a call is given those there, and the call
+    // copies them in when stepped into.)
+    const reads = isRef(item)
+      ? callIO(data, item.ref).asks.filter((n) => nameKey(n) === key).map((n) => ({ name: n, key }))[0]
+      : namesIn(words).find((x) => x.key === key);
     // P-101 amendment (ruling 10): a name a step already passed gives, with no value yet — given now, here.
     const passed = !(gives && nameKey(gives) === key) && !reads ? passedGives(data, l.run, l.at).find((p) => nameKey(p.name) === key) : undefined;
     if (!(gives && nameKey(gives) === key) && !reads && !passed) return refuse(data, 'cannot');

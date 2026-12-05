@@ -44,8 +44,13 @@ describe("the ways that fit a step", () => {
     const s = ok(c.data, { kind: "start", routineId: c.routineId });
     let d = ok(s.data, { kind: "value", runId: s.runId, name: "aim", text: "Is creatine safe", item: place(s.data, readRun(s.data, s.runId)).item.id }).data;
     d = ok(d, { kind: "next", runId: s.runId }).data;
-    d = ok(d, { kind: "stepIn", runId: s.runId }).data;
-    // Find the real question's first step needs "question · sub": a way giving "question" may serve it.
+    // Into Find the real question, and Raise the questions inside it: the aim's parts, then, part by part, the
+    // questions each raises. That step needs "question · sub": a way giving "question" may serve it.
+    while (goalStep(d, s.runId).canBegin) d = ok(d, { kind: "stepIn", runId: s.runId }).data;
+    expect(goalStep(d, s.runId).field.name).toBe("aim · sub");
+    d = ok(d, { kind: "value", runId: s.runId, name: "aim · sub", text: "the cost", item: goalStep(d, s.runId).step.itemId }).data;
+    d = ok(d, { kind: "next", runId: s.runId }).data;
+    while (goalStep(d, s.runId).canBegin) d = ok(d, { kind: "stepIn", runId: s.runId }).data;
     expect(goalStep(d, s.runId).field.name).toBe("question · sub");
     const ways = waysAt(d, s.runId);
     // (Not the way the step is in.)

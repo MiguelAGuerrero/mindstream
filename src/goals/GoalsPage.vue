@@ -559,7 +559,7 @@ function takeUp(id) {
             </li>
             <li v-if="hereRow" class="unit__slot" :class="{ 'unit__here-row': (view?.crumbs?.length ?? 0) > 1 }" aria-current="step">
               <div class="unit__lab"><template v-if="newSlot(hereRow)">{{ SLOTS[hereRow.slot] }} <i>{{ lens.words[hereRow.slot] }}</i></template></div>
-              <div v-if="(view?.crumbs?.length ?? 0) > 1"><span class="unit__num">{{ hereRow.n }}.</span> {{ view.crumbs.slice(1).map((c) => c.text).join(" › ") }}</div>
+              <div v-if="(view?.crumbs?.length ?? 0) > 1"><span class="unit__num">{{ hereRow.n }}.</span> {{ view.crumbs.slice(1).map((c) => (c.of ? `${c.text} · ${c.n} of ${c.of}` : c.text)).join(" › ") }}</div>
             </li>
           </ol>
         </section>

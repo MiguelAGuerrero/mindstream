@@ -261,12 +261,17 @@ export const LIBRARY_DEFS: LibraryDef[] = [
     ]),
 
   // ───────── Ask ─────────
+  // 2026-12-05 (Miguel): no step asks for something from nothing. The questions are raised part by part, each asked so
+  // that a yes or a no cannot answer it, and gathered into one list; nothing later has to rewrite them.
+  def('way-raise', 'Raise the questions', 'Ask', 'The aim taken part by part, and what is not known about each part, asked openly.', sig(['aim'], ['question · sub']), [
+    'Name the parts of {aim}: who is involved, what is made or changed, when, where, and the result wanted >aim · sub*',
+    { each: 'aim · this', list: 'aim · sub', steps: ['Ask what about {aim · this} is not known yet, each as a question that starts with how, why, what or which >question · sub*'] },
+  ]),
   def('way-question', 'Find the real question', 'Ask', 'Many questions first, then the one worth answering.', sig(['aim'], ['question']), [
-    'List every question {aim} raises, answering none >question · sub*',
+    { call: 'way-raise' },
     'Name the one of {question · sub} whose answer {aim} most depends on >the key question',
-    'Rewrite {the key question} so that a yes or a no cannot answer it >the open form',
-    'Say what the answer to {the open form} will be used for in {aim} >the use',
-    'Narrow {the open form} to what can be started on this week, keeping {the use} >question',
+    'Say what the answer to {the key question} will be used for in {aim} >the use',
+    'Narrow {the key question} to what can be started on this week, keeping {the use} >question',
   ]),
   def('way-guess', 'Guess first', 'Ask', 'What I expect before I look, what else could be true, and what would tell them apart.', sig(['question'], ['hypothesis', 'question · crux']), [
     'Say the answer expected to {question}, before looking anything up >the guess',
