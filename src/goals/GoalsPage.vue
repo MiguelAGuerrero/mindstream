@@ -694,7 +694,7 @@ function takeUp(id) {
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
-            <v-btn color="primary" variant="flat" @click="goOn">{{ nextLabel }}</v-btn>
+            <v-btn color="primary" variant="flat" :disabled="!!view.field?.options && !view.canBegin && !view.field.options.some((o) => sameWords(o, answer))" @click="goOn">{{ nextLabel }}</v-btn>
           </div>
         </section>
 
