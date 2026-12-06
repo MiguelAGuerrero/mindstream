@@ -1402,13 +1402,9 @@ const FLOWS = {
   "a routine's types and what it takes and gives (Takes and Gives rows), set in Edit and walked away from, are cancelled from Home": async (page) => {
     await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
     // Revision 91: what a step gives is typed in plain words; a type's words are read back to the type.
-    await rowMenu(page, "Rough it out", "What it gives");
-    await page.locator(".v-dialog").getByLabel("What this step gives").fill("draft");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await giveValue(page, "Rough it out", "draft");
     await page.locator(".rt-row", { hasText: "gives latest draft" }).waitFor({ state: "visible", timeout: 8000 });
-    await rowMenu(page, "How did it feel?", "What it gives");
-    await page.locator(".v-dialog").getByLabel("What this step gives").fill("how it felt");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await giveValue(page, "How did it feel?", "how it felt");
     // A value passed over by later steps is flagged on its row, with its fix; the last step's is offered on the Gives row.
     const gives = page.locator('[aria-label="Gives"]');
     await tap(page, page.locator('[aria-label="Nothing uses latest draft yet"]').getByRole("button", { name: "The routine gives it back" }));
@@ -1419,9 +1415,10 @@ const FLOWS = {
     await tap(page, page.getByLabel("Gives how it felt", { exact: true }));
     await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
     await page.getByLabel("The routine gives how it felt").waitFor({ state: "visible", timeout: 8000 });
-    // A sheet opened and left with Cancel changes nothing.
-    await rowMenu(page, "Rough it out", "What it gives");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
+    // A step opened, typed in and left with Cancel changes nothing.
+    await tap(page, page.getByRole("button", { name: "Change Rough it out" }));
+    await page.locator(".rt-open").getByRole("textbox", { name: "What it gives (optional)" }).fill("something else");
+    await tap(page, page.locator(".rt-open").getByRole("button", { name: "Cancel" }));
     await page.locator(".rt-row", { hasText: "gives latest draft" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).some((r) => /Editing: \d+ unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
@@ -1459,10 +1456,15 @@ const FLOWS = {
     await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
     await page.locator(".v-dialog .v-radio", { hasText: "steps, given above" }).waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
-    // A row's less-used actions are one tap further, and closing them changes nothing.
-    await rowMenu(page, "State objective", "More…");
-    await page.locator(".v-dialog .v-list-item", { hasText: "Make it a wait" }).waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    // A step is opened by tapping it: its actions are buttons, and a decision's options are set in the step itself.
+    await tap(page, page.getByRole("button", { name: "Change State objective" }));
+    const open = page.locator(".rt-open");
+    await open.getByRole("button", { name: "Remove" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.getByText(/Make it a wait|Mark as an action|Carry from round/).count()), "a removed feature is still offered");
+    await open.getByLabel(/^Chosen from/).fill("Ship it\nKeep going");
+    await tap(page, open.getByRole("button", { name: "Done" }));
+    await page.locator(".rt-row", { hasText: "choose: Ship it / Keep going" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".rt-open").count()), "the step stayed open after Done");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Editing: \d+ unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.getByRole("button", { name: "Cancel edit" }));
@@ -1471,9 +1473,7 @@ const FLOWS = {
 
   "an edit that adds a For each, walked away from, is listed on Home and cancelled there": async (page) => {
     await newRoutine(page, "Edit the photos", ["List the photos"]);
-    await rowMenu(page, "List the photos", "What it gives");
-    await page.locator(".v-dialog").getByLabel("What this step gives").fill("photos");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await giveValue(page, "List the photos", "photos");
     await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
     await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
@@ -1991,9 +1991,11 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
 }
 
 /** In the routine editor: a row's ⋯ menu, then one of its items. */
-async function rowMenu(page, words, item) {
+/** In a routine's Edit: open a step by tapping it, say what it gives, and close it with Done. */
+async function giveValue(page, words, value) {
   await tap(page, page.getByRole("button", { name: `Change ${words}` }));
-  await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: item }));
+  await page.locator(".rt-open").getByRole("textbox", { name: "What it gives (optional)" }).fill(value);
+  await tap(page, page.locator(".rt-open").getByRole("button", { name: "Done" }));
 }
 
 /** On Import and export (/data), Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */

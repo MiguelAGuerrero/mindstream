@@ -25,7 +25,11 @@
 // tapped are read back to the stored name); a step is added as an operation
 // (what to do, the values it uses by tap, what it gives, in the person's own
 // words with matching types offered); a warning carries its fix; the kinds of
-// step used less often are behind "Other kinds", a row's behind "More…".
+// step used less often are behind "Other kinds". A step is opened by tapping
+// it: its sentence, what it gives and (for a decision) what it is chosen from
+// are edited in place, with its actions as buttons beneath; there is no row
+// menu. Waits, the action mark and carrying between rounds can no longer be
+// added here (Miguel, 2026-12-06); one a routine already has can be taken off.
 // Its gap line, a step's choices and its action mark are the routine's meta
 // (src/runbook/routineMeta.js), kept in the same draft.
 import { computed, nextTick, reactive, ref } from "vue";
@@ -86,19 +90,13 @@ const blank = { mode: "reword", row: null, value: "", value2: "", choice: "", in
 const sheet = reactive({ open: false, ...blank });
 
 const SHEET = {
-  reword: { title: "Reword the step", label: "The step", confirm: "Change" },
   breakDown: { title: "Break it down", label: "Smaller steps, one per line", confirm: "Break down", lines: true },
   addInside: { title: "Add a step inside", label: "The step", confirm: "Add" },
   rename: { title: "Rename the routine", label: "Its name", confirm: "Rename" },
   gap: { title: "What it is for", label: "Closes the gap when… (optional)", confirm: "Keep", optional: true },
-  gives: { title: "What it gives", label: "What this step gives", confirm: "Keep" },
   sigAdd: { title: "", label: "In your words", confirm: "Add" },
   sigName: { title: "", label: "In your words", confirm: "Change" },
   giver: { title: "", label: "", confirm: "" },
-  more: { title: "", label: "", confirm: "" },
-  carry: { title: "Carry from round to round", label: "", hint: "Each round starts with what the round before left, and the loop leaves the last one.", confirm: "Keep" },
-  choices: { title: "Choices", label: "One per line (none: a short answer)", hint: "Running it, you finish this step by choosing one.", confirm: "Keep", lines: true, optional: true },
-  wait: { title: "Add a wait", label: "Waiting for…", hint: "The run rests here until you say it has happened.", confirm: "Add" },
   any: { title: "In any order", label: "Its parts, one per line", hint: "Each part is taken up when you choose; the step after waits for all of them.", confirm: "Add", lines: true },
   each: { title: "For each", label: "", confirm: "Add" },
   kept: { title: "The list", label: "Its items, one per line", confirm: "Keep", lines: true, optional: true },
@@ -110,18 +108,15 @@ const SHEET = {
 };
 const sheetCopy = computed(() => SHEET[sheet.mode]);
 const lines = (v) => v.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-const naming = computed(() => ["gives", "sigAdd", "sigName"].includes(sheet.mode));
-const listOnly = computed(() => sheet.mode === "giver" || sheet.mode === "more");
+const naming = computed(() => ["sigAdd", "sigName"].includes(sheet.mode));
+const listOnly = computed(() => sheet.mode === "giver");
 
 function openSheet(mode, row = null, extra = {}) {
   Object.assign(sheet, blank, { mode, row }, extra);
-  if (mode === "reword") sheet.value = typedForm(row?.words ?? "");
-  else if (mode === "rename") sheet.value = e.value.name;
+  close();
+  if (mode === "rename") sheet.value = e.value.name;
   else if (mode === "gap") sheet.value = e.value.gap;
-  else if (mode === "gives") sheet.value = row?.gives ? say(row.gives) : "";
   else if (mode === "sigName") sheet.value = say(sheet.sigName);
-  else if (mode === "carry") sheet.takes = [...(row?.carry ?? [])];
-  else if (mode === "choices") sheet.value = (row?.meta?.options ?? []).join("\n");
   else if (mode === "kept") sheet.value = (row?.each?.kept ?? []).map((k) => k.words ?? k.text ?? "").join("\n");
   else if (mode === "rounds") sheet.value = row?.repeat ? String(row.repeat) : "";
   else if (mode === "copy") sheet.value = `${e.value.name} (copy)`;
@@ -151,7 +146,6 @@ const canConfirm = computed(() => {
   if (m === "place") return !!sheet.value.trim() && !!sheet.value2.trim();
   if (m === "rounds") return !sheet.value.trim() || /^[1-9]\d{0,2}$/.test(sheet.value.trim());
   if (naming.value) return isName(named.value);
-  if (m === "carry") return true;
   return sheetCopy.value.optional || !!sheet.value.trim();
 });
 
@@ -162,11 +156,6 @@ function confirmSheet() {
   const id = e.value.routineId;
   const sig = e.value.signature;
   switch (sheet.mode) {
-    case "reword":
-      // A step broken down is named by its own sequence's words.
-      if (row.broken) change(row.ref, { kind: "rename", words: text });
-      else change(row.seq, { kind: "reword", item: row.itemId, text: stored(text) });
-      break;
     case "breakDown":
       change(row.seq, { kind: "breakDown", item: row.itemId, steps: lines(sheet.value).map(stored) });
       break;
@@ -179,13 +168,6 @@ function confirmSheet() {
     case "gap":
       emit("meta", { gap: text });
       break;
-    case "gives": {
-      const name = named.value;
-      if (name === row.gives) break;
-      if (row.gives) change(row.scope, { kind: "renameValue", from: row.gives, to: name });
-      else change(row.seq, { kind: "gives", item: row.itemId, name });
-      break;
-    }
     case "sigAdd": {
       const name = named.value;
       if (sig[sheet.sigList].some((n) => same(n, name))) break;
@@ -202,15 +184,6 @@ function confirmSheet() {
       else change(id, { kind: "signature", takes: sig.takes.map((n) => (n === from ? name : n)), gives: sig.gives.map((n) => (n === from ? name : n)) });
       break;
     }
-    case "carry":
-      change(row.ref, { kind: "carry", names: sheet.takes });
-      break;
-    case "choices":
-      emit("meta", { item: row.itemId, options: lines(sheet.value) });
-      break;
-    case "wait":
-      change(id, { kind: "addWait", wait: stored(text) });
-      break;
     case "any":
       change(id, { kind: "addAny", parts: lines(sheet.value).map(stored) });
       break;
@@ -254,7 +227,6 @@ const remove = (row) => change(row.seq, { kind: "remove", item: row.itemId });
 const repeatHere = (row) => change(row.seq, { kind: "divider", from: row.index });
 const dividerMove = (row, by) => change(row.divider.seq, { kind: "divider", from: row.divider.from + by });
 const dividerOff = (row) => change(row.divider.seq, { kind: "divider" });
-const stopGiving = (row) => change(row.seq, { kind: "gives", item: row.itemId });
 const toggleAction = (row) => emit("meta", { item: row.itemId, produces: row.meta?.produces === "action" ? "text" : "action" });
 const waitOrStep = (row) => change(row.seq, { kind: row.kind === "wait" ? "toStep" : "toWait", item: row.itemId });
 const removePlace = (p) => change(e.value.routineId, { kind: "removePlace", place: p.id });
@@ -275,7 +247,6 @@ const sheetTitle = computed(() => {
   if (sheet.mode === "sigAdd") return sheet.sigList === "takes" ? "It takes" : "It gives";
   if (sheet.mode === "sigName") return `Change “${say(sheet.sigName)}”`;
   if (sheet.mode === "giver") return `Which step gives “${say(sheet.sigName)}”?`;
-  if (sheet.mode === "more") return sheet.row?.label ?? "";
   return sheetCopy.value.title;
 });
 
@@ -306,22 +277,56 @@ function giveBy(row) {
   sheet.open = false;
 }
 
-/** What a row's "More…" holds: what is used less often. */
-function moreOf(row) {
-  const out = [];
-  const add = (title, run) => out.push({ title, run });
-  if (row.canGive && row.gives) add("Choices…", () => openSheet("choices", row));
-  if (row.canGive && row.gives) add("Stop giving a value", () => stopGiving(row));
-  if (row.canGive) add(row.meta?.produces === "action" ? "Mark as words" : "Mark as an action", () => toggleAction(row));
-  if ((row.kind === "step" && !row.ref) || row.kind === "wait") add(row.kind === "wait" ? "Make it a step" : "Make it a wait", () => waitOrStep(row));
-  if (row.each && (row.carryOffers?.length || row.carry?.length)) add("Carry from round to round…", () => openSheet("carry", row));
-  if (!row.inAny && row.index >= 0 && !row.divider) add("Repeat from here", () => repeatHere(row));
-  return out;
+// One step open at a time, edited in place.
+const openKey = ref("");
+const edit = reactive({ words: "", gives: "", options: "" });
+const canReword = (row) => (row.kind !== "routine" || row.broken) && !row.each && !row.any;
+const openRow = computed(() => e.value.rows.find((r) => r.key === openKey.value && r.editable) ?? null);
+const was = (row) => ({ words: canReword(row) ? (row.broken ? row.words : typedForm(row.words ?? "")) : "", gives: row.gives ? say(row.gives) : "", options: (row.meta?.options ?? []).join("\n") });
+const editOffers = computed(() => suggestions(edit.gives));
+
+/** What is typed in the open step is kept: its words, what it gives, and what it is chosen from. */
+function keep() {
+  const row = openRow.value;
+  if (!row) return;
+  const before = was(row);
+  const words = edit.words.trim();
+  if (canReword(row) && words && words !== before.words) {
+    // A step broken down is named by its own sequence's words.
+    if (row.broken) change(row.ref, { kind: "rename", words });
+    else change(row.seq, { kind: "reword", item: row.itemId, text: stored(words) });
+  }
+  if (!row.canGive) return;
+  const name = nameFor(edit.gives, e.value.known);
+  if (!name && row.gives) change(row.seq, { kind: "gives", item: row.itemId });
+  else if (isName(name) && name !== row.gives) {
+    if (row.gives) change(row.scope, { kind: "renameValue", from: row.gives, to: name });
+    else change(row.seq, { kind: "gives", item: row.itemId, name });
+  }
+  const options = isName(name) ? lines(edit.options) : [];
+  if (options.join("\n") !== before.options) emit("meta", { item: row.itemId, options });
 }
-function runMore(item) {
-  sheet.open = false;
-  item.run();
+function close(kept = true) {
+  if (kept) keep();
+  openKey.value = "";
 }
+/** A step tapped opens (what was open is kept first); tapped again, it closes. */
+function toggle(row) {
+  if (!row.editable) return;
+  const same_ = openKey.value === row.key;
+  close();
+  if (same_) return;
+  Object.assign(edit, was(row));
+  openKey.value = row.key;
+}
+const useIn = (name) => (edit.words = `${edit.words.replace(/\s+$/, "")}${edit.words.trim() ? " " : ""}{${say(name)}}`);
+/** An action on the open step: what was typed is kept, the step closes, the action runs. */
+function act(run) {
+  const row = openRow.value;
+  close();
+  if (row) run(row);
+}
+const stopCarry = (row) => change(row.ref, { kind: "carry", names: [] });
 
 const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" : "rounds"}` : "until you're done");
 </script>
@@ -370,8 +375,9 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             </v-list>
           </v-menu>
         </li>
-        <li class="rt-row" :class="{ 'rt-row--here': row.here, 'rt-row--block': row.each || row.any }" :style="{ paddingInlineStart: `${row.depth * 16}px` }">
-          <div class="rt-row__text">
+        <li class="rt-row" :class="{ 'rt-row--here': row.here, 'rt-row--block': row.each || row.any, 'rt-row--open': openKey === row.key }" :style="{ paddingInlineStart: `${row.depth * 16}px` }">
+          <!-- A step is opened by tapping it. -->
+          <div class="rt-row__text" :class="{ 'rt-row__text--tap': row.editable }" :role="row.editable ? 'button' : undefined" :tabindex="row.editable ? 0 : undefined" :aria-label="row.editable ? `Change ${row.label}` : undefined" :aria-expanded="row.editable ? openKey === row.key : undefined" @click="toggle(row)" @keydown.enter.self.prevent="toggle(row)">
             <!-- The step's words: each value it uses by its plain words, marked; one nothing gives is flagged. -->
             <span class="rt-row__words"><template v-for="(p, i) in row.parts" :key="i"><span v-if="p.kind === 'name'" class="rt-value" :class="{ 'rt-value--missing': p.missing }">{{ p.text }}</span><template v-else>{{ p.text }}</template></template></span>
             <span v-if="row.givesLabel" class="rt-row__gives">→ gives <b>{{ row.givesLabel }}</b></span>
@@ -379,37 +385,57 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             <span v-if="row.each?.kept" class="rt-row__note">{{ row.each.kept.length ? row.each.kept.map((k) => k.words ?? k.text).join(", ") : "no items yet" }}</span>
             <span v-if="row.here" class="rt-row__here" role="img" aria-label="The run is here" title="The run is here"><v-icon icon="mdi-map-marker-outline" size="14" /></span>
             <!-- A warning carries its fix. -->
-            <div v-for="n in row.needs ?? []" :key="`need-${n}`" class="rt-fix" role="group" :aria-label="`Nothing gives ${say(n)} yet`">
+            <div v-for="n in row.needs ?? []" :key="`need-${n}`" class="rt-fix" role="group" :aria-label="`Nothing gives ${say(n)} yet`" @click.stop>
               <span>Nothing gives “{{ say(n) }}” yet.</span>
               <div v-if="row.editable" class="rt-fix__row">
-                <v-btn v-if="row.canGive && !row.gives" size="small" variant="outlined" @click="giveHere(row, n)">This step gives it</v-btn>
+                <v-btn v-if="row.canGive && !row.gives" size="small" variant="outlined" @click="close(false), giveHere(row, n)">This step gives it</v-btn>
                 <v-btn size="small" variant="outlined" @click="addToSig('takes', n)">The routine takes it</v-btn>
               </div>
             </div>
-            <div v-if="row.unread && row !== product" class="rt-fix" role="group" :aria-label="`Nothing uses ${row.givesLabel} yet`">
+            <div v-if="row.unread && row !== product" class="rt-fix" role="group" :aria-label="`Nothing uses ${row.givesLabel} yet`" @click.stop>
               <span>Nothing uses “{{ row.givesLabel }}” yet.</span>
               <div v-if="row.editable" class="rt-fix__row">
                 <v-btn size="small" variant="outlined" @click="addToSig('gives', row.gives)">The routine gives it back</v-btn>
               </div>
             </div>
           </div>
-          <v-menu v-if="row.editable" location="bottom end">
-            <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" :aria-label="`Change ${row.label}`" />
-            </template>
-            <v-list density="compact">
-              <v-list-item v-if="(row.kind !== 'routine' || row.broken) && !row.each && !row.any" title="Reword" @click="openSheet('reword', row)" />
-              <v-list-item v-if="row.canGive" title="What it gives…" @click="openSheet('gives', row)" />
-              <v-list-item v-if="row.canBreakDown" title="Break it down" @click="openSheet('breakDown', row)" />
-              <v-list-item v-if="row.opens" :title="row.any ? 'Add a part' : 'Add a step inside'" @click="openSheet('addInside', row)" />
-              <v-list-item v-if="row.each?.kept" title="Change the list" @click="openSheet('kept', row)" />
-              <v-list-item v-for="input in row.call?.inputs ?? []" :key="input.input" :title="`Its ${say(input.input)}…`" @click="openBind(row, input)" />
-              <v-list-item v-if="row.canUp" title="Move up" @click="move(row, -1)" />
-              <v-list-item v-if="row.canDown" title="Move down" @click="move(row, 1)" />
-              <v-list-item title="Remove" @click="remove(row)" />
-              <v-list-item v-if="moreOf(row).length" title="More…" @click="openSheet('more', row)" />
-            </v-list>
-          </v-menu>
+          <v-icon v-if="row.editable" :icon="openKey === row.key ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="18" class="rt-row__chev" aria-hidden="true" />
+        </li>
+        <!-- The open step: edited in place, its actions as buttons. -->
+        <li v-if="row.editable && openKey === row.key" class="rt-open" role="group" :aria-label="`Editing ${row.label}`">
+          <template v-if="canReword(row)">
+            <v-textarea v-model="edit.words" label="The step" variant="outlined" density="compact" rows="1" auto-grow hide-details autocapitalize="sentences" />
+            <div v-if="!row.broken && (row.above ?? []).length" class="rt-new__uses" role="group" aria-label="Uses">
+              <span class="rt-new__label">Uses</span>
+              <v-chip v-for="n in row.above" :key="n" variant="outlined" :aria-label="`Use ${say(n)}`" @click="useIn(n)">{{ say(n) }}</v-chip>
+            </div>
+          </template>
+          <template v-if="row.canGive">
+            <v-text-field v-model="edit.gives" label="What it gives (optional)" variant="outlined" density="compact" hide-details autocapitalize="off" enterkeyhint="done" @keydown.enter.prevent="close()" />
+            <div v-if="editOffers.length" class="rt-new__uses" role="group" aria-label="Suggested">
+              <v-chip v-for="o in editOffers" :key="o.name" variant="outlined" @click="edit.gives = o.label">{{ o.label }}</v-chip>
+            </div>
+            <v-textarea v-if="edit.gives.trim()" v-model="edit.options" label="Chosen from (one per line; empty for a written answer)" variant="outlined" density="compact" rows="1" auto-grow hide-details />
+          </template>
+          <div class="rt-open__actions">
+            <v-btn v-if="row.canUp" size="small" variant="outlined" prepend-icon="mdi-arrow-up" @click="act((r) => move(r, -1))">Move up</v-btn>
+            <v-btn v-if="row.canDown" size="small" variant="outlined" prepend-icon="mdi-arrow-down" @click="act((r) => move(r, 1))">Move down</v-btn>
+            <v-btn v-if="row.canBreakDown" size="small" variant="outlined" @click="act((r) => openSheet('breakDown', r))">Break it down</v-btn>
+            <v-btn v-if="row.opens" size="small" variant="outlined" @click="act((r) => openSheet('addInside', r))">{{ row.any ? "Add a part" : "Add a step inside" }}</v-btn>
+            <v-btn v-if="row.each?.kept" size="small" variant="outlined" @click="act((r) => openSheet('kept', r))">Change the list</v-btn>
+            <v-btn v-for="input in row.call?.inputs ?? []" :key="input.input" size="small" variant="outlined" @click="act((r) => openBind(r, input))">Its {{ say(input.input) }}…</v-btn>
+            <v-btn v-if="!row.inAny && row.index >= 0 && !row.divider" size="small" variant="outlined" @click="act(repeatHere)">Repeat from here</v-btn>
+            <!-- What can no longer be added here, taken off a routine that has it. -->
+            <v-btn v-if="row.kind === 'wait'" size="small" variant="outlined" @click="act(waitOrStep)">Make it a step</v-btn>
+            <v-btn v-if="row.meta?.produces === 'action'" size="small" variant="outlined" @click="act(toggleAction)">Mark as words</v-btn>
+            <v-btn v-if="row.carry?.length" size="small" variant="outlined" @click="act(stopCarry)">Stop carrying</v-btn>
+            <v-btn size="small" variant="outlined" color="error" prepend-icon="mdi-delete-outline" @click="act(remove)">Remove</v-btn>
+          </div>
+          <div class="rt-open__done">
+            <v-spacer />
+            <v-btn variant="text" @click="close(false)">Cancel</v-btn>
+            <v-btn color="primary" variant="flat" @click="close()">Done</v-btn>
+          </div>
         </li>
       </template>
       <li v-if="!e.rows.length" class="rt-row rt-row--empty">No steps yet.</li>
@@ -432,7 +458,6 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             <v-btn v-bind="kinds" variant="text" append-icon="mdi-menu-down" aria-label="Add another kind of step">Other kinds</v-btn>
           </template>
           <v-list density="compact" min-width="240">
-            <v-list-item prepend-icon="mdi-timer-sand" title="Wait for something" @click="openSheet('wait')" />
             <v-list-item prepend-icon="mdi-repeat" title="For each of a list" @click="openSheet('each')" />
             <v-list-item prepend-icon="mdi-shuffle-variant" title="In any order" @click="openSheet('any')" />
             <v-list-item prepend-icon="mdi-format-list-numbered" title="Run another routine" :disabled="!e.callable.length" @click="openSheet('call')" />
@@ -563,14 +588,6 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
           <v-list v-else-if="sheet.mode === 'giver'" density="comfortable" class="pa-0">
             <v-list-item v-for="r in givers" :key="r.key" :title="r.label" @click="giveBy(r)" />
           </v-list>
-          <!-- A row's less-used actions. -->
-          <v-list v-else-if="sheet.mode === 'more'" density="comfortable" class="pa-0">
-            <v-list-item v-for="m in moreOf(sheet.row)" :key="m.title" :title="m.title" @click="runMore(m)" />
-          </v-list>
-          <!-- What a For each carries from round to round. -->
-          <template v-else-if="sheet.mode === 'carry'">
-            <v-checkbox v-for="n in [...new Set([...(sheet.row.carry ?? []), ...(sheet.row.carryOffers ?? [])])]" :key="n" v-model="sheet.takes" :value="n" :label="say(n)" density="compact" hide-details />
-          </template>
           <!-- A place: a name and a link (or plain words). -->
           <template v-else-if="sheet.mode === 'place'">
             <v-text-field v-model="sheet.value" label="Its name" placeholder="Photo drive" persistent-placeholder variant="outlined" density="compact" hide-details autofocus enterkeyhint="next" />
@@ -770,6 +787,44 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
 
 .rt-io__add {
   min-height: 40px;
+}
+
+.rt-row__text--tap {
+  cursor: pointer;
+}
+
+.rt-row__chev {
+  flex: 0 0 auto;
+  margin-inline-end: 4px;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.rt-row--open {
+  border-bottom-color: transparent;
+}
+
+.rt-open {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.rt-open__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rt-open__actions .v-btn {
+  min-height: 40px;
+}
+
+.rt-open__done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .rt-io__offer {
