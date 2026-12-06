@@ -14,7 +14,8 @@ import { readTyped } from "./vocabulary";
  * The three skeletons a goal starts from (docs/goals-starter-library.md §5), and "way": a way of working run as a part
  * of a step (Revision 75), named in `way`.
  */
-export const KINDS = Object.freeze(["make", "find", "decide", "way"]);
+// "work": worked by the general routine with nothing chosen first (decision 11: Start a goal asks only for the aim).
+export const KINDS = Object.freeze(["make", "find", "decide", "way", "work"]);
 
 const own = (goals, id) => (goals && Object.prototype.hasOwnProperty.call(goals, id) ? goals[id] : undefined);
 const put = (goals, goal) => ({ ...goals, [goal.id]: goal });
@@ -40,7 +41,7 @@ export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, par
   // A goal worked out as part of another goal's step (Revision 66) remembers the goal, the step's place and its question:
   // what it gives when done is offered there.
   // (`need`: what the step's box gives, so a finished part hands back an output of that kind: Revision 75.)
-  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }) } } : {};
+  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }), ...(partOf.split && { split: true }) } } : {};
   return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part, ...(unit && { unit: {} }) }), id };
 }
 
@@ -177,7 +178,8 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
 }
 
 /** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
-const PRODUCT = Object.freeze({ decide: ["decision"], find: ["claim", "piece"], make: ["piece"] });
+// (Decision 11: every goal of its own is worked by the general routine, which ends on a claim.)
+const PRODUCT = Object.freeze({ decide: ["decision", "claim"], find: ["claim", "piece"], make: ["piece", "claim"], work: ["claim", "finding"] });
 const typeOf = (name) => readTyped(name).type ?? String(name ?? "").split(" · ")[0];
 const gaveOf = (g) => {
   if (g.status !== "done") return "";
@@ -223,11 +225,13 @@ export function goalsView(goals) {
  */
 export function openLoopsForGoals(goals) {
   // One row per goal (D15): a part whose parent is open is reached through the parent; one whose parent is not open
-  // (set aside on its own, done, removed or gone) is listed, so it can still be ended.
-  const parentOpen = (g) => g.partOf && own(goals, g.partOf.goal)?.status === "open";
+  // (set aside on its own, done, removed or gone) is listed, so it can still be ended. A part of a split (decision 11)
+  // is a goal of its own, worked in any order: always listed, naming the goal it is part of.
+  const parentOpen = (g) => g.partOf && !g.partOf.split && own(goals, g.partOf.goal)?.status === "open";
   return goalsView(goals)
     .filter((g) => g.status === "open" && !parentOpen(g))
     .map((g) => ({
+      ...(g.partOf?.split && own(goals, g.partOf.goal) && { partOf: own(goals, g.partOf.goal).aim }),
       tool: "goals",
       id: `goal:${g.id}`,
       title: g.aim,

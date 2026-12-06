@@ -4,7 +4,7 @@
 //
 // A document == a Context. This is a thin, presentational dialog over the
 // already-projected pool (`resumableSessionItems`); it owns no store state and
-// emits intent up to ThinkPadPage (select / new / delete). Parent-controlled via
+// emits intent up to ThinkPadPage (select / new / delete / rename). Parent-controlled via
 // v-model, matching the other dialogs in this folder.
 //
 // Documents render as a Google-Docs-style card grid: each card is a glimpse of
@@ -14,6 +14,8 @@
 // ---------------------------------------------------------------------------
 import { computed, ref, watch } from "vue";
 import { formatRelativeTime } from "../utils/formatRelativeTime";
+import PadActionsMenu from "../components/PadActionsMenu.vue";
+import { useLongPress } from "../composables/useLongPress";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -23,7 +25,7 @@ const props = defineProps({
   activeId: { type: String, default: null },
 });
 
-const emit = defineEmits(["update:modelValue", "select", "new", "delete"]);
+const emit = defineEmits(["update:modelValue", "select", "new", "delete", "rename"]);
 
 const query = ref("");
 
@@ -61,13 +63,11 @@ const filtered = computed(() => {
   return listed.value.filter((item) => docTitle(item).toLowerCase().includes(q));
 });
 
-// Deleting asks first, on the card itself: one tap never loses a pad.
-const confirmId = ref(null);
-watch(() => props.modelValue, () => { confirmId.value = null; });
-function confirmDelete(id) {
-  emit("delete", id);
-  confirmId.value = null;
-}
+// Quick actions (⋯ or a long press): Rename and Delete. Delete is undone from
+// the page's notice, so it does not ask first.
+const menuFor = ref(null);
+watch(() => props.modelValue, () => { menuFor.value = null; });
+const cardPress = useLongPress((id) => { menuFor.value = id; });
 
 /** Flat think-pad text → a short card glimpse for the picker grid. */
 function truncatePreview(text, max = 280) {
@@ -128,23 +128,17 @@ function truncatePreview(text, max = 280) {
               class="doc-card"
               :class="{ 'doc-card--active': item.id === activeId }"
               :aria-current="item.id === activeId ? 'true' : undefined"
-              @click="emit('select', item.id)"
+              v-on="cardPress.handlers(item.id)"
+              @click="cardPress.consumeClick() || emit('select', item.id)"
             >
-              <v-btn
-                class="doc-card__delete"
-                icon="mdi-delete-outline"
-                variant="text"
-                size="x-small"
-                density="comfortable"
-                aria-label="Delete document"
-                @click.stop="confirmId = item.id"
-              />
-              <span v-if="confirmId === item.id" class="doc-card__confirm" @click.stop>
-                <span class="text-body-medium">Delete “{{ docTitle(item) }}”? This can't be undone.</span>
-                <span class="doc-card__confirm-actions">
-                  <v-btn size="small" variant="text" @click.stop="confirmId = null">Keep</v-btn>
-                  <v-btn size="small" variant="flat" color="error" @click.stop="confirmDelete(item.id)">Delete</v-btn>
-                </span>
+              <span class="doc-card__delete" :class="{ 'doc-card__delete--open': menuFor === item.id }" @click.stop>
+                <PadActionsMenu
+                  :open="menuFor === item.id"
+                  :title="docTitle(item)"
+                  @update:open="(v) => { menuFor = v ? item.id : null; }"
+                  @rename="emit('rename', item.id)"
+                  @delete="emit('delete', item.id)"
+                />
               </span>
 
               <span class="doc-card__page">
@@ -209,6 +203,9 @@ function truncatePreview(text, max = 280) {
 
 .doc-card {
   position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
@@ -295,7 +292,7 @@ function truncatePreview(text, max = 280) {
   background: rgba(var(--v-theme-primary), 0.06);
 }
 
-/* Delete — hidden until hover/focus, keyboard-reachable. */
+/* Quick actions (⋯) — hidden until hover/focus on desktop, keyboard-reachable. */
 .doc-card__delete {
   position: absolute;
   top: 4px;
@@ -307,7 +304,8 @@ function truncatePreview(text, max = 280) {
 
 .doc-card:hover .doc-card__delete,
 .doc-card:focus-within .doc-card__delete,
-.doc-card__delete:focus-visible {
+.doc-card__delete:focus-visible,
+.doc-card__delete--open {
   opacity: 1;
 }
 
@@ -335,28 +333,7 @@ function truncatePreview(text, max = 280) {
   gap: var(--space-1);
 }
 
-.doc-card__confirm {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  padding: 14px;
-  border-radius: inherit;
-  background: rgb(var(--v-theme-surface));
-  text-align: left;
-  cursor: default;
-}
-
-.doc-card__confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* Phones: two columns of page tiles, like the welcome screen. The delete
+/* Phones: two columns of page tiles, like the welcome screen. The ⋯
    button is always there since there is no hover. */
 @media (max-width: 600px) {
   .doc-grid-scroll {
@@ -414,13 +391,6 @@ function truncatePreview(text, max = 280) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .doc-card__confirm {
-    padding: 10px;
-    gap: 6px;
-  }
-  .doc-card__confirm-actions {
-    flex-wrap: wrap;
   }
 }
 </style>

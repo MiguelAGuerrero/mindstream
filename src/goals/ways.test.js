@@ -97,7 +97,8 @@ describe("the strategies for what is in the way", () => {
   it("I have to choose: only the Decide ways; I need to make it happen: only the Make ways", () => {
     const { d, runId } = decideAt2();
     const byName = (n) => library().defs.find((x) => x.name === n).heading;
-    expect(waysFor(d, runId, "decide").map((w) => byName(w.name))).toEqual(["Decide", "Decide", "Decide"]);
+    // (Decide it is one of them: decision 11.)
+    expect(waysFor(d, runId, "decide").map((w) => byName(w.name))).toEqual(["Decide", "Decide", "Decide", "Decide"]);
     for (const w of waysFor(d, runId, "make")) expect(byName(w.name)).toBe("Make");
   });
 

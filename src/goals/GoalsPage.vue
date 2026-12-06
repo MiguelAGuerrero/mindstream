@@ -15,6 +15,7 @@ import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget 
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { IN_THE_WAY } from "./starters";
 import { FAMILIES, givenFor, waysFor } from "./ways";
+import { splitAt } from "./split";
 import { readRoutine, readRun } from "../engine/run";
 import { SLOTS, lensOf, nextLens, unitOutline } from "./unit";
 
@@ -35,7 +36,7 @@ const where = (g) => {
   const v = g.runId && loaded.value ? goalStep(rb.data, g.runId) : null;
   return v && !v.ended ? v.step.text : "Ready to finish";
 };
-const KIND = { make: "Making something", find: "Finding something out", decide: "Deciding something" };
+const KIND = { make: "Making something", find: "Finding something out", decide: "Deciding something", work: "Work it out" };
 
 const notice = ref("");
 function said(r, ok = "") {
@@ -46,7 +47,9 @@ function said(r, ok = "") {
 
 // ── Start a goal (wizard 1) ──
 const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
-const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
+// Decision 11: every goal is worked by the general routine, so a goal of its own is started from an earlier one only
+// when its way was kept as a way of working (by its name); otherwise Start a goal asks only for the aim.
+const earlier = computed(() => listed.value.filter((g) => g.routineId && g.status !== "removed" && (wizard.partOf ? g.kind === wizard.kind : !!goals.wayOf(g))));
 // Two screens (Revision 74): what I want to end up with, then what's in the way right now. A step being worked out asks
 // them the other way round: what's in the way was the reason for opening it. "Done enough" and the limits are asked
 // where they are used (Shape it); the plan is on the goal's page.
@@ -57,7 +60,8 @@ const chosenWay = computed(() => (wizard.partOf && wizard.how && wizard.how !== 
 const SHOWN = 4;
 const shownWays = computed(() => (wizard.more ? wizard.ways : wizard.ways.slice(0, SHOWN)));
 const questions = computed(() => {
-  if (!wizard.partOf) return ["aim", "kind", ...(earlier.value.length ? ["from"] : [])];
+  // Decision 11: a goal of its own asks only for the aim; how to go about it comes up only when Do it is drilled into.
+  if (!wizard.partOf) return ["aim", ...(earlier.value.length ? ["from"] : [])];
   const how = FAMILIES[wizard.kind] && wizard.ways.length ? ["how"] : [];
   const own = !how.length || wizard.how === "own" ? ["aim", ...(earlier.value.length ? ["from"] : [])] : [];
   return ["kind", ...how, ...own];
@@ -66,11 +70,11 @@ const lastQuestion = computed(() => wizard.at >= questions.value.length - 1);
 const aimStem = computed(() => (wizard.partOf && IN_THE_WAY.find((w) => w.kind === wizard.kind)?.stem) || "I want to end up with…");
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
-  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "work", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // "It can be a goal of its own": Start a goal with what a finished goal gave as the aim. Leaving it changes nothing.
 function startFrom(g, output) {
-  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, need: "", ways: [], how: "", more: false, here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "work", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // A step worked out as a goal of its own (Revision 66): Start a goal with the step's question as the aim, of any kind;
 // what it gives when done comes back to this step. Leaving the wizard changes nothing.
@@ -78,7 +82,9 @@ function startFrom(g, output) {
 function workOut(f) {
   const v = view.value;
   if (!v || !goal.value) return;
-  const ask = f ? f.label : v.step.text;
+  // (Decision 11: drilling into Do it is doing the goal's own aim: the way is titled by it, not by the step's sentence.)
+  const doing = !f && goal.value.kind === "work" && v.field?.name === "finding" && /^Describe what came of doing/.test(v.step.text);
+  const ask = f ? f.label : doing ? goal.value.aim : v.step.text;
   const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
   const need = f ? f.name : v.field?.name;
   Object.assign(wizard, {
@@ -172,6 +178,16 @@ const parts = computed(() => (view.value && goal.value ? partsAt(goals.goals, go
 const keyOf = (itemId) => `${(view.value?.path ?? []).join(" › ")}|${itemId}`;
 const partsFor = (itemId) => (goal.value ? partsAt(goals.goals, goal.value.id, keyOf(itemId)) : []);
 const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
+// Decision 11, Split it: the step where each part is worked out as a goal of its own. What the parts came to fills its
+// list; it goes on when every part has ended, or now, with what came back (parts still open stay open on their own).
+const split = computed(() => (loaded.value && goal.value?.status === "open" && goal.value.runId ? splitAt(rb.data, goal.value.runId) : null));
+const splitParts = computed(() => (split.value ? parts.value.filter((p) => split.value.parts.includes(p.aim)) : []));
+const partsStarted = computed(() => !!split.value && split.value.parts.every((a) => splitParts.value.some((p) => p.aim === a)));
+const partsOpen = computed(() => splitParts.value.filter((p) => p.status === "open").length);
+const cameBackFromParts = computed(() => splitParts.value.filter((p) => p.status === "done" && p.gave).map((p) => p.gave));
+function startParts() {
+  said(goals.startParts({ id: goalId.value }));
+}
 const partOf = computed(() => (goal.value ? partOfGoal(goals.goals, goal.value.id) : null));
 const bareWords = (x) => String(x ?? "").trim().replace(/[….\s]+$/u, "").toLowerCase();
 const sameWords = (a, b) => bareWords(a) === bareWords(b);
@@ -311,6 +327,7 @@ function goOn() {
   if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
   else if (v.form) submitForm();
   else {
+    if (split.value) answer.value = cameBackFromParts.value.length ? cameBackFromParts.value.join("\n") : "Nothing came back";
     keepAnswer();
     // What was answered here is also kept with the goal, with its question and where it was, to read back later.
     if (v.field && goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: answer.value.trim(), ask: v.step.text });
@@ -446,6 +463,7 @@ const nextLabel = computed(() => {
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
   if (v.step.kind === "wait") return "I’m back";
+  if (split.value) return partsOpen.value ? "Put together now" : "Put together";
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
@@ -648,7 +666,7 @@ function takeUp(id) {
             <v-btn v-for="o in view.field.options" :key="o" variant="outlined" class="goals__option" :class="{ 'goals__option--chosen': sameWords(answer, o) }" @click="choose(o)">{{ o }}</v-btn>
           </div>
           <v-textarea
-            v-if="view.field && !view.field.options && !view.canBegin && !view.form"
+            v-if="view.field && !view.field.options && !view.canBegin && !view.form && !split"
             :key="view.key"
             v-model="answer"
             :autofocus="wantFocus"
@@ -662,6 +680,11 @@ function takeUp(id) {
             class="mt-2"
             @keydown.enter="enterOn($event, view.field.list, goOn)"
           />
+          <!-- Decision 11: a split's parts, each a goal of its own; started with one tap, each opened or ended there or from Home. -->
+          <div v-if="split" class="goals__split">
+            <p class="goals__hint">{{ partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
+            <v-btn v-if="!partsStarted" color="primary" variant="tonal" prepend-icon="mdi-call-split" @click="startParts">Work on the parts</v-btn>
+          </div>
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
           <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
             <li v-for="p in parts" :key="p.id" class="goals__row">
@@ -671,7 +694,7 @@ function takeUp(id) {
               </button>
             </li>
           </ul>
-          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
+          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form && !split" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
           <!-- What the way is and how to answer, for whoever wants it: one tap away, after the question and its box, not between them. -->
           <template v-if="howItWorks.length">
             <v-btn variant="text" size="small" :prepend-icon="showHow ? 'mdi-chevron-up' : 'mdi-information-outline'" class="goals__how" :aria-expanded="showHow" @click="showHow = !showHow">How this works</v-btn>
@@ -682,7 +705,7 @@ function takeUp(id) {
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
-            <v-btn color="primary" variant="flat" :disabled="!!view.field?.options && !view.canBegin && !view.field.options.some((o) => sameWords(o, answer))" @click="goOn">{{ nextLabel }}</v-btn>
+            <v-btn color="primary" variant="flat" :disabled="(!!view.field?.options && !view.canBegin && !view.field.options.some((o) => sameWords(o, answer))) || (!!split && !partsStarted)" @click="goOn">{{ nextLabel }}</v-btn>
           </div>
         </section>
 

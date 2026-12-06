@@ -4,7 +4,8 @@
 export default {
   store: "pad",
   starts: [
-    { what: "a pad", start: ["createNewPad", "newPad", "newBlankPad", "ensureBlankPad"], ends: ["deletePad", "clearAll"] },
+    { what: "a pad", start: ["createNewPad", "newPad", "newBlankPad", "ensureBlankPad"], ends: ["deletePad", "clearAll", "finishDeletePad"] },
+    { what: "a pad being deleted (its Undo offered)", start: ["startDeletePad"], ends: ["undoDeletePad", "finishDeletePad"] },
     { what: "Reflect (a frozen draft)", start: ["enterReflect", "stampDraft"], ends: ["leaveReflect", "advanceToNextDraft"] },
     { what: "reading an earlier draft", start: ["navigateToDraft"], ends: ["exitDraftHistory"] },
     { what: "a thread on a passage", start: ["drillIntoSpan", "promoteWithinPad", "callFromStep"], ends: ["resolveThreadIntoParent", "answerMove", "setAsideThread", "removeMove", "ascendThread"] },
@@ -23,7 +24,7 @@ export default {
   // Actions that start nothing: loading, choosing what is on screen, editing text in place.
   other: [
     "loadPads", "setActivePad", "activatePad", "closePad", "persistCurrent", "dismissStudyBeat",
-    "setPadText", "setCurrentPadTitle", "setThreadGoal", "reorderBlock", "moveUnits", "setIdeaGroup", "setSynthesisDraft", "applyTagShortcut", "applyMove",
+    "setPadText", "setCurrentPadTitle", "renamePad", "setThreadGoal", "reorderBlock", "moveUnits", "setIdeaGroup", "setSynthesisDraft", "applyTagShortcut", "applyMove",
     // A routine thread (Revision 79) is a thread on a passage: choosing its view and typing an answer edit it in place.
     "setThreadView", "setRoutineAnswer", "passRoutineStep",
     // A reply another tool sent back, written into the thread that asked (slice 5): text, like any written.

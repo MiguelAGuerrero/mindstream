@@ -33,20 +33,16 @@ afterEach(async () => {
 });
 
 /**
- * Decision 10: a goal is worked by the general routine. Its first step is the guess; its way was said at Start a goal.
- * Into the way: the guess answered, the way chosen (as the page does, from what was said), and begun.
+ * Decision 11: Make it, Find it out and Decide it are ways to drill into from Do it. A goal worked by one of them is a
+ * goal of the kind "way" (as a way run as a part is), started from its aim.
  */
-function intoTheWay(rb, goals, r) {
-  const v = goalStep(rb.data, r.runId);
-  rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text: "a guess" });
-  rb.nextStep({ runId: r.runId });
-  const w = goalStep(rb.data, r.runId);
-  rb.typeValue({ runId: r.runId, item: w.step.itemId, name: w.field.name, text: goals.goals[r.id].answers["the way"] });
-  rb.nextStep({ runId: r.runId });
-  rb.stepIn({ runId: r.runId });
+const WAYS = { make: ["way-make", "Make it"], find: ["way-find-out", "Find it out"], decide: ["way-decide", "Decide it"] };
+function wayGoal(goals, kind, aim) {
+  const [libId, name] = WAYS[kind];
+  return goals.startGoal({ aim, way: { libId, name }, given: [{ name: "aim", items: [aim] }] });
 }
 /** At a decision, the option to take: the way said at Start a goal, no deeper, else the first. */
-const optionFor = (goals, id, f) => (f.name === "the way" ? goals.goals[id].answers["the way"] : f.name === "whether to go deeper" ? "Settle it on what came back" : f.options[0]);
+const optionFor = (goals, id, f) => (f.name === "whether to go deeper" ? "Settle it on what came back" : f.options[0]);
 
 describe("a goal", () => {
   it("starts from a copy of its skeleton, its aim given, its run listed by the goal and not as a Focus run", async () => {
@@ -56,12 +52,17 @@ describe("a goal", () => {
     const g = goals.goals[r.id];
     expect(g).toMatchObject({ aim: "A song for my sister", kind: "make", status: "open", runId: r.runId, answers: { "criterion · done": "it plays end to end", "criterion · limit": "two evenings" } });
     expect(readRoutine(rb.data, g.routineId).words).toBe("Work it out");
-    expect(goalStep(rb.data, r.runId).field.name).toBe("hypothesis");
+    // Decision 11: what done means first, offering the wizard's answer there; then the guess.
+    const first = goalStep(rb.data, r.runId);
+    expect(first.field.name).toBe("criterion · done");
     expect(openLoopsForRunbook(rb.data).some((l) => l.place.run === r.runId)).toBe(false);
-    expect(goals.openLoops[0].next).toMatch(/^At: State what working on “A song for my sister” will come to/);
-    intoTheWay(rb, goals, r);
-    expect(goalStep(rb.data, r.runId).step).toMatchObject({ kind: "part", text: "Shape it" });
-    expect(goals.openLoops.map((l) => [l.title, l.next])).toEqual([["A song for my sister", "At: Shape it"]]);
+    expect(goals.openLoops[0].next).toMatch(/^At: Say what “A song for my sister” is for/);
+    rb.typeValue({ runId: r.runId, item: first.step.itemId, name: first.field.name, text: g.answers["criterion · done"] });
+    rb.nextStep({ runId: r.runId });
+    expect(goalStep(rb.data, r.runId).field.name).toBe("hypothesis");
+    // Make it, drilled into, starts on Shape it.
+    const w = wayGoal(goals, "make", "A song for my sister");
+    expect(goalStep(rb.data, w.runId).step).toMatchObject({ kind: "part", text: "Shape it" });
   });
 
   // Revision 71 (Miguel): "the particular instantiation of that method belongs to the user"; the templates stay the same.
@@ -148,8 +149,7 @@ describe("a goal", () => {
   // of the kind the step needs comes back there.
   it("a way that fits a step runs as a part of it, starts from what it takes, and hands back what the step needs", async () => {
     const { rb, goals } = await openPage();
-    const g = goals.startGoal({ aim: "A fitness certification", kind: "decide" });
-    intoTheWay(rb, goals, g);
+    const g = wayGoal(goals, "decide", "A fitness certification");
     const v = goalStep(rb.data, g.runId);
     expect(v.field.name).toBe("question");
     const way = waysAt(rb.data, g.runId)[0];
@@ -219,7 +219,7 @@ describe("a goal", () => {
 
   it("done: what its run gave back is kept as typed outputs, a link found in the words", async () => {
     const { rb, goals } = await openPage();
-    const r = goals.startGoal({ aim: "Should I switch to nursing?", kind: "decide" });
+    const r = wayGoal(goals, "decide", "Should I switch to nursing?");
     // Walk to the end, answering every question and stepping into every part.
     for (let guard = 0; guard < 300 && !readRun(rb.data, r.runId).endedAt; guard++) {
       const v = goalStep(rb.data, r.runId);
@@ -242,7 +242,7 @@ describe("a goal", () => {
 
   it("done after a long run: the outputs are still kept when the run's record was cut for size", async () => {
     const { rb, goals } = await openPage();
-    const r = goals.startGoal({ aim: "Should I switch to nursing?", kind: "decide" });
+    const r = wayGoal(goals, "decide", "Should I switch to nursing?");
     const long = "x".repeat(1900);
     for (let guard = 0; guard < 3000 && !readRun(rb.data, r.runId).endedAt; guard++) {
       const v = goalStep(rb.data, r.runId);
@@ -272,8 +272,7 @@ describe("a goal", () => {
 
   it("Change how this goes: made on the way of working, noted with the goal, and one Undo takes it back", async () => {
     const { rb, goals } = await openPage();
-    const r = goals.startGoal({ aim: "A song", kind: "make" });
-    intoTheWay(rb, goals, r);
+    const r = wayGoal(goals, "make", "A song");
     rb.stepIn({ runId: r.runId });
     const target = changeTarget(rb.data, r.runId);
     const shape = JSON.stringify(rb.data.routines[target.seq]);
