@@ -41,6 +41,7 @@ import {
   ideaRanges,
   ideasFromText,
   reconcileIdeasByText,
+  readDocIdeas,
 } from "./ideas";
 import { outlineOf, topUnits, liveGroups } from "./outline";
 
@@ -604,17 +605,19 @@ export function addPadAnnotation(pad, { padLocator = null, annotation } = {}, { 
   if (!doc) return pad; // unknown thread — same ref
   const base = ensureDocIdeas(doc, { makeId });
   const { id, selectionStart, selectionEnd, selectedText, source, stepId, stepTitle, move, writeBack, createdAt, resolved, placement, resolvedAt, intent, note, tag, ideaId, blockId } = annotation ?? {};
+  // An insert point (a routine called with nothing selected) holds no words: it is a point after a paragraph.
+  const insert = annotation?.insert === true;
   if (
     typeof id !== "string" || !id ||
     typeof stepId !== "string" || !stepId ||
     typeof selectionStart !== "number" ||
     typeof selectionEnd !== "number" ||
-    selectionStart >= selectionEnd
+    (insert ? selectionStart !== selectionEnd || selectionStart < 0 : selectionStart >= selectionEnd)
   ) return pad;
   const explicitIdeaId = typeof ideaId === "string" && ideaId ? ideaId : blockId;
   const resolvedIdeaId = typeof explicitIdeaId === "string" && explicitIdeaId
     ? explicitIdeaId
-    : ideaIdForRange(base.ideas, selectionStart, selectionEnd);
+    : insert ? null : ideaIdForRange(base.ideas, selectionStart, selectionEnd);
   const nextDoc = {
     ...base,
     annotations: [...(base.annotations ?? []), {
@@ -643,6 +646,7 @@ export function addPadAnnotation(pad, { padLocator = null, annotation } = {}, { 
       resolved: resolved === true,
       placement: ["appended", "annotated"].includes(placement) ? placement : "anchored",
       resolvedAt: typeof resolvedAt === "string" && resolvedAt ? resolvedAt : null,
+      ...(insert ? { insert: true } : {}),
     }],
   };
   return withPad(pad, padLocator, nextDoc, { now });
@@ -683,7 +687,7 @@ export function getPadMoves(pad, padLocator = null) {
  * future conflict-aware pass can re-validate siblings and surface clobbers rather
  * than overwrite silently. See docs/recursive-resolve-contract.md §6.6.
  */
-function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) {
+function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now, makeId } = {}) {
   const none = { pad, delta: null };
   if (!pad || !stepId) return none;
   const step = findStepDeep(pad, stepId);
@@ -697,6 +701,7 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) 
   if (annIdx === -1) return none;
 
   const ann = annotations[annIdx];
+  if (ann.insert === true) return spliceInsert(pad, { padLocator, doc, annIdx, output, now, makeId });
   const text = doc.text ?? "";
   const anchor = typeof ann.selectedText === "string" ? ann.selectedText : "";
   // Perspective moves (Doubt, Support, Branch, …) ANNOTATE: keep the motivating
@@ -780,6 +785,52 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) 
 }
 
 /**
+ * Splice the output of a routine called at a point (an insert): it lands as a new paragraph right after the paragraph
+ * it was called beside, found by that paragraph's id wherever it has moved; at the start when it was called before
+ * any paragraph; at the end when its paragraph is gone. The paragraphs are kept in step with the text, by words.
+ */
+function spliceInsert(pad, { padLocator, doc, annIdx, output, now, makeId }) {
+  const annotations = doc.annotations ?? [];
+  const ann = annotations[annIdx];
+  const text = doc.text ?? "";
+  const ranges = ideaRanges(readDocIdeas(doc));
+  const para = ann.ideaId ? ranges.find((r) => r.id === ann.ideaId) : null;
+  const gone = !!ann.ideaId && !para;
+  const pos = para ? para.end : gone ? text.length : 0;
+  const head = text.slice(0, pos).replace(/\s+$/, "");
+  const tail = text.slice(pos).replace(/^\s+/, "");
+  const newText = [head, output, tail].filter((t) => t).join("\n\n");
+  const outStart = head ? head.length + 2 : 0;
+  const amount = newText.length - text.length;
+  const nextAnnotations = annotations.map((a, i) => {
+    if (i === annIdx) {
+      return {
+        ...a, selectionStart: outStart, selectionEnd: outStart + output.length, selectedText: output,
+        resolved: true, placement: gone ? "appended" : "anchored", resolvedAt: now,
+      };
+    }
+    if (a.selectionStart >= pos && !(a.insert === true && a.selectionStart === pos && a.resolved !== true)) {
+      return { ...a, selectionStart: a.selectionStart + amount, selectionEnd: a.selectionEnd + amount };
+    }
+    return a;
+  });
+  const ideas = reconcileIdeasByText(readDocIdeas(doc), newText, { makeId });
+  const nextDoc = { ...doc, text: newText, ideas, annotations: nextAnnotations };
+  return {
+    pad: withPad(pad, padLocator, nextDoc, { now }),
+    delta: { padLocator: padLocator ?? null, shiftFrom: pos, amount },
+  };
+}
+
+/** Where a routine called at `at` (a character offset) is anchored: after the paragraph the point is in or follows. */
+function insertPointAt(doc, at) {
+  const ranges = ideaRanges(readDocIdeas(doc));
+  const n = Number.isFinite(at) ? at : Infinity;
+  const para = ranges.find((r) => n >= r.start && n <= r.end) ?? [...ranges].reverse().find((r) => r.end <= n) ?? null;
+  return { ideaId: para?.id ?? null, offset: para ? para.end : 0 };
+}
+
+/**
  * KEYSTONE: splice a step's output into a PAD at its anchor span — padLocator
  * null = the root document (pad.doc), a thread id = that thread's sub-pad.
  * Tolerant + idempotent (see spliceStepIntoPad). Returns the next pad only;
@@ -820,11 +871,19 @@ export function resolveStepIntoDocument(pad, { stepId = null, now } = {}) {
 export function drillIntoSpan(pad, {
   parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "",
   move = "", writeBack = "replace", stepId = null, annotationId = null, frameId = null, tag = null,
+  insert = false, at = null,
 } = {}, { now, makeId } = {}) {
   const noop = { pad, frame: null, annotationId: null };
   if (!pad) return noop;
   const trimmed = typeof title === "string" ? title.trim() : "";
   if (!trimmed) return noop;
+  // Called with nothing selected (an insert): anchored after the paragraph at `at`, holding no words.
+  if (insert === true) {
+    const doc = padForThread(pad, parentThreadId);
+    if (doc == null) return noop;
+    const point = insertPointAt(doc, at);
+    return drillAt(pad, { parentThreadId, title: trimmed, move, stepId, annotationId, frameId, point }, { now, makeId });
+  }
   if (
     typeof selectionStart !== "number" ||
     typeof selectionEnd !== "number" ||
@@ -881,6 +940,33 @@ export function drillIntoSpan(pad, {
   return { pad: next, frame, annotationId: aid };
 }
 
+/** A thread opened at a point: the same as a drill, with an anchor that holds no words. */
+function drillAt(pad, { parentThreadId, title, move, stepId, annotationId, frameId, point }, { now, makeId }) {
+  const sid = typeof stepId === "string" && stepId ? stepId : makeId("step");
+  const aid = typeof annotationId === "string" && annotationId ? annotationId : makeId("ann");
+  const fid = typeof frameId === "string" && frameId ? frameId : makeId("thread");
+  const frame = {
+    id: fid,
+    move: typeof move === "string" ? move : "",
+    steps: [createStep({ id: sid, title }, { makeId })],
+    subThreads: [],
+    doc: emptyDoc(),
+    parentAnchor: { annotationId: aid, parentFrameId: parentThreadId ?? null, insert: true },
+    createdAt: now,
+  };
+  const nextThreads = parentThreadId == null
+    ? [...(pad.threads ?? []), frame]
+    : patchThreadById(pad.threads, parentThreadId, (p) => ({ ...p, subThreads: [...(p.subThreads ?? []), frame] }));
+  let next = withThreads(pad, nextThreads, { now });
+  next = addPadAnnotation(next, { padLocator: parentThreadId ?? null, annotation: {
+    id: aid, insert: true, ideaId: point.ideaId,
+    selectionStart: point.offset, selectionEnd: point.offset, selectedText: "", source: "",
+    stepId: sid, stepTitle: title, move: typeof move === "string" ? move : "", writeBack: "replace",
+    createdAt: now, resolved: false, placement: "anchored", resolvedAt: null,
+  } }, { now, makeId });
+  return { pad: next, frame, annotationId: aid };
+}
+
 /**
  * Roll a drill's converged result UP into its parent span — the recursive
  * counterpart of the lens write-back, and THE keystone of this feature.
@@ -921,7 +1007,7 @@ export function resolveThreadIntoParent(pad, { threadId, result, reframe = null 
   // thread's gate travel up as caveats on the result.
   let next = withCaveats(pad, threadId, { now });
   next = setStepOutput(next, { stepId: childStep.id, output: text }, { now });
-  const spliced = spliceStepIntoPad(next, { stepId: childStep.id, padLocator: parentFrameId, now });
+  const spliced = spliceStepIntoPad(next, { stepId: childStep.id, padLocator: parentFrameId, now, makeId });
   next = spliced.pad;
   if (anchorRec?.synthesis === true) {
     next = settleSynthesis(next, parentFrameId, anchorRec.id, { now, makeId });
@@ -2331,7 +2417,8 @@ function rememberRoutine(pad, threadId, steps, { now } = {}) {
   const shifted = added.map((s) => (Array.isArray(s.takes) ? { ...s, takes: s.takes.map((t) => (Number.isInteger(t) ? t + old.length : t)) } : s));
   const routine = {
     ...(thread.routine ?? {}),
-    given: !!thread.parentAnchor,
+    // A routine called at a point is given nothing (Revision 79: "called with nothing selected, it takes nothing").
+    given: !!thread.parentAnchor && thread.parentAnchor.insert !== true,
     steps: cleanSteps([...old, ...shifted]),
     ...(old.length ? {} : { at: 0 }),
   };

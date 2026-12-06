@@ -23,6 +23,7 @@
 //   { id, title, output }
 // ---------------------------------------------------------------------------
 
+import { normalizeAnswer } from "./answer";
 import { INTENT_CLASSES } from "../moves";
 import { ideasFromText, ideasToText } from "./ideas";
 import { DISPOSITION_KINDS } from "./thinkPadModel";
@@ -69,7 +70,9 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
   // yet) has stepId === null. Only id and a valid range are required — so a
   // parked idea survives persistence instead of being dropped for lacking a step.
   if (!id || !Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return null;
-  if (selectionStart >= selectionEnd) return null;
+  // An insert point (a routine called with nothing selected) is a point, not a span.
+  const insert = value.insert === true;
+  if (insert ? selectionStart !== selectionEnd || selectionStart < 0 : selectionStart >= selectionEnd) return null;
   return {
     id,
     ideaId: asString(value.ideaId) ?? asString(value.blockId),
@@ -97,6 +100,7 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     // Links and "needs a source" (Revisions 15 and 22); passages re-found by words may be lost.
     ...(normalizeLink(value.link) ? { link: normalizeLink(value.link) } : {}),
     ...(value.needsSource === true ? { needsSource: true } : {}),
+    ...(insert ? { insert: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
     // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
@@ -289,7 +293,7 @@ function normalizeParentAnchor(value) {
   if (!value || typeof value !== "object") return null;
   const annotationId = asString(value.annotationId);
   if (!annotationId) return null;
-  return { annotationId, parentFrameId: asString(value.parentFrameId) };
+  return { annotationId, parentFrameId: asString(value.parentFrameId), ...(value.insert === true ? { insert: true } : {}) };
 }
 
 function asString(value, fallback = null) {
@@ -379,6 +383,11 @@ export function normalizePad(value, { now } = {}) {
       ? { pendingSlots: value.pendingSlots
           .filter((x) => x && typeof x.handoffId === "string" && typeof x.threadId === "string")
           .map((x) => ({ handoffId: x.handoffId, threadId: x.threadId })) }
+      : {}),
+    // Where the pad landed, and the answers it had before (Revision 95). A pad saved before has neither.
+    ...(normalizeAnswer(value.answer) ? { answer: normalizeAnswer(value.answer) } : {}),
+    ...(Array.isArray(value.answers) && value.answers.some(normalizeAnswer)
+      ? { answers: value.answers.map(normalizeAnswer).filter(Boolean).slice(-50) }
       : {}),
     // Replies from other tools already written into a thread (slice 5): their request ids.
     ...(Array.isArray(value.landed) && value.landed.length

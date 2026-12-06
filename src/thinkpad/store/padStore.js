@@ -6,6 +6,7 @@
 // thinkPadModel; this store mints ids/timestamps and persists via padsDb.
 // ---------------------------------------------------------------------------
 
+import { stateAnswer as stateAnswerOnPad, takeBackAnswer as takeBackAnswerOnPad } from "../domain/answer";
 import { topUnits } from "../domain/outline";
 import { defineStore } from "pinia";
 import {
@@ -138,6 +139,8 @@ export const usePadStore = defineStore("pad", {
     // offered; it leaves the lists at once and the store when the window ends.
     // In memory only: a reload before then keeps the pad.
     deletingPadId: null,
+    /** Undo for the last answer stated or taken back (Revision 95): { padId, answer, answers }, or null. */
+    answerUndo: null,
   }),
 
   getters: {
@@ -783,13 +786,21 @@ export const usePadStore = defineStore("pad", {
       this.viewingDraftN = null;
     },
 
-    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false } = {}) {
+    /**
+     * Open a thread on a passage, or at a point (`insert`, at the character offset `at`: a routine called with nothing
+     * selected, whose output lands as a new paragraph after the one it was called beside). `steps`: a routine from the
+     * library, written into the thread as it opens (Miguel, 2026-12-06).
+     */
+    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false, insert = false, at = null, steps = null } = {}) {
       if (!this.currentPad) return null;
       const now = nowIso();
-      const { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
-        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag,
+      const routine = Array.isArray(steps) ? cleanSteps(steps) : null;
+      if (routine && !routine.length) return null;
+      let { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
+        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag, insert, at,
       }, { now, makeId });
       if (!frame) return null;
+      if (routine) pad = writeStepsIntoOnPad(pad, { threadId: frame.id, steps: routine }, { now, makeId });
       // stay: the move is made and shown beside the page; its thread opens later.
       this._replaceCurrent(stay ? pad : pushSurfaceOnPad(pad, frame.id, { now }));
       return frame;
@@ -971,6 +982,43 @@ export const usePadStore = defineStore("pad", {
       if (!step) return null;
       this._replaceCurrent(pad);
       return step;
+    },
+
+    /**
+     * Where the pad landed (Revision 95): Answered or Decided, in a line. A later answer replaces it and the earlier
+     * one is kept in the pad's history. Undo (undoAnswer) puts back what was there.
+     */
+    stateAnswer({ kind, text } = {}) {
+      if (!this.currentPad) return false;
+      const before = this.currentPad;
+      const next = stateAnswerOnPad(before, { kind, text }, { now: nowIso() });
+      if (next === before) return false;
+      this.answerUndo = { padId: before.id, answer: before.answer ?? null, answers: before.answers ?? null };
+      this._replaceCurrent(next);
+      return true;
+    },
+
+    /** The answer taken back; it stays in the pad's history. With Undo. */
+    takeBackAnswer() {
+      if (!this.currentPad) return false;
+      const before = this.currentPad;
+      const next = takeBackAnswerOnPad(before);
+      if (next === before) return false;
+      this.answerUndo = { padId: before.id, answer: before.answer ?? null, answers: before.answers ?? null };
+      this._replaceCurrent(next);
+      return true;
+    },
+
+    /** Puts back the answer (and its history) as it was before the last change. */
+    undoAnswer() {
+      const u = this.answerUndo;
+      this.answerUndo = null;
+      const pad = u && this.pads.find((p) => p.id === u.padId);
+      if (!pad) return;
+      const { answer: _a, answers: _h, ...rest } = pad;
+      const next = { ...rest, ...(u.answer ? { answer: u.answer } : {}), ...(u.answers ? { answers: u.answers } : {}) };
+      this.pads = this.pads.map((p) => (p.id === pad.id ? next : p));
+      persistPadToDb(next);
     },
 
     setCurrentPadTitle(title) {

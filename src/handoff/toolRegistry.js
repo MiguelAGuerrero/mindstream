@@ -68,6 +68,16 @@ export const TOOLS = Object.freeze([
     // It takes no requests yet.
     receives: Object.freeze({ wants: Object.freeze([]), steps: "none" }),
   }),
+  Object.freeze({
+    // Log (roadmap Revisions 94 and 95): what routines gave, each time, as entries. A view on the runbook's runs.
+    id: "log",
+    name: "Log",
+    job: "See what your routines gave, entry by entry, and correct it.",
+    route: Object.freeze({ name: "log" }),
+    icon: "mdi-format-list-text",
+    // It takes no requests.
+    receives: Object.freeze({ wants: Object.freeze([]), steps: "none" }),
+  }),
 ]);
 
 export function getTool(id) {
