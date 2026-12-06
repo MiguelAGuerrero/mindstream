@@ -147,6 +147,35 @@ const FLOWS = {
     check((await page.locator(".ProseMirror").innerText()).includes("Some words."), "the pad did not open with its words");
   },
 
+  // A dictation keyboard on an iPhone (Wispr Flow) sends Return and the rest of a transcript together. ProseMirror's
+  // iOS Return workaround dropped everything after the first paragraph; src/thinkpad/editor/iosReturn.js keeps it.
+  "a transcript of several paragraphs dictated on an iPhone is kept whole": async (page) => {
+    await page.context().addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "vendor", { get: () => "Apple Computer, Inc." });
+      Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => 5 });
+    });
+    const paras = ["Who, what, where, why and how.", "Why tracks causality.", "Where is much the same."];
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Dictated");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type(paras[0]);
+    // What iOS does with a keyboard's "\n\n…rest": a Return keydown, then the browser's own paragraph and text insertion.
+    await page.evaluate((rest) => {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+      document.execCommand("insertParagraph");
+      document.execCommand("insertText", false, rest);
+    }, paras.slice(1).join("\n"));
+    await page.waitForTimeout(900);
+    await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "Home" }));
+    await page.reload();
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-doc-card", { hasText: "Dictated" }));
+    const kept = await page.locator(".ProseMirror").innerText();
+    for (const p of paras) check(kept.includes(p), `"${p}" was lost: the pad holds ${JSON.stringify(kept)}`);
+  },
+
   // Revision 79: a routine run in a thread shows through a view; only its last answer comes back; left halfway it is
   // an ordinary thread, kept across a reload and ended from Home.
   "a routine in a thread unfolds one step at a time, is kept when left halfway, and only its result comes back": async (page) => {

@@ -21,6 +21,7 @@ import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../domain/s
 import { ThinkPadBlockActions } from "../editor/thinkPadBlockActionsExtension";
 import { ThinkPadOutline } from "../editor/thinkPadOutlineExtension";
 import { ThinkPadInPlace } from "../editor/thinkPadInPlaceExtension";
+import { IosReturn } from "../editor/iosReturn";
 import { outlineOf } from "../domain/outline";
 import { computeBlockActionStates, computeGutterRows } from "../domain/blockActions";
 import { readDocIdeas } from "../domain/ideas";
@@ -469,6 +470,7 @@ const editor = useEditor({
     Text,
     HardBreak,
     History,
+    IosReturn,
     UniqueID.configure({ types: ["paragraph"] }),
     Placeholder.configure({
       placeholder: () => props.hint || "Write…",
