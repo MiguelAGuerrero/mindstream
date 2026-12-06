@@ -19,6 +19,9 @@ export default {
     { what: "a hidden passage", start: ["hideSpanInPad"], ends: ["revealHiddenInPad"] },
     { what: "a thread waiting for workflow steps", start: ["addPendingSlot"], ends: ["settleSlot"] },
     { what: "a tag's shortcut", start: ["declareTagShortcut"], ends: ["clearTagShortcut", "declareTagShortcut"] },
+    // Revision 95: where the pad landed, stated in a line. Taken back (kept in the pad's history), or the statement just
+    // made undone. A later answer replaces it. Not an open item: nothing is listed for it.
+    { what: "an answer stated on a pad", start: ["stateAnswer"], ends: ["takeBackAnswer", "undoAnswer", "stateAnswer"] },
     { what: "a result waiting for the next draft", start: ["answerMove", "resolveThreadIntoParent", "insertSynthesis"], ends: ["advanceToNextDraft", "leaveReflect", "keepStagedOutput", "unstageSynthesis"] },
   ],
   // Actions that start nothing: loading, choosing what is on screen, editing text in place.
@@ -31,5 +34,6 @@ export default {
     "landReply",
     // Read-only lookups (getters that take an argument).
     "openItemsAt", "decidedItemsAt", "openCountAt",
+    // takeBackAnswer ends an answer (above); undoAnswer puts back what an answer change replaced.
   ],
 };

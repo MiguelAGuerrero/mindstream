@@ -62,5 +62,7 @@ export default {
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
   // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed"],
+  // correctEntry (Log, Revision 95): a part of an ended run's entry edited in place, with Undo; it starts nothing (the
+  // editing box is the page's own, closed by Done or Cancel, and by leaving the page).
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed", "correctEntry"],
 };

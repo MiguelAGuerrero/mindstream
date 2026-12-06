@@ -43,6 +43,12 @@ const TYPES = {
 /** Phrases of their own for a type with a qualifier: how a sentence says it, and what choosing it means. */
 const PAIRS = {
   "question · sub": { the: "the smaller questions", choosing: "A smaller question" },
+  // The general routine's own values (Revisions 97 to 96).
+  "next step · sub": { the: "my plan", choosing: "A step of my plan" },
+  "aim · sub": { the: "the parts to work out on their own", choosing: "A part to work out on its own" },
+  "finding · sub": { the: "what those came to", choosing: "What a part came to" },
+  "finding · early": { the: "what the questions came to", choosing: "What a question came to" },
+  "counterpoint · open": { the: "what still falls short", choosing: "Something that still falls short" },
   "question · open": { the: "the open questions", choosing: "Something still unanswered" },
   "question · chase": { the: "the questions to chase", choosing: "A question to chase now" },
   "question · kept": { the: "the questions left open", choosing: "A question left open on purpose" },

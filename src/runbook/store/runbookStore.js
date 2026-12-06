@@ -57,6 +57,7 @@ import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../from
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
+import { correctEntry as correctedEntry } from "../log";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -822,6 +823,25 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true };
   }
 
+  /**
+   * Log (Revision 95): one part of an entry corrected in place, in the ended run's kept record (log.js). With Undo.
+   * `each`: the item's place in the list, for a run that went through one.
+   */
+  function correctEntry({ runId, each, name, text } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    if (!raw) return { ok: false, reason: "gone" };
+    if (!raw.endedAt) return { ok: false, reason: "cannot" };
+    const before = data.value;
+    const next = correctedEntry(before, { runId, each, name, text }, new Date().toISOString());
+    if (next === before) return { ok: true, changed: false };
+    const said = "Entry corrected";
+    commit(next);
+    undo.value = { entry: undoEntry(before, next), said, verb: "correct" };
+    say(said, true);
+    return { ok: true, changed: true };
+  }
+
   // ── the shell's records (requests between tools, the shelf), for their own stores ──
 
   /** A change to the shell's records (`wire`, from the handoff or shelf store), saved. Refused `loading` until read. */
@@ -1169,6 +1189,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     endAsk,
     giveArtifact,
     removeGiven,
+    correctEntry,
     putWire,
     setRecordTime,
     importFocusContexts,

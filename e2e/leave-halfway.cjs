@@ -37,6 +37,19 @@ async function tap(page, locator, { at = "center" } = {}) {
     await page.waitForTimeout(250);
     box = await locator.first().boundingBox();
   }
+  {
+    // At the edge it can sit under a sticky bar; a person scrolls it into the open.
+    const covered = await locator.first().evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !hit || !(e === hit || e.contains(hit) || hit.contains(e));
+    });
+    if (covered) {
+      await locator.first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(250);
+      box = await locator.first().boundingBox();
+    }
+  }
   const x = at === "start" ? box.x + Math.min(40, box.width / 2) : box.x + box.width / 2;
   const y = at === "start" ? box.y + Math.min(10, box.height / 2) : box.y + box.height / 2;
   await page.touchscreen.tap(x, y);
@@ -217,6 +230,61 @@ const FLOWS = {
     await tap(page, page.locator(".v-dialog .thinkpad-doc-card, .v-dialog [class*=card]", { hasText: "Leave-halfway check" }));
     check(await page.locator(".drill-bar, .ProseMirror").count(), "the pad did not reopen from Open");
     await goHome(page);
+  },
+
+  // Revision 95: where a pad landed. Backed out of, nothing is stated; stated, it is at the top of the pad and of its
+  // tile (after a reload too), with Undo; taken back, it is gone. Nothing is listed on Home for it.
+  "a pad's answer: backed out of states nothing; stated, it shows on the pad and its tile; undone and taken back by tap": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("What to build next?");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Log is closer to done, and its data already exists.");
+    await page.waitForTimeout(500);
+    const openSheet = async () => {
+      await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "More" }));
+      await tap(page, page.locator(".v-list-item", { hasText: /the answer…/ }));
+      await page.locator('[aria-label="State the answer"]').waitFor({ state: "visible", timeout: 8000 });
+    };
+    const band = page.locator('[aria-label="Where this pad landed"]');
+    const sheet = page.locator('[aria-label="State the answer"]');
+    // Back out: nothing stated.
+    await openSheet();
+    await sheet.locator("textarea").first().fill("Not this");
+    await tap(page, sheet.getByRole("button", { name: "Cancel" }));
+    check(!(await band.count()), "Cancel stated an answer");
+    // State it, Decided; Undo takes it back; state it again.
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await band.innerText()), `the answer is not on the pad: ${await band.innerText()}`);
+    await shot(page, "pad-answer");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!(await band.count()), "Undo did not take the answer back");
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    // Nothing on Home for it; its tile shows it, after a reload.
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /build next/.test(r)), `an answered pad is listed as unfinished: ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.getByRole("button", { name: "Open ThinkPad" }));
+    const tile = page.locator(".thinkpad-doc-card", { hasText: "What to build next?" });
+    await tile.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await tile.innerText()), `the tile does not show the answer: ${await tile.innerText()}`);
+    await shot(page, "pad-answer-tile");
+    // Taken back from the pad: gone from the pad.
+    await tap(page, tile);
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, band.getByRole("button", { name: "Change" }));
+    await tap(page, sheet.getByRole("button", { name: "Take back" }));
+    check(!(await band.count()), "Take back left the answer on the pad");
   },
 
   // Out to Home in the app (no reload) and back: ThinkPad opens on the document list, not the last pad.
@@ -582,6 +650,96 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Miguel, 2026-12-06: a + beside the line being written runs any routine that is writing only, at that point. It
+  // opens as a thread; Resolve writes its output as a new paragraph after the one the + was beside. A selected passage
+  // gets the same list. Closing the list starts nothing; left halfway, it can be ended from Home and found after a reload.
+  "a routine run at a point from the + while writing: closing the list starts nothing, left halfway it ends from Home, and resolved it lands after its paragraph": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Insert check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("My sleep has been bad for weeks.");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("I stay up late on my phone.");
+    await tap(page, page.locator(".ProseMirror p").first());
+    const plus = page.getByRole("button", { name: "Run a routine here" });
+    const box = await plus.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.width >= 36, `the + is not on the screen: ${JSON.stringify(box)}`);
+    // Open the list and close it: nothing was started.
+    await tap(page, plus);
+    const sheet = page.locator(".routine-sheet");
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    const names = await sheet.locator(".routine-sheet__name").allInnerTexts();
+    for (const name of ["Clarify the problem", "Find the weak spots"]) check(names.includes(name), `"${name}" is not offered at the +: ${JSON.stringify(names)}`);
+    for (const name of ["Read it", "Make something"]) check(!names.includes(name), `"${name}" (work beyond writing) is offered at the +`);
+    await tap(page, sheet.getByRole("button", { name: "Close", exact: true }));
+    await page.waitForTimeout(400);
+    check(!(await sheet.isVisible().catch(() => false)), "Close left the list of routines open");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `closing the list started something: ${JSON.stringify(await pickUp(page))}`);
+    // Start one and walk away halfway.
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Insert check").first());
+    await tap(page, page.locator(".ProseMirror p").first());
+    await tap(page, page.getByRole("button", { name: "Run a routine here" }));
+    await sheet.locator("input").fill("clarify");
+    await tap(page, sheet.locator(".routine-sheet__row").first());
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    const now = await view.locator(".pipe__now").innerText();
+    check(/Write what this works on/.test(now), `a routine run at a point does not first ask for what it works on: ${now}`);
+    await view.locator("textarea").fill("Bad sleep for weeks");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the routine's thread on Pick up, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    // After a reload it is found again from Home, and finished it lands after the paragraph the + was beside.
+    await page.reload();
+    await goHome(page);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    for (let i = 0; i < 12; i++) {
+      const next = view.getByRole("button", { name: /^(Next|Finish)$/ });
+      if (!(await view.locator("textarea").count()) || !(await next.count())) break;
+      await view.locator("textarea").first().fill(`Answer ${i + 2}`);
+      await tap(page, next);
+    }
+    await tap(page, page.getByRole("button", { name: /Resolve/ }));
+    await page.waitForTimeout(800);
+    const paras = await page.locator(".ProseMirror p").allInnerTexts();
+    check(paras.length === 3 && paras[0].startsWith("My sleep") && paras[2].startsWith("I stay up") && /^Answer/.test(paras[1]), `the result did not land after its paragraph: ${JSON.stringify(paras)}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `a resolved routine is still on Pick up: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "any routine on a selected passage: the list opens from the passage, closing it starts nothing, and a routine started there ends from Home": async (page) => {
+    await padInReflect(page, ["Overload is what holds me back most."]);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    const open = page.locator(".thinkpad-mini-picker").getByRole("button", { name: "A routine…", exact: true });
+    const box = await open.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390, `"A routine…" is not on the screen at a passage: ${JSON.stringify(box)}`);
+    await tap(page, open);
+    const sheet = page.locator(".routine-sheet");
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheet.getByRole("button", { name: "Close", exact: true }));
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `closing the list started something: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "A routine…", exact: true }));
+    await sheet.locator("input").fill("weak");
+    await tap(page, sheet.locator(".routine-sheet__row").first());
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    const now = await view.locator(".pipe__now").innerText();
+    check(now.includes("Overload"), `the routine does not start from the passage: ${now}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });
@@ -604,6 +762,9 @@ const FLOWS = {
     await tap(page, page.getByText("Synthesize").first());
     await page.locator(".thinkpad-sel__circle").first().waitFor({ state: "visible", timeout: 8000 });
     check(await page.locator(".thinkpad-sel__circle").count() === 3, "not every paragraph has a circle to select it");
+    const wider = await page.evaluate(() => [...document.querySelectorAll(".ProseMirror, .ProseMirror p")]
+      .some((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > document.querySelector(".ProseMirror").getBoundingClientRect().right + 1));
+    check(!wider, "selecting makes the document wider than the screen, so it scrolls sideways");
     await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
     check(await page.getByRole("toolbar", { name: "1 selected" }).count() === 1, "the bar does not count the selected paragraph");
     await tap(page, page.getByRole("button", { name: "Stop selecting" }));
@@ -868,6 +1029,115 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 94: a routine's log. Each finished run adds an entry of what the routine gives; an entry left halfway
+  // is a run in Focus, ended from Home, and keeps what was given.
+  "a routine's log gains an entry per finished run; an entry left halfway is a run ended from Home, and keeps what was given": async (page) => {
+    await newRoutine(page, "What I noticed", []);
+    const what = page.getByLabel("New step: what to do");
+    const out = page.getByRole("textbox", { name: "What it gives (optional)" });
+    for (const [step, gives] of [["Say what happened", "what happened"], ["Say what set it off", "what set it off"]]) {
+      await what.fill(step);
+      await out.fill(gives);
+      await tap(page, page.getByRole("button", { name: "Add step" }));
+      await page.locator(".rt-row", { hasText: `gives ${gives}` }).waitFor({ state: "visible", timeout: 8000 });
+    }
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    check(!(await page.getByRole("button", { name: /^Log ·/ }).count()), "a routine never run offers a log");
+    const answer = async (name, text) => {
+      const box = page.getByRole("textbox", { name, exact: true });
+      await box.waitFor({ state: "visible", timeout: 8000 });
+      await box.fill(text);
+      await page.waitForTimeout(300);
+    };
+    // Do the thing: one entry, run to its end.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await answer("what happened", "Snapped at the build");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await answer("what set it off", "slept badly");
+    await tap(page, page.getByRole("button", { name: "Done", exact: true }));
+    await page.waitForTimeout(400);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    const log = page.locator('section[aria-label="Log"]');
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(/Snapped at the build[\s\S]*slept badly/.test(await log.innerText()), `the entry is not in the log: ${await log.innerText()}`);
+    await shot(page, "log-one-entry");
+    // Start another and walk away: the log still holds one, the run is on Home, and ends there.
+    await tap(page, log.getByRole("button", { name: "Add an entry" }));
+    await answer("what happened", "Left the meeting early");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running/.test(r)), `expected the half-done entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await assertEveryRowCanBeEnded(page);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    check(await log.getByRole("button", { name: "Resume entry" }).count(), "the log does not offer to resume the entry in progress");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "What I noticed" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 2 entries" }));
+    const text = await log.innerText();
+    check(text.indexOf("Left the meeting early") < text.indexOf("Snapped at the build"), `the newest entry is not first: ${text}`);
+    check(await log.getByRole("button", { name: "Add an entry" }).count(), "Add an entry is not offered once the run is ended");
+    await shot(page, "log-two-entries");
+    // Revision 95: a part corrected in place. Walked away from mid-edit, nothing changes; Cancel changes nothing; Done
+    // corrects it, with Undo.
+    const part = log.getByRole("button", { name: "Correct what set it off" }).first();
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("half typed");
+    await page.goto(`${BASE}/log`);
+    await tap(page, page.locator(".log-list__row", { hasText: "What I noticed" }));
+    check(!/half typed/.test(await log.innerText()), "a correction walked away from was kept");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("not this");
+    await tap(page, log.getByRole("button", { name: "Cancel" }));
+    check(!/not this/.test(await log.innerText()), "Cancel kept the correction");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("ran out of time");
+    await tap(page, log.getByRole("button", { name: "Done" }));
+    check(/ran out of time/.test(await log.innerText()), "Done did not correct the part");
+    await shot(page, "log-corrected");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!/ran out of time/.test(await log.innerText()), "Undo did not take the correction back");
+    await page.reload();
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(!/ran out of time/.test(await log.innerText()), "the undone correction came back after a reload");
+  },
+
+  // Revision 95: Log is its own tool, reached from Home. Start a log backed out of starts nothing; picking a routine
+  // starts its first entry in Focus, which is ended from Home like any run.
+  "Log is a tool on Home: Start a log backed out of starts nothing, and a log started is a run ended from Home": async (page) => {
+    await newRoutine(page, "Morning pages", ["Write three pages"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await page.locator('section[aria-label="Logs"]').waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "log-tool-empty");
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await page.locator(".log-pick__row", { hasText: "Morning pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    await goHome(page);
+    check(!(await pickUp(page)).length, `backing out of Start a log started something: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await tap(page, page.locator(".log-pick__row", { hasText: "Morning pages" }));
+    await page.locator(".srun-focus", { hasText: "Write three pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the started entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Morning pages" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a routine edit walked away from is listed on Home and cancelled from there, with Undo": async (page) => {
     await newRoutine(page, "Morning", ["Water"]);
     await goHome(page);
@@ -979,7 +1249,7 @@ const FLOWS = {
 
   // Goals slice 5: a goal started and walked away from; the wizard left halfway; a goal removed.
   "a goal started and walked away from is listed on Home, set aside there, and taken up again": async (page) => {
-    // (Decision 11: worked by the general routine; it waits at how big, nothing chosen for it.)
+    // (Decision 11: worked by the general routine; it waits after the plan, at the steps too big for one sitting.)
     await startGoal(page, "A song for my sister", false);
     await tap(page, page.locator(".goals__step").getByRole("button", { name: "How this works" }));
     await page.locator(".goals__how-text", { hasText: "Work it out" }).waitFor({ state: "visible", timeout: 8000 });
@@ -1011,10 +1281,10 @@ const FLOWS = {
     check((await fold.innerText()).includes("Food is the big job"), "the guess is not folded with what it gave");
     const labels = (await page.locator(".unit .unit__lab").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
     check(/^I expect/i.test(labels[0] ?? ""), `what done means is not under I expect: ${JSON.stringify(labels)}`);
-    check(labels.some((l) => /^how/i.test(l)), `how big is not under How: ${JSON.stringify(labels)}`);
-    // How big offers its two cases only: done directly, or split. No particular way of working is required.
-    const options = (await page.locator(".goals__step .goals__option").allInnerTexts()).map((o) => o.trim());
-    check(JSON.stringify(options) === JSON.stringify(["Do it", "Split it"]), `how big does not offer Do it and Split it: ${JSON.stringify(options)}`);
+    check(labels.some((l) => /^how/i.test(l)), `the plan is not under How: ${JSON.stringify(labels)}`);
+    // Revision 99: no choice to make; the step after the plan picks out what is too big, in a box, and may be left empty.
+    check(!(await page.locator(".goals__step .goals__option").count()), "the general routine still asks for a choice");
+    check(/^Pick out which steps of/.test((await page.locator(".goals__step .goals__words").first().innerText()).trim()), "the step after the plan does not pick out what is too big");
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one row for the goal, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
@@ -1032,28 +1302,28 @@ const FLOWS = {
 
   // Decision 11: split, each part is a goal of its own (its own row on Home, naming the goal); the goal waits on them,
   // and goes on with what came back. Backed out of before the parts are started, nothing is made.
-  "split into parts: backed out of, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
-    await startGoal(page, "Sam's 30th", false, "A dinner out");
-    const step = page.locator(".goals__step");
-    const words = () => step.locator(".goals__words").first().innerText().then((x) => x.trim());
-    await tap(page, step.locator(".goals__option", { hasText: "Split it" }));
-    if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
+  "split into the plan's steps: walked away from, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
+    // Revision 99: the steps of the plan too big for one sitting are the parts.
     const parts = "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come";
-    for (const re of [/^List the parts/, /^Add to/]) {
-      await step.locator(".goals__words", { hasText: re }).waitFor({ state: "visible", timeout: 8000 });
-      await step.locator("textarea:not(.v-textarea__sizer)").first().fill(parts);
-      await tap(page, step.getByRole("button", { name: "Next" }));
-    }
+    await startGoal(page, "Sam's 30th", false, "A dinner out", `${parts}\nBook a table`);
+    const step = page.locator(".goals__step");
+    const toParts = async () => {
+      for (let i = 0; i < 6 && !(await step.getByRole("button", { name: "Work on the parts" }).count()); i++) {
+        const box = step.locator("textarea:not(.v-textarea__sizer)").first();
+        if (/^Pick out which steps of/.test((await step.locator(".goals__words").first().innerText()).trim()) && !(await box.inputValue())) await box.fill(parts);
+        await tap(page, step.getByRole("button", { name: /^(Begin|Next)$/ }));
+      }
+    };
+    await toParts();
     await step.locator(".goals__words", { hasText: /^Find out what each of/ }).waitFor({ state: "visible", timeout: 8000 });
     check(await step.getByRole("button", { name: "Work on the parts" }).count(), "the split step does not offer to work on the parts");
     check(await step.getByRole("button", { name: /^Put together/ }).isDisabled(), "Put together can be tapped before the parts are started");
-    // Backed out of: nothing is made.
-    await tap(page, step.getByRole("button", { name: "Back" }));
+    // Walked away from before the parts are started: nothing is made.
     await goHome(page);
     check((await pickUp(page)).length === 1, `backing out of the split made rows: ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Sam's 30th" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, step.getByRole("button", { name: "Next" }));
+    await toParts();
     await tap(page, step.getByRole("button", { name: "Work on the parts" }));
     await step.getByText(/2 of 2 still being worked out/).waitFor({ state: "visible", timeout: 8000 });
     // Each part is its own row on Home, naming the goal; the goal waits on them. Every row can be ended.
@@ -1077,28 +1347,62 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
-  // Decisions 10 and 11: the look back is steps of the general routine; the work it leaves open is worked out by the same
-  // routine, each piece a goal of its own.
-  "done directly and looked back on: the work still open is worked out by the same routine, each piece a goal of its own, set aside with the goal": async (page) => {
-    await startGoal(page, "A poem for June", false);
+  // Revision 97: raising questions is a step of the general routine. Each question raised is a goal of its own, listed
+  // on Home and ended there; walked away from, the goal waits on it; set aside, the goal takes it along.
+  "questions raised are each a goal of its own, listed on Home; walked away from, the goal waits; set aside, it takes them along": async (page) => {
+    await startGoal(page, "Sam's 30th", false, null);
     const step = page.locator(".goals__step");
-    const optionsHave = async (text) => !!(await page.locator(".goals__options .goals__option", { hasText: text }).count());
-    const say = (w) => (/^List the points of/.test(w) ? "Find a rhyme for June, so the last line lands" : "Something about this");
-    const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
-    check(await walkGoal(page, { until: () => optionsHave("Work out what is still open"), answerFor: say, pick, max: 30 }), "the goal never asked whether to go deeper");
-    await tap(page, page.locator(".goals__option", { hasText: "Work out what is still open" }));
-    if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
+    const box = step.locator("textarea:not(.v-textarea__sizer)").first();
+    await box.fill("It is done when everyone has a date");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    await step.locator(".goals__words", { hasText: /is not known yet/ }).waitFor({ state: "visible", timeout: 8000 });
+    await box.fill("Which weekend is free for everyone?");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    await step.locator(".goals__words", { hasText: /^Find out what each of/ }).waitFor({ state: "visible", timeout: 8000 });
     await tap(page, step.getByRole("button", { name: "Work on the parts" }));
     await goHome(page);
     const rows = await pickUp(page);
-    check(rows.length === 2 && rows.some((r) => /^Part of “A poem for June”/.test(r)), `the work still open is not a goal of its own naming the poem: ${JSON.stringify(rows)}`);
-    // One level down: the same routine, from what done means.
-    await tap(page, page.locator(".home-loops__row", { hasText: "Find a rhyme for June" }));
-    await step.locator(".goals__words", { hasText: /^Say what “Find a rhyme for June/ }).waitFor({ state: "visible", timeout: 8000 });
+    check(rows.length === 2 && rows.some((r) => /Which weekend is free/.test(r) && /^Part of “Sam's 30th”/.test(r)), `the question is not a goal of its own naming the goal: ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Waiting on 1 part/.test(r)), `the goal does not wait on its question: ${JSON.stringify(rows)}`);
+    await assertEveryRowCanBeEnded(page);
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__list li", { hasText: "Waiting on" }).getByRole("button", { name: "Set aside" }));
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 98: what still falls short is the definition of not done. The same routine is run on the result, as a goal
+  // of its own (a row on Home naming the goal); what it gives back is what the first goal gives. Set aside, the goal
+  // takes it along. Nothing short: the goal is done with no improvement.
+  "what still falls short: the same routine runs on the result as a goal of its own, listed on Home, set aside with the goal": async (page) => {
+    await startGoal(page, "A poem for June", false);
+    const step = page.locator(".goals__step");
+    const say = (w) => (/still falls short of/.test(w) ? "The last line does not land" : /as a claim about/.test(w) ? "Twelve lines about June" : "Something about this");
+    const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
+    const improve = step.getByRole("button", { name: "Improve it" });
+    check(await walkGoal(page, { until: async () => !!(await improve.count()), answerFor: say, pick, short: true, max: 30 }), "the goal never offered to improve what falls short");
+    check((await step.getByRole("button", { name: /^(Take the improved one|Go on without it)$/ }).count()) && (await step.getByRole("button", { name: /^(Take the improved one|Go on without it)$/ }).isDisabled()), "the improvement can be passed before it is started");
+    await tap(page, improve);
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.length === 2 && rows.some((r) => /^Part of “A poem for June”/.test(r) && /Twelve lines about June/.test(r)), `the improvement is not a goal of its own, on the result, naming the poem: ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Waiting on 1 part/.test(r)), `the poem does not wait on its improvement: ${JSON.stringify(rows)}`);
+    // One level down: the same routine, from what done means, on the result.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Twelve lines about June" }).first());
+    await step.locator(".goals__words", { hasText: /^List what “Make “Twelve lines about June/ }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     await tap(page, page.locator(".home-loops__list li", { hasText: "Waiting on" }).getByRole("button", { name: "Set aside" }));
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 98: nothing falls short, and the goal is done: no improvement is made.
+  "nothing falls short: the goal is done, and no improvement is made": async (page) => {
+    await startGoal(page, "A thank-you note", false);
+    const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
+    check(await walkGoal(page, { until: async () => !!(await page.locator(".goals__done").count()), pick, max: 30 }), "with nothing short, the goal did not end");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `a goal with nothing short left rows: ${JSON.stringify(await pickUp(page))}`);
   },
 
   "a goal waiting on the world stays on Home as waiting, in its own words, and I'm back goes on": async (page) => {
@@ -1192,11 +1496,11 @@ const FLOWS = {
     check((await list.inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
     await tap(page, step.getByRole("button", { name: "Next" }));
     // Walk on to a one-answer box (Do it): Enter there goes on (Revision 79: each step is one box).
-    for (let i = 0; i < 12 && !(await step.locator(".goals__words", { hasText: /^Describe what came of doing/ }).count()); i++) {
-      if (await step.locator(".goals__options").count()) await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
-      else if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
+    for (let i = 0; i < 12 && !(await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).count()); i++) {
+      if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
       else {
-        await step.locator("textarea:not(.v-textarea__sizer)").first().fill(`answer ${i}`);
+        const asks = /is not known yet|^Pick out which steps of/.test(await step.locator(".goals__words").first().innerText());
+        await step.locator("textarea:not(.v-textarea__sizer)").first().fill(asks ? "" : `answer ${i}`);
         await tap(page, step.getByRole("button", { name: "Next" }));
       }
     }
@@ -1306,40 +1610,6 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Written so far" }));
     const written = await page.locator("[aria-label='Written so far'] .goals__written").allTextContents();
     check(written.some((w) => /No dates\s+Booking is confusing/.test(w)), `what was written is not shown: ${JSON.stringify(written.slice(-3))}`);
-  },
-
-  "a finished goal's changed aim starts a goal of its own, and backing out of that starts nothing": async (page) => {
-    await startGoal(page, "A page for my pottery classes", false);
-    const step = page.locator(".goals__step");
-    // Decision 10: what next, at the end of the general routine, can rewrite the aim; the rewritten aim is worked out
-    // by the same routine, and is what makes a goal of its own possible once this one is done.
-    let whatNext = 0;
-    await walkGoal(page, {
-      max: 200,
-      until: async () => !!(await page.locator(".goals__done").count()),
-      answerFor: (w) => (/^Rewrite .* really about/i.test(w) ? "A page for the summer course only" : "Something about this"),
-      pick: (o) => (o.includes("Rewrite the aim") ? (whatNext++ ? "Send it up" : "Rewrite the aim") : o.find((x) => /Keep the draft|Settle it on what came back/.test(x)) ?? o[0]),
-    });
-    await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
-    const from = page.getByRole("button", { name: "Start a goal from this" });
-    check((await from.count()) === 1, `expected one "Start a goal from this", saw ${await from.count()}`);
-    await tap(page, from);
-    const dialog = page.locator(".v-dialog");
-    check((await dialog.locator("textarea").first().inputValue()) === "A page for the summer course only", "the new goal's aim was not filled in");
-    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
-    await page.goto(`${BASE}/goals`);
-    await page.locator(".goals__open").first().waitFor({ state: "visible", timeout: 8000 });
-    check((await page.locator(".goals__open").count()) === 1, `backing out of the wizard made a goal: ${JSON.stringify(await page.locator(".goals__open").allTextContents())}`);
-    await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
-    await tap(page, page.getByRole("button", { name: "Start a goal from this" }));
-    // (Decision 11: the aim is the only question.)
-    await tap(page, dialog.getByRole("button", { name: "Start" }));
-    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
-    const kind = await page.locator(".goals__kind").textContent();
-    check(/From A page for my pottery classes/.test(kind), `the new goal does not say where it came from: ${JSON.stringify(kind)}`);
-    await goHome(page);
-    const rows = await pickUp(page);
-    check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
   },
 
   // Revision 66 (review gap 10): a step worked out as a goal of its own, of another kind; what it gives comes back.
@@ -1465,7 +1735,7 @@ const FLOWS = {
     await walkGoal(page, {
       max: 140,
       until: async () => !!(await page.locator(".goals__done").count()),
-      answerFor: (w) => (/as a claim about|as it stands, on what came back|as the answer, to hand on/i.test(w) ? "The calendar tool, it is free" : "Something about this"),
+      answerFor: (w) => (/as a claim about/i.test(w) ? "The calendar tool, it is free" : "Something about this"),
     });
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.getByRole("button", { name: /^Back to/ }));
@@ -2070,21 +2340,22 @@ async function newRoutine(page, name, steps) {
 }
 
 /** Goals: Start a goal through the wizard (aim, kind, the rest skipped), ending on the goal's first step. */
-/** Decision 11: at how big, done directly: on to Do it, the step a way of doing it is drilled into from. */
+/** Revision 99: nothing picked out as too big, on to the step that says what came of it (ways are drilled into there). */
 async function toDoIt(page) {
   const step = page.locator(".goals__step");
-  await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
-  if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
-  await step.locator(".goals__words", { hasText: /^Describe what came of doing/ }).waitFor({ state: "visible", timeout: 8000 });
+  await step.locator(".goals__words", { hasText: /^Pick out which steps of/ }).waitFor({ state: "visible", timeout: 8000 });
+  await step.locator("textarea:not(.v-textarea__sizer)").first().fill("");
+  await tap(page, step.getByRole("button", { name: "Next" }));
+  await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).waitFor({ state: "visible", timeout: 8000 });
 }
 
 /**
- * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the guess (`guess`; null
- * stops on the first step), then how big. With a `way` (what is in the way, in the person's words), it is done directly
+ * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the questions (none), the
+ * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 98), then what is too big for one sitting. With a `way` (what is in the way, in the person's words), it is done directly
  * and Do it is drilled into: I'm not sure yet, what is in the way, and the way whose cue it is (Make it, Find it out,
  * Decide it) is started as a part of Do it and opened.
  */
-async function startGoal(page, aim, way = "I need to make it happen", guess = "It will take two evenings") {
+async function startGoal(page, aim, way = "I need to make it happen", guess = "It will take two evenings", plan = "Write it\nShare it") {
   await page.goto(`${BASE}/goals`);
   await tap(page, page.getByRole("button", { name: "Start a goal" }));
   const dialog = page.locator(".v-dialog");
@@ -2096,7 +2367,7 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
   const step = page.locator(".goals__step");
   await step.waitFor({ state: "visible", timeout: 8000 });
   const words = () => step.locator(".goals__words").first().innerText().then((x) => x.trim());
-  check(/^Say what .* is for and what done enough looks like/.test(await words()), `a goal does not start with what done means: ${await words()}`);
+  check(/^List what .* must be like to count as done enough/.test(await words()), `a goal does not start with what done means: ${await words()}`);
   if (guess === null) return;
   const answer = async (text, was) => {
     await step.locator("textarea:not(.v-textarea__sizer)").first().fill(text);
@@ -2104,8 +2375,15 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
     await page.waitForFunction((o) => (document.querySelector(".goals__step .goals__words")?.textContent?.trim() ?? "") !== o, was, { timeout: 8000 });
   };
   await answer("It is done when it is shared", await words());
-  check(/^List, point by point, what working on/.test(await words()), `the guess is not second: ${await words()}`);
+  // Revision 97: the questions it raises come next. None raised: the step that works them out runs over nothing and
+  // goes on by itself, to the guess.
+  check(/^List what about .* is not known yet/.test(await words()), `the questions are not asked after what done means: ${await words()}`);
+  await answer("", await words());
+  check(/^List, point by point, what working on/.test(await words()), `with no questions raised, the guess does not come next: ${await words()}`);
   await answer(guess, await words());
+  // Revision 98: then the plan.
+  check(/^List the steps that will get/.test(await words()), `the plan does not follow the guess: ${await words()}`);
+  await answer(plan, await words());
   if (!way) return;
   await toDoIt(page);
   await tap(page, step.getByRole("button", { name: "I’m not sure yet" }));
@@ -2120,13 +2398,9 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
  * Walk a goal's steps until `until()` holds: a box is answered with `answerFor(words)`, a decision (Revision 79) by
  * the option `pick(options, words)` names (the first by default), a part is begun. Answers whether `until` held.
  */
-// Decision 10: unless a flow says otherwise, the general routine is not taken deeper, and what it comes to is sent up.
-const NOT_DEEPER = /^(Settle it on what came back|Send it up)$/;
-async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90 } = {}) {
-  const pick = (o, w) => {
-    const p = chosen(o, w);
-    return p === o[0] ? o.find((x) => NOT_DEEPER.test(x)) ?? p : p;
-  };
+// Revision 97: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
+async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false, short = false, split = false } = {}) {
+  const pick = chosen;
   const step = page.locator(".goals__step");
   for (let i = 0; i < max; i++) {
     if (await until()) return true;
@@ -2138,7 +2412,9 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
       continue;
     }
     const area = step.locator("textarea:not(.v-textarea__sizer)").first();
-    if (await area.count()) await area.fill(answerFor(words, i));
+    // Revision 98: nothing falls short unless a flow says so (`short`), so the goal is done without an improvement.
+    const none = (!raise && /^List what about .* is not known yet/.test(words)) || (!split && /^Pick out which steps of/.test(words)) || (!short && /still falls short of/.test(words));
+    if (await area.count()) await area.fill(none ? "" : answerFor(words, i));
     await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));
   }
   return await until();

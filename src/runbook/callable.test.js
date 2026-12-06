@@ -24,7 +24,7 @@ describe("what a step can call", () => {
     // (The review strategies that are writing only are offered here too: Revision 85.)
     expect(list.map((r) => r.label)).toEqual([
       "After-action review", "Argue the other side", "Back it up", "Choose", "Expected against got", "Find the real question", "Find the weak spots",
-      "Five whys", "Guess first", "Keep, stop, start", "Make them fit", "Open up the options", "Plus and delta", "Put findings together",
+      "Five whys", "Guess first", "Keep, stop, start", "Make them fit", "Open up the options", "Plan it", "Plus and delta", "Put findings together",
       "Say it plainly", "Shape it", "Where to look",
     ]);
     for (const r of list) expect(r.about, r.label).toBeTruthy();
@@ -92,5 +92,38 @@ describe("what a step can call", () => {
     expect(callableRoutines(emptyData(), "including none").map((r) => r.label)).toEqual(["Open up the options"]);
     expect(callableRoutines(emptyData(), "zzz")).toEqual([]);
     expect(library().defs.length).toBeGreaterThan(12);
+  });
+});
+
+// Run at a point (Revision 93), a routine is given nothing. One that works on what it is given starts by asking for
+// it (Miguel, 2026-12-06: "yes"; no step starts from nothing, Revision 87): a first step is added, and every step
+// that read what was given reads that step's answer instead.
+import { givenFirst } from "./callable";
+describe("a routine run at a point", () => {
+  it("asks first for what it works on, and every step that read it reads that answer", () => {
+    const steps = [
+      { prompt: "Say its claim", gives: "The claim", takes: ["given"] },
+      { prompt: "Doubt the claim", gives: "The doubt", takes: [0, "given"] },
+      { prompt: "Pick one", gives: "The pick", takes: [1], expects: "decide", optionsFrom: 1 },
+    ];
+    const out = givenFirst(steps);
+    expect(out).toHaveLength(4);
+    expect(out[0]).toEqual({ prompt: "Write what this works on", gives: "What it works on" });
+    expect(out[1].takes).toEqual([0]);
+    expect(out[2].takes).toEqual([1, 0]);
+    expect(out[3].takes).toEqual([2]);
+    expect(out[3].optionsFrom).toBe(2);
+  });
+
+  it("leaves a routine that reads nothing given as it is", () => {
+    const steps = [{ prompt: "List what helped", gives: "The keeps", takes: [] }, { prompt: "Say why", takes: [0] }];
+    expect(givenFirst(steps)).toBe(steps);
+  });
+
+  it("every routine on offer at a point then starts from a step that reads nothing", () => {
+    for (const r of callableRoutines({ routines: {}, runs: {} })) {
+      const out = givenFirst(r.steps);
+      expect(out.flatMap((s) => s.takes ?? [])).not.toContain("given");
+    }
   });
 });

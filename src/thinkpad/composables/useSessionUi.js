@@ -16,6 +16,8 @@ export function createSessionUi() {
     newPadDialogOpen: false,
     // The revision history drawer (tap "Draft N / M").
     historyOpen: false,
+    // Where the pad landed (Revision 95): the sheet that states its answer.
+    answerSheetOpen: false,
   });
 }
 

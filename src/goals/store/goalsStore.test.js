@@ -52,14 +52,14 @@ describe("a goal", () => {
     const g = goals.goals[r.id];
     expect(g).toMatchObject({ aim: "A song for my sister", kind: "make", status: "open", runId: r.runId, answers: { "criterion · done": "it plays end to end", "criterion · limit": "two evenings" } });
     expect(readRoutine(rb.data, g.routineId).words).toBe("Work it out");
-    // Decision 11: what done means first, offering the wizard's answer there; then the guess.
+    // Decision 11: what done means first, offering the wizard's answer there; then the questions it raises (Revision 97).
     const first = goalStep(rb.data, r.runId);
     expect(first.field.name).toBe("criterion · done");
     expect(openLoopsForRunbook(rb.data).some((l) => l.place.run === r.runId)).toBe(false);
-    expect(goals.openLoops[0].next).toMatch(/^At: Say what “A song for my sister” is for/);
+    expect(goals.openLoops[0].next).toMatch(/^At: List what “A song for my sister” must be like/);
     rb.typeValue({ runId: r.runId, item: first.step.itemId, name: first.field.name, text: g.answers["criterion · done"] });
     rb.nextStep({ runId: r.runId });
-    expect(goalStep(rb.data, r.runId).field.name).toBe("hypothesis");
+    expect(goalStep(rb.data, r.runId).field.name).toBe("question · sub");
     // Make it, drilled into, starts on Shape it.
     const w = wayGoal(goals, "make", "A song for my sister");
     expect(goalStep(rb.data, w.runId).step).toMatchObject({ kind: "part", text: "Shape it" });
@@ -73,10 +73,9 @@ describe("a goal", () => {
     expect(b.routineId).not.toBe(a.routineId);
     expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Work it out", ownedBy: a.id });
     expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Work it out", ownedBy: b.id });
-    // Its ways of working are its own too: the routines its decisions lead to are not the other's.
+    // (Revision 99: the general routine has no decisions, so no routines its decisions lead to are copied with it.)
     const waysOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.flatMap((i) => i.routes ?? []);
-    expect(waysOf(a).length).toBeGreaterThan(0);
-    expect(waysOf(a).some((ref) => waysOf(b).includes(ref))).toBe(false);
+    expect(waysOf(a)).toEqual([]);
     expect(routineList(rb.data).map((r) => r.words)).not.toContain("Work it out");
     expect(routineNamed(rb.data, "Work it out")).toBeUndefined();
   });
