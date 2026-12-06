@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // The investigate unit as a view (docs/general-routine-proposal.md, decisions 6, 7 and 10).
-// The general routine is a routine: `goal-investigate` in the library (a guess, a way of going about it, a review of
-// what came back, the work still open worked out by the same routine, then what next). Every goal is worked by it, at
+// The general routine is a routine: `goal-investigate` in the library (what done means, the questions, a guess, a plan
+// carried out, the results weighed, then the same routine run on the result until nothing falls short). Every goal is worked by it, at
 // every depth, through the same step card. The seven slots are not fields: they are labels laid over its steps.
 //   Aim · How · I expect · Doing · Came back · So · Then
 // Goals keeps only the lens (which words go under each label). Pure.
@@ -39,13 +39,13 @@ export function setUnit(goals, { id, lens } = {}) {
 }
 
 /**
- * Which slot each step of the general routine is (decision 11), by what it gives or runs: what done means and the guess
- * are I expect; how big is How and its run (done directly, or split) is Doing; setting the guess beside what came of it
- * is Came back; what it comes to, what is still lacking and what to do differently are So; going deeper and what next
- * are Then. A step the person added is under the slot before it.
+ * Which slot each step of the general routine is (decision 11, Revision 91), by what it gives or runs: what done means,
+ * the questions and the guess are I expect; the plan and how big are How, and its run (done directly, or split) is
+ * Doing; setting the guess beside what came of it is Came back; what it comes to, what still falls short and what to do
+ * differently are So; the improvement is Then. A step the person added is under the slot before it.
  */
-const SLOT_BY = Object.freeze({ "criterion · done": 2, hypothesis: 2, "how big": 1, "the gaps": 4, claim: 5, "next step": 5, "doubt · method": 5, "whether to go deeper": 6, "what next": 6 });
-const SLOT_OF_RUN = Object.freeze({ "how big": 3, "whether to go deeper": 6, "what next": 6 });
+const SLOT_BY = Object.freeze({ "criterion · done": 2, hypothesis: 2, "next step": 1, "how big": 1, "the gaps": 4, claim: 5, "counterpoint · open": 5, "doubt · method": 5, "claim · revised": 6 });
+const SLOT_OF_RUN = Object.freeze({ "how big": 3 });
 function slotFor(item) {
   const run = slotOf(item);
   if (run) return SLOT_OF_RUN[nameKey(run)];

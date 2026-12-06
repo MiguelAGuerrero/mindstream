@@ -179,13 +179,16 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
 
 /** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
 // (Decision 11: every goal of its own is worked by the general routine, which ends on a claim.)
-const PRODUCT = Object.freeze({ decide: ["decision", "claim"], find: ["claim", "piece"], make: ["piece", "claim"], work: ["claim", "finding"] });
+const PRODUCT = Object.freeze({ decide: ["decision", "claim"], find: ["claim", "piece"], make: ["piece", "claim"], work: ["claim · revised", "claim", "finding"] });
 const typeOf = (name) => readTyped(name).type ?? String(name ?? "").split(" · ")[0];
 const gaveOf = (g) => {
   if (g.status !== "done") return "";
   // What the step needs, first: the same name, else the same plain type (Revision 75).
   const need = g.partOf?.need;
   if (need) {
+    // A revised version of what is needed wins (Revision 91: the same routine run on the result gives it back improved).
+    const better = g.outputs.filter((x) => x.words && x.type === `${need} · revised`).at(-1);
+    if (better) return better.words;
     const o = g.outputs.filter((x) => x.words && x.type === need).at(-1) ?? g.outputs.filter((x) => x.words && typeOf(x.type) === typeOf(need)).at(-1);
     if (o) return o.words;
   }

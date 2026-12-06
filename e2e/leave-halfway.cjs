@@ -955,28 +955,26 @@ const FLOWS = {
 
   // Decision 11: split, each part is a goal of its own (its own row on Home, naming the goal); the goal waits on them,
   // and goes on with what came back. Backed out of before the parts are started, nothing is made.
-  "split into parts: backed out of, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
-    await startGoal(page, "Sam's 30th", false, "A dinner out");
+  "split into the plan's steps: walked away from, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
+    // Revision 91: the plan's steps are the parts.
+    await startGoal(page, "Sam's 30th", false, "A dinner out", "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come");
     const step = page.locator(".goals__step");
-    const words = () => step.locator(".goals__words").first().innerText().then((x) => x.trim());
-    await tap(page, step.locator(".goals__option", { hasText: "Split it" }));
-    if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
-    const parts = "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come";
-    for (const re of [/^List the parts/, /^Add to/]) {
-      await step.locator(".goals__words", { hasText: re }).waitFor({ state: "visible", timeout: 8000 });
-      await step.locator("textarea:not(.v-textarea__sizer)").first().fill(parts);
-      await tap(page, step.getByRole("button", { name: "Next" }));
-    }
+    const toParts = async () => {
+      for (let i = 0; i < 6 && !(await step.getByRole("button", { name: "Work on the parts" }).count()); i++) {
+        if (await step.locator(".goals__option", { hasText: "Split it" }).count()) await tap(page, step.locator(".goals__option", { hasText: "Split it" }));
+        else await tap(page, step.getByRole("button", { name: /^(Begin|Next)$/ }));
+      }
+    };
+    await toParts();
     await step.locator(".goals__words", { hasText: /^Find out what each of/ }).waitFor({ state: "visible", timeout: 8000 });
     check(await step.getByRole("button", { name: "Work on the parts" }).count(), "the split step does not offer to work on the parts");
     check(await step.getByRole("button", { name: /^Put together/ }).isDisabled(), "Put together can be tapped before the parts are started");
-    // Backed out of: nothing is made.
-    await tap(page, step.getByRole("button", { name: "Back" }));
+    // Walked away from before the parts are started: nothing is made.
     await goHome(page);
     check((await pickUp(page)).length === 1, `backing out of the split made rows: ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Sam's 30th" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, step.getByRole("button", { name: "Next" }));
+    await toParts();
     await tap(page, step.getByRole("button", { name: "Work on the parts" }));
     await step.getByText(/2 of 2 still being worked out/).waitFor({ state: "visible", timeout: 8000 });
     // Each part is its own row on Home, naming the goal; the goal waits on them. Every row can be ended.
@@ -1024,28 +1022,38 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
-  // Decisions 10 and 11: the look back is steps of the general routine; the work it leaves open is worked out by the same
-  // routine, each piece a goal of its own.
-  "done directly and looked back on: the work still open is worked out by the same routine, each piece a goal of its own, set aside with the goal": async (page) => {
+  // Revision 91: what still falls short is the definition of not done. The same routine is run on the result, as a goal
+  // of its own (a row on Home naming the goal); what it gives back is what the first goal gives. Set aside, the goal
+  // takes it along. Nothing short: the goal is done with no improvement.
+  "what still falls short: the same routine runs on the result as a goal of its own, listed on Home, set aside with the goal": async (page) => {
     await startGoal(page, "A poem for June", false);
     const step = page.locator(".goals__step");
-    const optionsHave = async (text) => !!(await page.locator(".goals__options .goals__option", { hasText: text }).count());
-    const say = (w) => (/^List the points of/.test(w) ? "Find a rhyme for June, so the last line lands" : "Something about this");
+    const say = (w) => (/still falls short of/.test(w) ? "The last line does not land" : /as a claim about/.test(w) ? "Twelve lines about June" : "Something about this");
     const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
-    check(await walkGoal(page, { until: () => optionsHave("Work out what is still open"), answerFor: say, pick, max: 30 }), "the goal never asked whether to go deeper");
-    await tap(page, page.locator(".goals__option", { hasText: "Work out what is still open" }));
-    if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
-    await tap(page, step.getByRole("button", { name: "Work on the parts" }));
+    const improve = step.getByRole("button", { name: "Improve it" });
+    check(await walkGoal(page, { until: async () => !!(await improve.count()), answerFor: say, pick, short: true, max: 30 }), "the goal never offered to improve what falls short");
+    check((await step.getByRole("button", { name: /^(Take the improved one|Go on without it)$/ }).count()) && (await step.getByRole("button", { name: /^(Take the improved one|Go on without it)$/ }).isDisabled()), "the improvement can be passed before it is started");
+    await tap(page, improve);
     await goHome(page);
     const rows = await pickUp(page);
-    check(rows.length === 2 && rows.some((r) => /^Part of “A poem for June”/.test(r)), `the work still open is not a goal of its own naming the poem: ${JSON.stringify(rows)}`);
-    // One level down: the same routine, from what done means.
-    await tap(page, page.locator(".home-loops__row", { hasText: "Find a rhyme for June" }));
-    await step.locator(".goals__words", { hasText: /^Say what “Find a rhyme for June/ }).waitFor({ state: "visible", timeout: 8000 });
+    check(rows.length === 2 && rows.some((r) => /^Part of “A poem for June”/.test(r) && /Twelve lines about June/.test(r)), `the improvement is not a goal of its own, on the result, naming the poem: ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Waiting on 1 part/.test(r)), `the poem does not wait on its improvement: ${JSON.stringify(rows)}`);
+    // One level down: the same routine, from what done means, on the result.
+    await tap(page, page.locator(".home-loops__row", { hasText: "Twelve lines about June" }).first());
+    await step.locator(".goals__words", { hasText: /^Say what “Make “Twelve lines about June/ }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     await tap(page, page.locator(".home-loops__list li", { hasText: "Waiting on" }).getByRole("button", { name: "Set aside" }));
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 91: nothing falls short, and the goal is done: no improvement is made.
+  "nothing falls short: the goal is done, and no improvement is made": async (page) => {
+    await startGoal(page, "A thank-you note", false);
+    const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
+    check(await walkGoal(page, { until: async () => !!(await page.locator(".goals__done").count()), pick, max: 30 }), "with nothing short, the goal did not end");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `a goal with nothing short left rows: ${JSON.stringify(await pickUp(page))}`);
   },
 
   "a goal waiting on the world stays on Home as waiting, in its own words, and I'm back goes on": async (page) => {
@@ -1139,7 +1147,7 @@ const FLOWS = {
     check((await list.inputValue()) === "a pop-up card\nmy old school card", "Enter in a list box did not start a new line");
     await tap(page, step.getByRole("button", { name: "Next" }));
     // Walk on to a one-answer box (Do it): Enter there goes on (Revision 79: each step is one box).
-    for (let i = 0; i < 12 && !(await step.locator(".goals__words", { hasText: /^Describe what came of doing/ }).count()); i++) {
+    for (let i = 0; i < 12 && !(await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).count()); i++) {
       if (await step.locator(".goals__options").count()) await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
       else if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
       else {
@@ -1254,40 +1262,6 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Written so far" }));
     const written = await page.locator("[aria-label='Written so far'] .goals__written").allTextContents();
     check(written.some((w) => /No dates\s+Booking is confusing/.test(w)), `what was written is not shown: ${JSON.stringify(written.slice(-3))}`);
-  },
-
-  "a finished goal's changed aim starts a goal of its own, and backing out of that starts nothing": async (page) => {
-    await startGoal(page, "A page for my pottery classes", false);
-    const step = page.locator(".goals__step");
-    // Decision 10: what next, at the end of the general routine, can rewrite the aim; the rewritten aim is worked out
-    // by the same routine, and is what makes a goal of its own possible once this one is done.
-    let whatNext = 0;
-    await walkGoal(page, {
-      max: 200,
-      until: async () => !!(await page.locator(".goals__done").count()),
-      answerFor: (w) => (/^Rewrite .* really about/i.test(w) ? "A page for the summer course only" : "Something about this"),
-      pick: (o) => (o.includes("Rewrite the aim") ? (whatNext++ ? "Send it up" : "Rewrite the aim") : o.find((x) => /Keep the draft|Settle it on what came back/.test(x)) ?? o[0]),
-    });
-    await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
-    const from = page.getByRole("button", { name: "Start a goal from this" });
-    check((await from.count()) === 1, `expected one "Start a goal from this", saw ${await from.count()}`);
-    await tap(page, from);
-    const dialog = page.locator(".v-dialog");
-    check((await dialog.locator("textarea").first().inputValue()) === "A page for the summer course only", "the new goal's aim was not filled in");
-    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
-    await page.goto(`${BASE}/goals`);
-    await page.locator(".goals__open").first().waitFor({ state: "visible", timeout: 8000 });
-    check((await page.locator(".goals__open").count()) === 1, `backing out of the wizard made a goal: ${JSON.stringify(await page.locator(".goals__open").allTextContents())}`);
-    await tap(page, page.locator(".goals__open", { hasText: "A page for my pottery classes" }));
-    await tap(page, page.getByRole("button", { name: "Start a goal from this" }));
-    // (Decision 11: the aim is the only question.)
-    await tap(page, dialog.getByRole("button", { name: "Start" }));
-    await page.locator(".goals__step").waitFor({ state: "visible", timeout: 8000 });
-    const kind = await page.locator(".goals__kind").textContent();
-    check(/From A page for my pottery classes/.test(kind), `the new goal does not say where it came from: ${JSON.stringify(kind)}`);
-    await goHome(page);
-    const rows = await pickUp(page);
-    check(rows.length === 1, `expected the new goal alone on Home (the first is done), saw ${JSON.stringify(rows)}`);
   },
 
   // Revision 66 (review gap 10): a step worked out as a goal of its own, of another kind; what it gives comes back.
@@ -1413,7 +1387,7 @@ const FLOWS = {
     await walkGoal(page, {
       max: 140,
       until: async () => !!(await page.locator(".goals__done").count()),
-      answerFor: (w) => (/as a claim about|as it stands, on what came back|as the answer, to hand on/i.test(w) ? "The calendar tool, it is free" : "Something about this"),
+      answerFor: (w) => (/as a claim about/i.test(w) ? "The calendar tool, it is free" : "Something about this"),
     });
     await page.locator(".goals__done").waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.getByRole("button", { name: /^Back to/ }));
@@ -1982,16 +1956,16 @@ async function toDoIt(page) {
   const step = page.locator(".goals__step");
   await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
   if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
-  await step.locator(".goals__words", { hasText: /^Describe what came of doing/ }).waitFor({ state: "visible", timeout: 8000 });
+  await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).waitFor({ state: "visible", timeout: 8000 });
 }
 
 /**
- * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the guess (`guess`; null
- * stops on the first step), then how big. With a `way` (what is in the way, in the person's words), it is done directly
+ * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the questions (none), the
+ * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 91), then how big. With a `way` (what is in the way, in the person's words), it is done directly
  * and Do it is drilled into: I'm not sure yet, what is in the way, and the way whose cue it is (Make it, Find it out,
  * Decide it) is started as a part of Do it and opened.
  */
-async function startGoal(page, aim, way = "I need to make it happen", guess = "It will take two evenings") {
+async function startGoal(page, aim, way = "I need to make it happen", guess = "It will take two evenings", plan = "Write it\nShare it") {
   await page.goto(`${BASE}/goals`);
   await tap(page, page.getByRole("button", { name: "Start a goal" }));
   const dialog = page.locator(".v-dialog");
@@ -2017,6 +1991,9 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
   await answer("", await words());
   check(/^List, point by point, what working on/.test(await words()), `with no questions raised, the guess does not come next: ${await words()}`);
   await answer(guess, await words());
+  // Revision 91: then the plan, before how big.
+  check(/^List the steps that will get/.test(await words()), `the plan does not follow the guess: ${await words()}`);
+  await answer(plan, await words());
   if (!way) return;
   await toDoIt(page);
   await tap(page, step.getByRole("button", { name: "I’m not sure yet" }));
@@ -2031,14 +2008,9 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
  * Walk a goal's steps until `until()` holds: a box is answered with `answerFor(words)`, a decision (Revision 79) by
  * the option `pick(options, words)` names (the first by default), a part is begun. Answers whether `until` held.
  */
-// Decision 10: unless a flow says otherwise, the general routine is not taken deeper, and what it comes to is sent up.
-const NOT_DEEPER = /^(Settle it on what came back|Send it up)$/;
 // Revision 90: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
-async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false } = {}) {
-  const pick = (o, w) => {
-    const p = chosen(o, w);
-    return p === o[0] ? o.find((x) => NOT_DEEPER.test(x)) ?? p : p;
-  };
+async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false, short = false } = {}) {
+  const pick = chosen;
   const step = page.locator(".goals__step");
   for (let i = 0; i < max; i++) {
     if (await until()) return true;
@@ -2050,7 +2022,9 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
       continue;
     }
     const area = step.locator("textarea:not(.v-textarea__sizer)").first();
-    if (await area.count()) await area.fill(!raise && /^List what about .* is not known yet/.test(words) ? "" : answerFor(words, i));
+    // Revision 91: nothing falls short unless a flow says so (`short`), so the goal is done without an improvement.
+    const none = (!raise && /^List what about .* is not known yet/.test(words)) || (!short && /still falls short of/.test(words));
+    if (await area.count()) await area.fill(none ? "" : answerFor(words, i));
     await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));
   }
   return await until();

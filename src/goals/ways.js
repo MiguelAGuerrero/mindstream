@@ -15,6 +15,7 @@ import { readTyped } from "./vocabulary";
 
 /** Each shipped way's cue, in the person's own voice (the catalogue's Cue column, first person). */
 export const CUES = Object.freeze({
+  "way-plan": "I’m not sure how to go about it",
   "way-make": "I need to make it happen",
   "way-find-out": "I don’t know enough yet",
   "way-decide": "I have to choose",

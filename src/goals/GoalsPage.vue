@@ -83,7 +83,7 @@ function workOut(f) {
   const v = view.value;
   if (!v || !goal.value) return;
   // (Decision 11: drilling into Do it is doing the goal's own aim: the way is titled by it, not by the step's sentence.)
-  const doing = !f && goal.value.kind === "work" && v.field?.name === "finding" && /^Describe what came of doing/.test(v.step.text);
+  const doing = !f && goal.value.kind === "work" && v.field?.name === "finding" && /^Describe what came of taking/.test(v.step.text);
   const ask = f ? f.label : doing ? goal.value.aim : v.step.text;
   const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
   const need = f ? f.name : v.field?.name;
@@ -182,6 +182,8 @@ const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
 // list; it goes on when every part has ended, or now, with what came back (parts still open stay open on their own).
 const split = computed(() => (loaded.value && goal.value?.status === "open" && goal.value.runId ? splitAt(rb.data, goal.value.runId) : null));
 const splitParts = computed(() => (split.value ? parts.value.filter((p) => split.value.parts.includes(p.aim)) : []));
+// Revision 91: the improvement step is a split of one, the same routine run on what came of it.
+const improving = computed(() => !!split.value && view.value?.field?.name === "claim · revised");
 const partsStarted = computed(() => !!split.value && split.value.parts.every((a) => splitParts.value.some((p) => p.aim === a)));
 const partsOpen = computed(() => splitParts.value.filter((p) => p.status === "open").length);
 const cameBackFromParts = computed(() => splitParts.value.filter((p) => p.status === "done" && p.gave).map((p) => p.gave));
@@ -191,7 +193,7 @@ function skipEmptySplits(runId) {
     const s = splitAt(rb.data, runId);
     const v = s && !s.parts.length ? goalStep(rb.data, runId) : null;
     if (!v) return;
-    rb.typeValue({ runId, item: v.step.itemId, name: v.field.name, text: "", items: [] });
+    rb.typeValue({ runId, item: v.step.itemId, name: v.field.name, text: "", ...(v.field.list && { items: [] }) });
     if (goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: "", ask: v.step.text });
     if (!rb.nextStep({ runId })?.ok) return;
   }
@@ -475,6 +477,7 @@ const nextLabel = computed(() => {
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
   if (v.step.kind === "wait") return "I’m back";
+  if (split.value?.parts.length && improving.value) return partsOpen.value ? "Go on without it" : "Take the improved one";
   if (split.value?.parts.length) return partsOpen.value ? "Put together now" : "Put together";
   return v.ends ? "Finish" : "Next";
 });
@@ -694,8 +697,8 @@ function takeUp(id) {
           />
           <!-- Decision 11: a split's parts, each a goal of its own; started with one tap, each opened or ended there or from Home. -->
           <div v-if="split" class="goals__split">
-            <p class="goals__hint">{{ !split.parts.length ? "Nothing to work out: the list it goes through is empty." : partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
-            <v-btn v-if="!partsStarted && split.parts.length" color="primary" variant="tonal" prepend-icon="mdi-call-split" @click="startParts">Work on the parts</v-btn>
+            <p class="goals__hint">{{ !split.parts.length ? "Nothing to work out: the list it goes through is empty." : improving ? (partsStarted ? (partsOpen ? "Being worked out again as a goal of its own, on Home." : "The improvement has ended.") : `${split.parts[0]}: worked out again from the start, as a goal of its own.`) : partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
+            <v-btn v-if="!partsStarted && split.parts.length" color="primary" variant="tonal" :prepend-icon="improving ? 'mdi-refresh' : 'mdi-call-split'" @click="startParts">{{ improving ? "Improve it" : "Work on the parts" }}</v-btn>
           </div>
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
           <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">

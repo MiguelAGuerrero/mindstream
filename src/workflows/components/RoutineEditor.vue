@@ -24,9 +24,9 @@
 // vocabulary.js), with other words as a last resort.
 // Its gap line, a step's choices and its action mark are the routine's meta
 // (src/runbook/routineMeta.js), kept in the same draft.
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { itemNameFor, suggestName } from "../../engine/values";
-import { allTypes, FAMILIES, MEANINGS, QUALIFIERS, readTyped, typedName } from "../../goals/vocabulary";
+import { allTypes, FAMILIES, MEANINGS, readTyped, typedName } from "../../goals/vocabulary";
 import { chipLabel as chipWords } from "../../goals/phrases";
 
 const props = defineProps({
@@ -239,7 +239,11 @@ function removeChip(list, name) {
 const sigTitle = computed(() => (sheet.mode === "sigAdd" ? (sheet.sigList === "takes" ? "It takes" : "It gives") : sheet.mode === "sigName" ? `Change “${chipWords(sheet.sigName)}”` : ""));
 /** Names as a step writes them: "{aim}, {piece}". */
 const braced = (names) => names.map((n) => `{${n}}`).join(", ");
-const qualifierChoices = [{ title: "none", value: "" }, ...QUALIFIERS.map((q) => ({ title: q, value: q }))];
+// No "which one" choice (2026-12-06, Miguel: the vocabulary's qualifiers mean nothing to a person). A value that already
+// has one keeps it while its type stays; another type is the type alone. Two of a type: "Other words…".
+watch(() => sheet.type, (t, was) => {
+  if (was && t !== was) sheet.qualifier = "";
+}, { flush: "sync" });
 
 const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" : "rounds"}` : "until you're done");
 </script>
@@ -452,7 +456,6 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
                 </v-chip-group>
               </div>
               <p v-if="sheet.type" class="rt-sheet__hint">{{ MEANINGS[sheet.type] }}</p>
-              <v-select v-if="sheet.type" v-model="sheet.qualifier" :items="qualifierChoices" label="Which one (optional)" variant="outlined" density="compact" hide-details class="mt-3" />
               <p v-if="sheet.type" class="rt-sheet__hint">Later steps read it as {{ braced([typedName(sheet.type, sheet.qualifier || undefined)]) }}.</p>
             </div>
             <template v-else>
