@@ -40,9 +40,11 @@ const props = defineProps({
   /** routineViews.routineEditor. */
   editor: { type: Object, required: true },
   canWriteOut: { type: Boolean, default: false },
+  /** How many entries its log holds (Revision 94); none: no way to the log is shown. */
+  logCount: { type: Number, default: 0 },
 });
 
-const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out"]);
+const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out", "log"]);
 
 const e = computed(() => props.editor);
 const change = (seq, edit) => emit("change", { seq, edit });
@@ -336,6 +338,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
     <header class="rt-editor__head">
       <h1 class="rt-editor__name">{{ e.name }}</h1>
       <p v-if="e.gap" class="rt-editor__gap">{{ e.gap }}</p>
+      <!-- Its log (Revision 94): what its finished runs gave, once there is any. -->
+      <v-btn v-if="logCount && !e.editing" variant="text" size="small" prepend-icon="mdi-format-list-text" class="rt-editor__log" @click="emit('log')">Log · {{ logCount }} {{ logCount === 1 ? "entry" : "entries" }}</v-btn>
       <!-- What it takes, in plain chips; tapped in Edit to change or remove. -->
       <div class="rt-io" role="group" aria-label="Takes">
         <span class="rt-io__label">Takes</span>

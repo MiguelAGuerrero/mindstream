@@ -961,6 +961,67 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 94: a routine's log. Each finished run adds an entry of what the routine gives; an entry left halfway
+  // is a run in Focus, ended from Home, and keeps what was given.
+  "a routine's log gains an entry per finished run; an entry left halfway is a run ended from Home, and keeps what was given": async (page) => {
+    await newRoutine(page, "What I noticed", []);
+    const what = page.getByLabel("New step: what to do");
+    const out = page.getByRole("textbox", { name: "What it gives (optional)" });
+    for (const [step, gives] of [["Say what happened", "what happened"], ["Say what set it off", "what set it off"]]) {
+      await what.fill(step);
+      await out.fill(gives);
+      await tap(page, page.getByRole("button", { name: "Add step" }));
+      await page.locator(".rt-row", { hasText: `gives ${gives}` }).waitFor({ state: "visible", timeout: 8000 });
+    }
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    check(!(await page.getByRole("button", { name: /^Log ·/ }).count()), "a routine never run offers a log");
+    const answer = async (name, text) => {
+      const box = page.getByRole("textbox", { name, exact: true });
+      await box.waitFor({ state: "visible", timeout: 8000 });
+      await box.fill(text);
+      await page.waitForTimeout(300);
+    };
+    // Do the thing: one entry, run to its end.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await answer("what happened", "Snapped at the build");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await answer("what set it off", "slept badly");
+    await tap(page, page.getByRole("button", { name: "Done", exact: true }));
+    await page.waitForTimeout(400);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    const log = page.locator('section[aria-label="Log"]');
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(/Snapped at the build[\s\S]*slept badly/.test(await log.innerText()), `the entry is not in the log: ${await log.innerText()}`);
+    await shot(page, "log-one-entry");
+    // Start another and walk away: the log still holds one, the run is on Home, and ends there.
+    await tap(page, log.getByRole("button", { name: "Add an entry" }));
+    await answer("what happened", "Left the meeting early");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running/.test(r)), `expected the half-done entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await assertEveryRowCanBeEnded(page);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    check(await log.getByRole("button", { name: "Resume entry" }).count(), "the log does not offer to resume the entry in progress");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "What I noticed" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 2 entries" }));
+    const text = await log.innerText();
+    check(text.indexOf("Left the meeting early") < text.indexOf("Snapped at the build"), `the newest entry is not first: ${text}`);
+    check(await log.getByRole("button", { name: "Add an entry" }).count(), "Add an entry is not offered once the run is ended");
+    await shot(page, "log-two-entries");
+  },
+
   "a routine edit walked away from is listed on Home and cancelled from there, with Undo": async (page) => {
     await newRoutine(page, "Morning", ["Water"]);
     await goHome(page);
