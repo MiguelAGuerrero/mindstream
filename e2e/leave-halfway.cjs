@@ -1020,6 +1020,54 @@ const FLOWS = {
     check(text.indexOf("Left the meeting early") < text.indexOf("Snapped at the build"), `the newest entry is not first: ${text}`);
     check(await log.getByRole("button", { name: "Add an entry" }).count(), "Add an entry is not offered once the run is ended");
     await shot(page, "log-two-entries");
+    // Revision 95: a part corrected in place. Walked away from mid-edit, nothing changes; Cancel changes nothing; Done
+    // corrects it, with Undo.
+    const part = log.getByRole("button", { name: "Correct what set it off" }).first();
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("half typed");
+    await page.goto(`${BASE}/log`);
+    await tap(page, page.locator(".log-list__row", { hasText: "What I noticed" }));
+    check(!/half typed/.test(await log.innerText()), "a correction walked away from was kept");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("not this");
+    await tap(page, log.getByRole("button", { name: "Cancel" }));
+    check(!/not this/.test(await log.innerText()), "Cancel kept the correction");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("ran out of time");
+    await tap(page, log.getByRole("button", { name: "Done" }));
+    check(/ran out of time/.test(await log.innerText()), "Done did not correct the part");
+    await shot(page, "log-corrected");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!/ran out of time/.test(await log.innerText()), "Undo did not take the correction back");
+    await page.reload();
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(!/ran out of time/.test(await log.innerText()), "the undone correction came back after a reload");
+  },
+
+  // Revision 95: Log is its own tool, reached from Home. Start a log backed out of starts nothing; picking a routine
+  // starts its first entry in Focus, which is ended from Home like any run.
+  "Log is a tool on Home: Start a log backed out of starts nothing, and a log started is a run ended from Home": async (page) => {
+    await newRoutine(page, "Morning pages", ["Write three pages"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await page.locator('section[aria-label="Logs"]').waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "log-tool-empty");
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await page.locator(".log-pick__row", { hasText: "Morning pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    await goHome(page);
+    check(!(await pickUp(page)).length, `backing out of Start a log started something: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await tap(page, page.locator(".log-pick__row", { hasText: "Morning pages" }));
+    await page.locator(".srun-focus", { hasText: "Write three pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the started entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Morning pages" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
   "a routine edit walked away from is listed on Home and cancelled from there, with Undo": async (page) => {

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
-import { logOf } from "./log";
+import { correctEntry, logList, logOf } from "./log";
 
 let n = 0;
 let t = 0;
@@ -127,5 +127,70 @@ describe("a routine's log", () => {
     d = next(give(s.d, s.id, "said", "elsewhere"), s.id);
     expect(logOf(d, "N").entries).toEqual([]);
     expect(logOf(d, "missing")).toBeNull();
+  });
+});
+
+describe("the list of logs (Revision 95)", () => {
+  it("lists every named routine that has an entry, newest entry first, with its count and its last entry as a line", () => {
+    let d = world(...Object.values(noticing().routines), seq("O", "Other", [step("o", "Say it >said")]), seq("E", "Empty", [step("e", "Do it >done")]));
+    d = notice(d, ["Snapped at the build", "frustrated", "slept badly"]).d;
+    const s = begin(d, "O");
+    d = next(give(s.d, s.id, "said", "elsewhere"), s.id);
+    d = notice(d, ["Left the meeting early", "", ""]).d;
+    const list = logList(d);
+    expect(list.map((l) => l.words)).toEqual(["What I noticed", "Other"]);
+    expect(list[0]).toMatchObject({ routineId: "N", count: 2, line: "Left the meeting early" });
+    expect(list[1]).toMatchObject({ count: 1, line: "elsewhere" });
+  });
+
+  it("leaves out a removed routine", () => {
+    let d = notice(noticing(), ["Snapped at the build", "", ""]).d;
+    d = { ...d, routines: { ...d.routines, N: { ...d.routines.N, removedAt: "2026-12-06T10:00:00.000Z" } } };
+    expect(logList(d)).toEqual([]);
+  });
+});
+
+describe("correcting an entry (Revision 95)", () => {
+  const now = "2026-12-06T12:00:00.000Z";
+  it("replaces a part's words in the run's record; the routine's other runs and parts are unchanged", () => {
+    let d = noticing();
+    const a = notice(d, ["Snapped at the build", "frustrated", "slept badly"]);
+    const b = notice(a.d, ["Left the meeting early", "", ""]);
+    d = correctEntry(b.d, { runId: a.id, name: "cause", text: "too much coffee" }, now);
+    const log = logOf(d, "N");
+    expect(parts(log.entries[1])).toEqual([["what happened", "Snapped at the build"], ["feeling", "frustrated"], ["cause", "too much coffee"]]);
+    expect(parts(log.entries[0])).toEqual([["what happened", "Left the meeting early"], ["feeling", ""], ["cause", ""]]);
+  });
+
+  it("fills a part left blank", () => {
+    const a = notice(noticing(), ["Left the meeting early", "", ""]);
+    const d = correctEntry(a.d, { runId: a.id, name: "feeling", text: "restless" }, now);
+    expect(parts(logOf(d, "N").entries[0])[1]).toEqual(["feeling", "restless"]);
+  });
+
+  it("corrects one item of a run that went through a list", () => {
+    const d0 = world(
+      seq("F", "Develop a feature", [step("list", "List the features >features"), { id: "row", ref: "E" }]),
+      seq("E", "For each feature in {features}", [step("p", "Say the problem it solves >problem"), step("s", "Say the smallest version >smallest")], { named: false, each: { item: "feature", list: "features" } }),
+    );
+    const s = begin(d0, "F");
+    let d = next(give(s.d, s.id, "features", "Log\nExport", ["Log", "Export"]), s.id);
+    d = next(give(d, s.id, "problem", "results are hidden"), s.id);
+    d = next(give(d, s.id, "smallest", "a read-only list"), s.id);
+    d = next(give(d, s.id, "problem", "nothing leaves the app"), s.id);
+    d = next(d, s.id);
+    d = correctEntry(d, { runId: s.id, each: 1, name: "smallest", text: "a file to download" }, now);
+    d = correctEntry(d, { runId: s.id, each: 0, name: "problem", text: "results disappear" }, now);
+    const log = logOf(d, "F");
+    expect(parts(log.entries[0])).toEqual([["problem", "results disappear"], ["smallest", "a read-only list"]]);
+    expect(parts(log.entries[1])).toEqual([["problem", "nothing leaves the app"], ["smallest", "a file to download"]]);
+  });
+
+  it("changes nothing (the same data back) for the same words, a run still open, or a run not there", () => {
+    const a = notice(noticing(), ["Snapped at the build", "frustrated", "slept badly"]);
+    expect(correctEntry(a.d, { runId: a.id, name: "cause", text: "slept badly" }, now)).toBe(a.d);
+    expect(correctEntry(a.d, { runId: "missing", name: "cause", text: "x" }, now)).toBe(a.d);
+    const open = begin(a.d, "N");
+    expect(correctEntry(open.d, { runId: open.id, name: "cause", text: "x" }, now)).toBe(open.d);
   });
 });

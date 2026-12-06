@@ -4,7 +4,6 @@
 // One page, three views:
 //   pick    another tool asked for steps (/workflows?handoff=<id>)
 //   editor  one routine (/workflows?id=<id>): Edit, then Save or Cancel
-//   log     what a routine's finished runs gave (/workflows?log=<id>, Revision 94)
 //   library everything else: find, open, start, new
 // Start puts the run on and opens it in Focus. Copy and Remove (with Undo) are
 // on the routine. The old workflows were brought in as routines once (useRunbook).
@@ -18,7 +17,6 @@ import { useWorkflowsHandoff } from "./composables/useWorkflowsHandoff.js";
 import RoutineLibrary from "./components/RoutineLibrary.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import RoutinePicker from "./components/RoutinePicker.vue";
-import RoutineLog from "./components/RoutineLog.vue";
 import { logOf } from "../runbook/log";
 
 const route = useRoute();
@@ -38,10 +36,6 @@ const editingId = computed(() => (typeof route.query.id === "string" ? route.que
 const editor = computed(() => (editingId.value && loaded.value ? routineEditor(rb.data, editingId.value) : null));
 const editorLog = computed(() => (editor.value ? logOf(rb.data, editor.value.routineId) : null));
 
-// The log (Revision 94): a routine's entries, read only. A removed routine has no log to open.
-const logId = computed(() => (typeof route.query.log === "string" && !editingId.value ? route.query.log : null));
-const logRow = computed(() => (logId.value ? all.value.find((r) => r.id === logId.value) ?? null : null));
-const log = computed(() => (logRow.value && loaded.value ? logOf(rb.data, logRow.value.id) : null));
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -76,8 +70,9 @@ function closeNotice() {
 function open(id) {
   router.push({ name: "workflows", query: { id } });
 }
+/** Its log, in Log (Revisions 94 and 95). */
 function openLog(id) {
-  router.push({ name: "workflows", query: { log: id } });
+  router.push({ name: "log", query: { routine: id } });
 }
 function backToLibrary() {
   // Opened from a goal's "Look underneath" (Goals slice 6): back to the goal.
@@ -159,17 +154,8 @@ function remove() {
           @remove="remove"
           @write-out="handoff.writeOut(editor.routineId)"
         />
-        <RoutineLog
-          v-else-if="log"
-          :key="`log-${log.routineId}`"
-          :log="log"
-          :run-id="logRow.runId"
-          :can-start="logRow.steps > 0"
-          @close="open(log.routineId)"
-          @start="start(logRow)"
-        />
         <template v-else>
-          <p v-if="editingId || logId" class="text-medium-emphasis mb-4">That routine is not here any more.</p>
+          <p v-if="editingId" class="text-medium-emphasis mb-4">That routine is not here any more.</p>
           <RoutineLibrary v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @start="start" />
         </template>
       </template>
