@@ -95,7 +95,7 @@ describe("what a step can call", () => {
   });
 });
 
-// Run at a point (Revision 91), a routine is given nothing. One that works on what it is given starts by asking for
+// Run at a point (Revision 93), a routine is given nothing. One that works on what it is given starts by asking for
 // it (Miguel, 2026-12-06: "yes"; no step starts from nothing, Revision 87): a first step is added, and every step
 // that read what was given reads that step's answer instead.
 import { givenFirst } from "./callable";

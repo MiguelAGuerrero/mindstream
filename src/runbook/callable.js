@@ -74,7 +74,7 @@ export function callableRoutines(data, query = "") {
 }
 
 /**
- * A routine run at a point is given nothing (Revision 91). One that works on what it is given starts by asking for it:
+ * A routine run at a point is given nothing (Revision 93). One that works on what it is given starts by asking for it:
  * a first step is added, and every step that read what was given reads that step's answer instead, so no step starts
  * from nothing (Revision 87). Indexes to earlier steps move by one. A routine that reads nothing given is returned as
  * it is. Pure.

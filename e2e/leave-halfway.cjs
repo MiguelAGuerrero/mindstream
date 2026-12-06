@@ -694,6 +694,9 @@ const FLOWS = {
     await tap(page, page.getByText("Synthesize").first());
     await page.locator(".thinkpad-sel__circle").first().waitFor({ state: "visible", timeout: 8000 });
     check(await page.locator(".thinkpad-sel__circle").count() === 3, "not every paragraph has a circle to select it");
+    const wider = await page.evaluate(() => [...document.querySelectorAll(".ProseMirror, .ProseMirror p")]
+      .some((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > document.querySelector(".ProseMirror").getBoundingClientRect().right + 1));
+    check(!wider, "selecting makes the document wider than the screen, so it scrolls sideways");
     await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
     check(await page.getByRole("toolbar", { name: "1 selected" }).count() === 1, "the bar does not count the selected paragraph");
     await tap(page, page.getByRole("button", { name: "Stop selecting" }));
@@ -1622,25 +1625,70 @@ const FLOWS = {
   // Goals slice 3: a value chosen from the types, and what the routine takes and gives declared, in Edit.
   "a routine's types and what it takes and gives (Takes and Gives rows), set in Edit and walked away from, are cancelled from Home": async (page) => {
     await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
-    await rowMenu(page, "Rough it out", "Gives a value");
-    await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^draft$/ }));
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
-    await page.locator(".rt-row", { hasText: "gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
-    await rowMenu(page, "How did it feel?", "Gives a value");
-    await tap(page, page.locator(".v-dialog .v-chip", { hasText: /^feeling$/ }));
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
-    // Revision 63: what it gives is a row of plain chips; both were added in the same tap ("Also give it back").
+    // Revision 92: what a step gives is typed in plain words; a type's words are read back to the type.
+    await giveValue(page, "Rough it out", "draft");
+    await page.locator(".rt-row", { hasText: "gives latest draft" }).waitFor({ state: "visible", timeout: 8000 });
+    await giveValue(page, "How did it feel?", "how it felt");
+    // A value passed over by later steps is flagged on its row, with its fix; the last step's is offered on the Gives row.
     const gives = page.locator('[aria-label="Gives"]');
+    await tap(page, page.locator('[aria-label="Nothing uses latest draft yet"]').getByRole("button", { name: "The routine gives it back" }));
     await gives.locator(".v-chip", { hasText: "latest draft" }).waitFor({ state: "visible", timeout: 8000 });
-    await gives.locator(".v-chip", { hasText: "how it felt" }).waitFor({ state: "visible", timeout: 8000 });
-    // Taken off the Gives row, a value nothing reads is flagged.
-    await tap(page, gives.locator(".v-chip", { hasText: "how it felt" }));
+    await tap(page, page.getByLabel("The routine gives how it felt"));
+    await page.getByLabel("Gives how it felt", { exact: true }).waitFor({ state: "visible", timeout: 8000 });
+    // Taken off the Gives row, it is offered there again.
+    await tap(page, page.getByLabel("Gives how it felt", { exact: true }));
     await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Remove" }));
-    await page.locator(".rt-editor__hint", { hasText: "Given, never read: how it felt" }).waitFor({ state: "visible", timeout: 8000 });
-    // A sheet opened and left with Cancel changes nothing.
-    await rowMenu(page, "Rough it out", "Rename its value");
+    await page.getByLabel("The routine gives how it felt").waitFor({ state: "visible", timeout: 8000 });
+    // A step opened, typed in and left with Cancel changes nothing.
+    await tap(page, page.getByRole("button", { name: "Change Rough it out" }));
+    await page.locator(".rt-open").getByRole("textbox", { name: "What it gives (optional)" }).fill("something else");
+    await tap(page, page.locator(".rt-open").getByRole("button", { name: "Cancel" }));
+    await page.locator(".rt-row", { hasText: "gives latest draft" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Editing: \d+ unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Cancel edit" }));
+    check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft is still listed after Cancel edit");
+  },
+
+  // Revision 92: a step is added as an operation, in plain words; a warning carries its fix.
+  "a step is added as an operation (what to do, a value used by tap, what it gives), a value nothing gives is fixed by tap, and the edit left halfway is cancelled from Home": async (page) => {
+    await newRoutine(page, "Iteration", []);
+    const what = page.getByLabel("New step: what to do");
+    const out = page.getByRole("textbox", { name: "What it gives (optional)" });
+    await what.fill("State objective");
+    await out.fill("what matters");
+    await tap(page, page.getByRole("button", { name: "Add step" }));
+    await page.locator(".rt-row", { hasText: "gives what matters" }).waitFor({ state: "visible", timeout: 8000 });
+    // The value is offered by tap, and goes into the step's words by its plain name.
+    await what.fill("List the steps toward");
+    await tap(page, page.getByLabel("Use what matters"));
+    check((await what.inputValue()) === "List the steps toward {what matters}", `the tapped value was not put in: ${await what.inputValue()}`);
+    await out.fill("steps");
+    await tap(page, page.getByRole("button", { name: "Add step" }));
+    const second = page.locator(".rt-row", { hasText: "List the steps toward what matters" });
+    await second.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await second.locator('[role="group"]').count()), "a value written in plain words was not matched to the step that gives it");
+    check(!/[{}]/.test(await page.locator(".rt-editor__rows").innerText()), "braces are shown in the routine's rows");
+    // A step that uses a value nothing gives says so, and the fix is a tap.
+    await what.fill("Order the {tasks}");
+    await tap(page, page.getByRole("button", { name: "Add step" }));
+    await tap(page, page.locator('[aria-label="Nothing gives tasks yet"]').getByRole("button", { name: "This step gives it" }));
+    await page.locator(".rt-row", { hasText: "gives tasks" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator('[aria-label="Nothing gives tasks yet"]').count()), "the warning stayed after its fix");
+    // A value given above is one a For each can go over.
+    await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
+    await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
+    await page.locator(".v-dialog .v-radio", { hasText: "steps, given above" }).waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Cancel" }));
-    await page.locator(".rt-row", { hasText: "gives {draft}" }).waitFor({ state: "visible", timeout: 8000 });
+    // A step is opened by tapping it: its actions are buttons, and a decision's options are set in the step itself.
+    await tap(page, page.getByRole("button", { name: "Change State objective" }));
+    const open = page.locator(".rt-open");
+    await open.getByRole("button", { name: "Remove" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.getByText(/Make it a wait|Mark as an action|Carry from round/).count()), "a removed feature is still offered");
+    await open.getByLabel(/^Chosen from/).fill("Ship it\nKeep going");
+    await tap(page, open.getByRole("button", { name: "Done" }));
+    await page.locator(".rt-row", { hasText: "choose: Ship it / Keep going" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".rt-open").count()), "the step stayed open after Done");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Editing: \d+ unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.getByRole("button", { name: "Cancel edit" }));
@@ -1649,24 +1697,20 @@ const FLOWS = {
 
   "an edit that adds a For each, walked away from, is listed on Home and cancelled there": async (page) => {
     await newRoutine(page, "Edit the photos", ["List the photos"]);
-    await rowMenu(page, "List the photos", "Gives a value");
-    // (Goals slice 3: a value is chosen from the types; a name of its own is "Other words…".)
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Other words…" }));
-    await page.locator(".v-dialog").getByLabel("Other words").fill("photos");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Keep" }));
+    await giveValue(page, "List the photos", "photos");
     await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
     await tap(page, page.locator(".v-list-item", { hasText: "For each" }));
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
-    await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.locator(".rt-row", { hasText: "For each photo in photos" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
-    // (Four: the step, the value it gives, that value in what the routine gives — Revision 63, "Also give it back" — and the For each.)
-    check((await pickUp(page)).some((r) => /Editing: 4 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    // (Three: the step, the value it gives, and the For each. Revision 92: a value is given back only when the person says so.)
+    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
     await page.waitForTimeout(800);
-    check((await pickUp(page)).some((r) => /Editing: 4 unsaved changes/.test(r)), "the draft did not survive a reload");
+    check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), "the draft did not survive a reload");
     // It opens where it is edited, with its Cancel there too.
     await tap(page, page.locator(".home-loops__row", { hasText: "Edit the photos" }));
-    await page.locator(".rt-row", { hasText: "For each photo in {photos}" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.locator(".rt-row", { hasText: "For each photo in photos" }).waitFor({ state: "visible", timeout: 8000 });
     check(await page.getByRole("button", { name: "Cancel" }).count(), "no Cancel where the draft opens");
     await goHome(page);
     await tap(page, page.getByRole("button", { name: "Cancel edit" }));
@@ -2111,7 +2155,7 @@ async function newRoutine(page, name, steps) {
   await page.getByLabel("What is it called?").fill(name);
   await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
   for (const s of steps) {
-    const add = page.getByLabel("Add a step");
+    const add = page.getByLabel("New step: what to do");
     await add.fill(s);
     await add.press("Enter");
     await page.waitForTimeout(250);
@@ -2194,9 +2238,11 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
 }
 
 /** In the routine editor: a row's ⋯ menu, then one of its items. */
-async function rowMenu(page, words, item) {
+/** In a routine's Edit: open a step by tapping it, say what it gives, and close it with Done. */
+async function giveValue(page, words, value) {
   await tap(page, page.getByRole("button", { name: `Change ${words}` }));
-  await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: item }));
+  await page.locator(".rt-open").getByRole("textbox", { name: "What it gives (optional)" }).fill(value);
+  await tap(page, page.locator(".rt-open").getByRole("button", { name: "Done" }));
 }
 
 /** On Import and export (/data), Import a runbook backup and pick one of the golden fixtures (src/runbook/fixtures/golden/). */
