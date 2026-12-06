@@ -40,12 +40,12 @@ export function setUnit(goals, { id, lens } = {}) {
 
 /**
  * Which slot each step of the general routine is (decision 11, Revision 95), by what it gives or runs: what done means,
- * the questions and the guess are I expect; the plan and how big are How, and its run (done directly, or split) is
- * Doing; setting the guess beside what came of it is Came back; what it comes to, what still falls short and what to do
- * differently are So; the improvement is Then. A step the person added is under the slot before it.
+ * the questions and the guess are I expect; the plan and the steps too big for one sitting are How; working those out
+ * and what came of it are Doing (Revision 96); setting the guess beside what came of it is Came back; what it comes
+ * to, what still falls short and what to do differently are So; the improvement is Then. A step the person added is under the slot before it.
  */
-const SLOT_BY = Object.freeze({ "criterion · done": 2, hypothesis: 2, "next step": 1, "how big": 1, "the gaps": 4, claim: 5, "counterpoint · open": 5, "doubt · method": 5, "claim · revised": 6 });
-const SLOT_OF_RUN = Object.freeze({ "how big": 3 });
+const SLOT_BY = Object.freeze({ "criterion · done": 2, hypothesis: 2, "next step · sub": 1, "aim · sub": 1, "finding · sub": 3, finding: 3, "the gaps": 4, claim: 5, "counterpoint · open": 5, "doubt · method": 5, "claim · revised": 6 });
+const SLOT_OF_RUN = Object.freeze({});
 function slotFor(item) {
   const run = slotOf(item);
   if (run) return SLOT_OF_RUN[nameKey(run)];

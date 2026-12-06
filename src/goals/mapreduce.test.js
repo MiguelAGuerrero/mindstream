@@ -20,29 +20,19 @@ const endsOn = (rid, name) => {
 describe("the general routine is a recursive procedure on its own", () => {
   const r = byId(INVESTIGATE);
 
-  it("every step gives one output; its only routes are its own cases, never a particular way of working", () => {
-    for (const i of r.items) if (!slotOf(i)) expect(outOf(i), i.text).toBeTruthy();
-    const routes = r.items.flatMap((i) => routesOf(i)?.routes ?? []);
-    expect(routes.length).toBeGreaterThan(0);
-    for (const id of routes) expect(String(id), byId(id)?.words).toMatch(/^part-/);
-  });
-
-  it("each case ends on what its decision's row needs (map, then reduce)", () => {
-    for (const d of r.items.filter((i) => routesOf(i))) {
-      const ids = routesOf(d).routes;
-      const need = callIO(lib.data, ids[0]).gives[0];
-      for (const id of ids) expect(endsOn(id, need), `${byId(id).words} ends on {${need}}`).toBe(true);
-    }
+  it("every step gives one output, and it has no decisions: each branch is a list that may be empty (Revision 96)", () => {
+    for (const i of r.items) expect(outOf(i), i.text).toBeTruthy();
+    expect(r.items.filter((i) => routesOf(i) || slotOf(i))).toEqual([]);
   });
 
   it("work done as goals of their own is always put together by the step after it", () => {
     for (const d of lib.defs) {
       const items = byId(d.id).items;
       items.forEach((i, at) => {
-        if (nameKey(outOf(i) ?? "") !== nameKey("finding · sub")) return;
+        if (!/^Find out what each of \{/.test(i.text ?? "")) return;
         const next = items[at + 1];
         expect(next, `${d.name}: nothing puts the parts together`).toBeTruthy();
-        expect(namesIn(next.text ?? "").map((x) => x.key)).toContain(nameKey("finding · sub"));
+        expect(namesIn(next.text ?? "").map((x) => x.key)).toContain(nameKey(outOf(i)));
       });
     }
   });

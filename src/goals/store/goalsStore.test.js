@@ -73,10 +73,9 @@ describe("a goal", () => {
     expect(b.routineId).not.toBe(a.routineId);
     expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Work it out", ownedBy: a.id });
     expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Work it out", ownedBy: b.id });
-    // Its ways of working are its own too: the routines its decisions lead to are not the other's.
+    // (Revision 96: the general routine has no decisions, so no routines its decisions lead to are copied with it.)
     const waysOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.flatMap((i) => i.routes ?? []);
-    expect(waysOf(a).length).toBeGreaterThan(0);
-    expect(waysOf(a).some((ref) => waysOf(b).includes(ref))).toBe(false);
+    expect(waysOf(a)).toEqual([]);
     expect(routineList(rb.data).map((r) => r.words)).not.toContain("Work it out");
     expect(routineNamed(rb.data, "Work it out")).toBeUndefined();
   });

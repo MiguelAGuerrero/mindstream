@@ -123,45 +123,37 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   // Decision 11 (2026-12-06, Miguel): the general routine is enough on its own to break any aim down recursively, each
   // step answerable as it stands, its practice a way to drill into when wanted. One output per step; a breakdown always
   // ends by giving its step's output (map, then reduce). The seven slots are a view over its steps.
-  // Revision 95 (Miguel): it reads like an investigation: what done means, the questions, a hypothesis, a plan, carried
+  // Revision 95 (Miguel): it reads like an investigation, with no decisions in it (Revision 96): what done means, the questions, a hypothesis, a plan, carried
   // out, the results weighed, and what still falls short. Nothing short: done. Otherwise the same routine is run on the
   // result itself, and the improved result is what this one gives.
   def('goal-investigate', 'Work it out', 'Start a goal', 'Any aim: what done means, the questions, a hypothesis, a plan taken, the results weighed, then improved by the same routine until nothing falls short.',
     sig(['aim'], ['claim · revised', 'claim', 'doubt · method']), [
       'List what {aim} must be like to count as done enough, as points that can be checked >criterion · done*',
       'List what about {aim} is not known yet and matters to {criterion · done}, each as a question that starts with how, why, what or which >question · sub*',
-      'Find out what each of {question · sub} comes to, each worked out as a goal of its own >finding · sub*',
-      'List, point by point, what working on {aim} will come to against {criterion · done}, given {finding · sub}, before starting >hypothesis*',
-      'List the steps that will get {aim} done and test {hypothesis}, in the order to take them, so that every point of {criterion · done} is met by one of them >next step*',
-      { decide: 'Decide whether {aim} can be done directly, in one sitting, by taking {next step} >how big', routes: ['part-do-it', 'part-split'] },
-      { slot: 'how big' },
+      'Find out what each of {question · sub} comes to, each worked out as a goal of its own >finding · early*',
+      'List, point by point, what working on {aim} will come to against {criterion · done}, given {finding · early}, before starting >hypothesis*',
+      'List the steps that will get {aim} done and test {hypothesis}, in the order to take them, so that every point of {criterion · done} is met by one of them >next step · sub*',
+      'Pick out which steps of {next step · sub} for {aim} are too big to take in one sitting, each as an aim that stands on its own >aim · sub*',
+      'Find out what each of {aim · sub} comes to, each worked out as a goal of its own >finding · sub*',
+      'Describe what came of taking {next step · sub} for {aim}, with {finding · sub}, against {criterion · done}, with where it is >finding',
       'Set {hypothesis} beside {finding}, point by point: what held, what missed, and what came that was not expected >the gaps*',
       'State {finding} as a claim about {aim}, against {criterion · done}, given {the gaps} >claim',
       'List what {claim} still falls short of in {criterion · done}, each as a point that can be checked >counterpoint · open*',
       'List what to do differently in how the work is done, from {the gaps} >doubt · method*',
       'Make {claim} meet {counterpoint · open}, worked out again from the start as a goal of its own >claim · revised',
     ]),
-  // The base case: the plan taken as it stands. How to do it is a way to drill into (Make it, Find it out, Decide
-  // it), each ending on what came of it.
-  def('part-do-it', 'Do it', 'Inside a goal', 'Done directly, in one sitting: what came of it, against what done means.',
-    sig(['aim', 'next step', 'criterion · done'], ['finding']), [
-      'Describe what came of taking {next step} for {aim}, against {criterion · done}, with where it is >finding',
-    ]),
-  // The recursive case (map, then reduce): each step of the plan worked out as a goal of its own by this same routine,
-  // then what they come to together.
-  def('part-split', 'Split it', 'Inside a goal', 'Each step of the plan worked out the same way, as a goal of its own, then put together.',
-    sig(['aim', 'next step', 'criterion · done'], ['finding']), [
-      'Find out what each of {next step} comes to, each worked out as a goal of its own >finding · sub*',
-      'State what {finding · sub} come to together for {aim}, against {criterion · done} >finding',
-    ]),
+  // (Revision 96, Miguel: splitting is a step, not a decision. The steps too big for one sitting are picked out, each
+  // worked out as a goal of its own; none picked out, that runs over nothing and the plan is taken as it stands. How to
+  // take it is a way to drill into from the step that says what came of it: Make it, Find it out, Decide it.)
   // The plan, worked out step by step when wanted (Revision 95): from what done means and what would test the guess.
   def('way-plan', 'Plan it', 'Plan', 'From what done means and what would test the guess, the steps to take, in order.',
-    sig(['aim', 'hypothesis', 'criterion · done'], ['next step']), [
+    sig(['aim', 'hypothesis', 'criterion · done'], ['next step · sub']), [
       'List, for every point of {criterion · done}, the work on {aim} that would meet it >the pieces*',
       'List what would show whether {hypothesis} holds, each as something to do or look at >the tests*',
-      'Order {the pieces} and {the tests} into steps of one sitting or less, the ones others depend on first >next step*',
+      'Order {the pieces} and {the tests} into steps of one sitting or less, the ones others depend on first >next step · sub*',
     ]),
-  // Ways to drill into from Do it (decision 11): each works an aim through and ends on what came of it.
+  // Ways to drill into from the step that says what came of it (decision 11): each works an aim through and ends on
+  // what came of it.
   def('way-make', 'Make it', 'Make', 'A rough whole first, then the biggest problems one at a time; what it shows comes back.',
     sig(['aim'], ['finding', 'piece']), [
       { call: 'way-shape' },

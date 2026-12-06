@@ -8,7 +8,6 @@ import { place, readRun, visibleValue } from "../engine/run";
 import { nameKey, namesIn } from "../engine/values";
 import { goalStep } from "./goalView";
 
-const GATHERS = nameKey("finding · sub");
 const OPENS = /^Find out what each of \{([^}]+)\} comes to, each worked out as a goal of its own/;
 // Revision 95: the same routine run on what came of it, to make it meet what still falls short. One goal, or none.
 const IMPROVED = nameKey("claim · revised");
@@ -29,7 +28,7 @@ export function splitAt(data, runId) {
   const text = String(item?.text ?? "");
   const field = nameKey(v.field.name);
   const names = namesIn(text).map((n) => n.key);
-  if (field === GATHERS) {
+  if (v.field.list && OPENS.test(text)) {
     const list = OPENS.exec(text)?.[1];
     if (!list || !names.includes(nameKey(list))) return null;
     return { key: v.key, parts: [...new Set(itemsOf(data, run, list))] };

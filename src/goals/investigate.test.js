@@ -51,10 +51,10 @@ function walk(rb, goals, id, { choose, say, until = () => false, max = 300 }) {
 }
 
 const SETTLE = {};
-// No questions raised by default, and nothing falls short: the steps that work them out run over nothing (Revisions 90
-// and 91), so the goal is done.
-const NONE = ["question · sub", "counterpoint · open", "claim · revised"];
-const say = (name) => (NONE.includes(name) ? [] : /^(criterion · done|hypothesis|the gaps|next step|doubt · method)$/.test(name) ? ["one"] : [`${name} here`]);
+// No questions raised by default, no step too big, and nothing falls short: the steps that work them out run over
+// nothing (Revisions 94 to 96), so the goal is done.
+const NONE = ["question · sub", "aim · sub", "counterpoint · open", "claim · revised"];
+const say = (name) => (NONE.includes(name) ? [] : /^(criterion · done|hypothesis|the gaps|next step · sub|doubt · method)$/.test(name) ? ["one"] : [`${name} here`]);
 
 describe("a goal worked by the general routine", () => {
   it("starts from its aim alone, and asks first what done means, then the guess", async () => {
@@ -68,20 +68,20 @@ describe("a goal worked by the general routine", () => {
     expect(v.step.text).toMatch(/^List what “Sam's 30th” must be like to count as done enough/);
   });
 
-  it("done directly: one step says what came of it, and the look back weighs it against the guess", async () => {
+  it("done directly: nothing is picked out as too big, one step says what came of it, and nothing is chosen on the way", async () => {
     const { rb, goals } = await fresh();
     const r = goals.startGoal({ aim: "Book the room" });
     const { seen } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Do it", say });
-    expect(seen.map(([n, p]) => [n, p])).toEqual([["how big", "Do it"]]);
+    expect(seen).toEqual([]);
     expect(readRun(rb.data, r.runId).endedAt).toBeTruthy();
     expect(goals.finishGoal({ id: r.id }).ok).toBe(true);
     expect(goals.goals[r.id].outputs.map((o) => o.type)).toContain("claim");
   });
 
-  it("split: each step of the plan is a goal of its own, worked by the same routine; what each comes to is put together", async () => {
+  it("split: the steps too big for one sitting are each a goal of its own, worked by the same routine; what each comes to is put together", async () => {
     const { rb, goals } = await fresh();
     const r = goals.startGoal({ aim: "Sam's 30th" });
-    const parts = { "next step": ["Pick a place", "Ask the friends"] };
+    const parts = { "next step · sub": ["Pick a place", "Ask the friends", "Send the invites"], "aim · sub": ["Pick a place", "Ask the friends"] };
     const { v } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId)?.parts.length });
     expect(v.field.name).toBe("finding · sub");
     // Work on the parts: two goals, each part of this step, each its own row on Home naming the goal; the goal waits.
@@ -152,7 +152,7 @@ describe("a goal worked by the general routine", () => {
   it("setting the goal aside sets its open parts aside with it, and Take up brings them back", async () => {
     const { rb, goals } = await fresh();
     const r = goals.startGoal({ aim: "Sam's 30th" });
-    const parts = { "next step": ["Pick a place"] };
+    const parts = { "next step · sub": ["Pick a place"], "aim · sub": ["Pick a place"] };
     walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId)?.parts.length });
     goals.startParts({ id: r.id });
     expect(goals.openLoops).toHaveLength(2);

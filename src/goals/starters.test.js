@@ -135,9 +135,9 @@ describe("what ships", () => {
         expect(later, where).toContain(nameKey(sigs[0].gives[0]));
       });
     }
-    // Six in the skeletons' parts (Revision 79); four in the general routine and its ways (decision 11: how big, and the
-    // three in Make it, Find it out and Decide it; Revision 95: going deeper and what next became the improvement step).
-    expect(routed).toBe(10);
+    // Six in the skeletons' parts (Revision 79); three in the ways (Make it, Find it out and Decide it). The general
+    // routine has none (Revision 96: splitting is a step, and every branch is a list that may be empty).
+    expect(routed).toBe(9);
   });
 
   it("the three skeletons end on what they are for, and none looks back on itself before it has ended", () => {

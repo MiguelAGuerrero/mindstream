@@ -1085,7 +1085,7 @@ const FLOWS = {
 
   // Goals slice 5: a goal started and walked away from; the wizard left halfway; a goal removed.
   "a goal started and walked away from is listed on Home, set aside there, and taken up again": async (page) => {
-    // (Decision 11: worked by the general routine; it waits at how big, nothing chosen for it.)
+    // (Decision 11: worked by the general routine; it waits after the plan, at the steps too big for one sitting.)
     await startGoal(page, "A song for my sister", false);
     await tap(page, page.locator(".goals__step").getByRole("button", { name: "How this works" }));
     await page.locator(".goals__how-text", { hasText: "Work it out" }).waitFor({ state: "visible", timeout: 8000 });
@@ -1117,10 +1117,10 @@ const FLOWS = {
     check((await fold.innerText()).includes("Food is the big job"), "the guess is not folded with what it gave");
     const labels = (await page.locator(".unit .unit__lab").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
     check(/^I expect/i.test(labels[0] ?? ""), `what done means is not under I expect: ${JSON.stringify(labels)}`);
-    check(labels.some((l) => /^how/i.test(l)), `how big is not under How: ${JSON.stringify(labels)}`);
-    // How big offers its two cases only: done directly, or split. No particular way of working is required.
-    const options = (await page.locator(".goals__step .goals__option").allInnerTexts()).map((o) => o.trim());
-    check(JSON.stringify(options) === JSON.stringify(["Do it", "Split it"]), `how big does not offer Do it and Split it: ${JSON.stringify(options)}`);
+    check(labels.some((l) => /^how/i.test(l)), `the plan is not under How: ${JSON.stringify(labels)}`);
+    // Revision 96: no choice to make; the step after the plan picks out what is too big, in a box, and may be left empty.
+    check(!(await page.locator(".goals__step .goals__option").count()), "the general routine still asks for a choice");
+    check(/^Pick out which steps of/.test((await page.locator(".goals__step .goals__words").first().innerText()).trim()), "the step after the plan does not pick out what is too big");
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one row for the goal, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
@@ -1139,13 +1139,15 @@ const FLOWS = {
   // Decision 11: split, each part is a goal of its own (its own row on Home, naming the goal); the goal waits on them,
   // and goes on with what came back. Backed out of before the parts are started, nothing is made.
   "split into the plan's steps: walked away from, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
-    // Revision 95: the plan's steps are the parts.
-    await startGoal(page, "Sam's 30th", false, "A dinner out", "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come");
+    // Revision 96: the steps of the plan too big for one sitting are the parts.
+    const parts = "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come";
+    await startGoal(page, "Sam's 30th", false, "A dinner out", `${parts}\nBook a table`);
     const step = page.locator(".goals__step");
     const toParts = async () => {
       for (let i = 0; i < 6 && !(await step.getByRole("button", { name: "Work on the parts" }).count()); i++) {
-        if (await step.locator(".goals__option", { hasText: "Split it" }).count()) await tap(page, step.locator(".goals__option", { hasText: "Split it" }));
-        else await tap(page, step.getByRole("button", { name: /^(Begin|Next)$/ }));
+        const box = step.locator("textarea:not(.v-textarea__sizer)").first();
+        if (/^Pick out which steps of/.test((await step.locator(".goals__words").first().innerText()).trim()) && !(await box.inputValue())) await box.fill(parts);
+        await tap(page, step.getByRole("button", { name: /^(Begin|Next)$/ }));
       }
     };
     await toParts();
@@ -1331,10 +1333,9 @@ const FLOWS = {
     await tap(page, step.getByRole("button", { name: "Next" }));
     // Walk on to a one-answer box (Do it): Enter there goes on (Revision 79: each step is one box).
     for (let i = 0; i < 12 && !(await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).count()); i++) {
-      if (await step.locator(".goals__options").count()) await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
-      else if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
+      if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
       else {
-        const asks = /is not known yet/.test(await step.locator(".goals__words").first().innerText());
+        const asks = /is not known yet|^Pick out which steps of/.test(await step.locator(".goals__words").first().innerText());
         await step.locator("textarea:not(.v-textarea__sizer)").first().fill(asks ? "" : `answer ${i}`);
         await tap(page, step.getByRole("button", { name: "Next" }));
       }
@@ -2175,17 +2176,18 @@ async function newRoutine(page, name, steps) {
 }
 
 /** Goals: Start a goal through the wizard (aim, kind, the rest skipped), ending on the goal's first step. */
-/** Decision 11: at how big, done directly: on to Do it, the step a way of doing it is drilled into from. */
+/** Revision 96: nothing picked out as too big, on to the step that says what came of it (ways are drilled into there). */
 async function toDoIt(page) {
   const step = page.locator(".goals__step");
-  await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
-  if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
+  await step.locator(".goals__words", { hasText: /^Pick out which steps of/ }).waitFor({ state: "visible", timeout: 8000 });
+  await step.locator("textarea:not(.v-textarea__sizer)").first().fill("");
+  await tap(page, step.getByRole("button", { name: "Next" }));
   await step.locator(".goals__words", { hasText: /^Describe what came of taking/ }).waitFor({ state: "visible", timeout: 8000 });
 }
 
 /**
  * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the questions (none), the
- * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 95), then how big. With a `way` (what is in the way, in the person's words), it is done directly
+ * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 95), then what is too big for one sitting. With a `way` (what is in the way, in the person's words), it is done directly
  * and Do it is drilled into: I'm not sure yet, what is in the way, and the way whose cue it is (Make it, Find it out,
  * Decide it) is started as a part of Do it and opened.
  */
@@ -2215,7 +2217,7 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
   await answer("", await words());
   check(/^List, point by point, what working on/.test(await words()), `with no questions raised, the guess does not come next: ${await words()}`);
   await answer(guess, await words());
-  // Revision 95: then the plan, before how big.
+  // Revision 95: then the plan.
   check(/^List the steps that will get/.test(await words()), `the plan does not follow the guess: ${await words()}`);
   await answer(plan, await words());
   if (!way) return;
@@ -2233,7 +2235,7 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
  * the option `pick(options, words)` names (the first by default), a part is begun. Answers whether `until` held.
  */
 // Revision 94: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
-async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false, short = false } = {}) {
+async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false, short = false, split = false } = {}) {
   const pick = chosen;
   const step = page.locator(".goals__step");
   for (let i = 0; i < max; i++) {
@@ -2247,7 +2249,7 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
     }
     const area = step.locator("textarea:not(.v-textarea__sizer)").first();
     // Revision 95: nothing falls short unless a flow says so (`short`), so the goal is done without an improvement.
-    const none = (!raise && /^List what about .* is not known yet/.test(words)) || (!short && /still falls short of/.test(words));
+    const none = (!raise && /^List what about .* is not known yet/.test(words)) || (!split && /^Pick out which steps of/.test(words)) || (!short && /still falls short of/.test(words));
     if (await area.count()) await area.fill(none ? "" : answerFor(words, i));
     await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));
   }
