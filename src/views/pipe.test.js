@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSteps } from "../handoff/steps.js";
 import { writeRoutineText, readRoutineText } from "./routineText.js";
-import { givesName, takesOf, passed, pipeState, passStep, linesOf as _linesOf, optionsOf as _optionsOf, dependsOn, dependents } from "./pipe.js";
+import { givesName, takesOf, passed, pipeState, passStep, linesOf as _linesOf, optionsOf as _optionsOf, dependsOn, dependents, itemsOf, pipeEdits } from "./pipe.js";
 
 const steps = cleanSteps([
   { prompt: "Strip it to the bare claim", gives: "The claim", takes: ["given"] },
@@ -212,5 +212,71 @@ describe("a changed step blanks what depended on it, and only that", () => {
     const same = passStep(routine, done, 1, "r");
     expect(same.text).toBe(done.text);
     expect(same.at).toBe(5);
+  });
+});
+
+// Revision 94: a step that works through a list, one line per item, and results handed back in place.
+describe("for each and in place (Revision 94)", () => {
+  const rs = cleanSteps([
+    { prompt: "Name the assumption the claim makes", takes: ["given"] },
+    { prompt: "Restate the claim in light of it", takes: ["given", 0], inPlace: true },
+    { prompt: "List the claims that rest on the assumption", takes: [0] },
+    { prompt: "Restate each in light of the claim", each: 2, takes: [1], inPlace: true },
+  ]);
+  const r = { given: true, steps: rs };
+  const text = (a) => writeRoutineText(rs, a);
+
+  it("cleaning keeps each (an earlier step only) and inPlace", () => {
+    expect(rs[3]).toMatchObject({ each: 2, inPlace: true });
+    expect(rs[1].inPlace).toBe(true);
+    expect(cleanSteps([{ prompt: "a", each: 0 }])[0].each).toBeUndefined();
+    expect(cleanSteps([{ prompt: "a" }, { prompt: "b", each: 5 }])[1].each).toBeUndefined();
+    expect(cleanSteps([{ prompt: "a", inPlace: "yes" }])[0].inPlace).toBeUndefined();
+  });
+
+  it("a for each step depends on its list, so changing the list sets its answers aside", () => {
+    expect(dependsOn(r, 3)).toEqual(expect.arrayContaining([1, 2]));
+    expect(dependents(r, 2)).toEqual([3]);
+  });
+
+  it("goes over the list's lines, and takes one line per item", () => {
+    const answers = ["Agency", "Not all problems", "Purpose\nPractice"];
+    expect(itemsOf(r, 3, answers)).toEqual(["Purpose", "Practice"]);
+    let s = { text: text(answers), at: 3 };
+    expect(passStep(r, s, 3, "Only one line")).toBeNull();
+    s = passStep(r, s, 3, "Purpose, reframed\nPractice, reframed");
+    expect(s.at).toBe(4);
+    expect(pipeState(r, s).steps[3]).toMatchObject({ state: "done", items: ["Purpose", "Practice"] });
+  });
+
+  it("an empty list skips the step: it is passed with nothing, and the routine can finish", () => {
+    const st = pipeState(r, { text: text(["Agency", "Not all problems", ""]), at: 3 });
+    expect(st.steps[3]).toMatchObject({ state: "done", skipped: true, items: [] });
+    expect(st.finished).toBe(true);
+    expect(passed(r, ["Agency", "Not all problems", "", ""])).toBe(2);
+  });
+
+  it("a list a later step goes over may be passed empty, which skips that step too", () => {
+    const s = passStep(r, { text: text(["Agency", "Not all problems"]), at: 2 }, 2, "");
+    expect(s.at).toBe(4);
+    expect(pipeState(r, s).finished).toBe(true);
+    expect(passStep(r, { text: text(["Agency"]), at: 1 }, 1, "")).toBeNull();
+  });
+
+  it("a finished routine gives one edit per in-place answer that points at something", () => {
+    const s = { text: text(["Agency", "Not all problems", "Purpose\nPractice\nUnpicked", "P2\nP3\nP4"]), at: 4 };
+    const edits = pipeEdits(r, s, { given: "p1", items: { 2: ["p2", "p3", null] } });
+    expect(edits).toEqual([
+      { step: 1, ref: "p1", text: "Not all problems" },
+      { step: 3, ref: "p2", text: "P2" },
+      { step: 3, ref: "p3", text: "P3" },
+    ]);
+  });
+
+  it("gives no edits until it is finished, and none where nothing is pointed at", () => {
+    expect(pipeEdits(r, { text: text(["Agency", "Not all problems"]), at: 2 }, { given: "p1" })).toEqual([]);
+    const done = { text: text(["Agency", "Not all problems", "", ""]), at: 4 };
+    expect(pipeEdits(r, done, {})).toEqual([]);
+    expect(pipeEdits(r, done, { given: "p1" })).toEqual([{ step: 1, ref: "p1", text: "Not all problems" }]);
   });
 });

@@ -81,6 +81,10 @@ export function cleanStep(step, depth = 0) {
     out.takes = takes;
   }
   if (Number.isInteger(raw.optionsFrom) && raw.optionsFrom >= 0) out.optionsFrom = raw.optionsFrom;
+  // Revision 94: a step done once per line of an earlier step's answer (checked against its place in cleanSteps).
+  if (Number.isInteger(raw.each) && raw.each >= 0) out.each = raw.each;
+  // Revision 94: its answer replaces what it works on (the passage given, or each item of its list).
+  if (raw.inPlace === true) out.inPlace = true;
   // A step of a breakdown that chooses from what the step it breaks down chooses from (filled in when it is called).
   else if (raw.optionsFrom === CALLER) out.optionsFrom = CALLER;
   if (Array.isArray(raw.choices)) {
@@ -98,7 +102,15 @@ export function cleanStep(step, depth = 0) {
 /** An ordered list of canonical steps: unusable entries dropped, capped. */
 export function cleanSteps(steps) {
   if (!Array.isArray(steps)) return [];
-  return steps.map((s) => cleanStep(s)).filter(Boolean).slice(0, MAX_STEPS);
+  return steps
+    .map((s) => cleanStep(s))
+    .filter(Boolean)
+    .slice(0, MAX_STEPS)
+    .map((s, i) => {
+      if (s.each === undefined || s.each < i) return s;
+      const { each: _each, ...rest } = s;
+      return rest;
+    });
 }
 
 /** True when finishing this step means making a call (choosing an output). */

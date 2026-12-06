@@ -62,12 +62,35 @@ export function optionsOf(routine, index, answers) {
   return [];
 }
 
+/** The earlier step whose lines a step goes over, one item each (Revision 94), or undefined. */
+function listOf(routine, index) {
+  const each = stepsOf(routine)[index]?.each;
+  return Number.isInteger(each) && each >= 0 && each < index ? each : undefined;
+}
+
+/** Whether a later step goes over this step's lines: then it may be passed with nothing. */
+function isList(routine, index) {
+  return stepsOf(routine).some((_, i) => listOf(routine, i) === index);
+}
+
+/** The items a for each step goes over: the lines of its list's answer ([] for any other step). */
+export function itemsOf(routine, index, answers) {
+  const from = listOf(routine, index);
+  return from === undefined ? [] : linesOf(answers?.[from]);
+}
+
+/** A for each step over an empty list is passed with nothing: what goes through an empty list is skipped. */
+const skipped = (routine, index, answers) => listOf(routine, index) !== undefined && itemsOf(routine, index, answers).length === 0;
+
+const answerLines = (answer) => String(answer ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+
 /** How many steps have been passed: what is kept, else the answered steps from the start (a thread from before). */
 export function passed(routine, answers, at) {
   const n = stepsOf(routine).length;
-  if (Number.isInteger(at)) return Math.max(0, Math.min(n, at));
   let k = 0;
-  while (k < n && String(answers?.[k] ?? "").trim()) k += 1;
+  if (Number.isInteger(at)) k = Math.max(0, Math.min(n, at));
+  else while (k < n && (String(answers?.[k] ?? "").trim() || skipped(routine, k, answers))) k += 1;
+  while (k < n && skipped(routine, k, answers)) k += 1;
   return k;
 }
 
@@ -76,6 +99,7 @@ export function dependsOn(routine, index) {
   const step = stepsOf(routine)[index];
   const from = takesOf(routine, index).filter((t) => t !== GIVEN);
   if (Number.isInteger(step?.optionsFrom) && step.optionsFrom >= 0 && step.optionsFrom < index) from.push(step.optionsFrom);
+  if (listOf(routine, index) !== undefined) from.push(listOf(routine, index));
   return [...new Set(from)];
 }
 
@@ -116,6 +140,7 @@ export function pipeState(routine, { text = "", given = "", givenLabel = "The pa
     options: optionsOf(routine, index, read.answers),
     // The step has a breakdown of its own: it can be answered as it is, or worked through those steps.
     how: Array.isArray(step.how) && step.how.length > 0,
+    ...(listOf(routine, index) === undefined ? {} : { items: itemsOf(routine, index, read.answers), skipped: skipped(routine, index, read.answers) }),
   }));
   const finished = done >= steps.length;
   return { matched: true, at: done, finished, steps: out, result: finished ? (read.answers[steps.length - 1] ?? "") : "" };
@@ -133,18 +158,21 @@ export function passStep(routine, { text = "", at, before, keep } = {}, index, a
   const n = steps.length;
   const read = readRoutineText(text, steps);
   const next = String(answer ?? "").trim();
-  if (!read.matched || !Number.isInteger(index) || index < 0 || index >= n || !next) return null;
+  if (!read.matched || !Number.isInteger(index) || index < 0 || index >= n) return null;
+  if (!next && !isList(routine, index)) return null;
   const done = passed(routine, read.answers, at);
   const kept = keptOf(keep, done, n);
   const isDone = (i) => i < done || kept.includes(i);
   if (index !== done && !isDone(index)) return null;
+  // A for each step takes one line per item, in the list's order.
+  if (listOf(routine, index) !== undefined && answerLines(next).length !== itemsOf(routine, index, read.answers).length) return null;
   const answers = read.answers.slice();
   const set = { ...(before ?? {}) };
   if (index === done) {
     answers[index] = next;
     delete set[index];
     let to = done + 1;
-    while (kept.includes(to)) to += 1;
+    while (kept.includes(to) || (to < n && skipped(routine, to, answers))) to += 1;
     return { text: writeRoutineText(steps, answers, read.before), at: to, before: set, keep: kept.filter((i) => i > to) };
   }
   if (answers[index] === next) return { text, at: done, before: set, keep: kept };
@@ -155,10 +183,39 @@ export function passStep(routine, { text = "", at, before, keep } = {}, index, a
     if (answers[i]) set[i] = answers[i];
     answers[i] = "";
   }
-  const stillDone = (i) => isDone(i) && !blank.has(i);
+  const stillDone = (i) => (isDone(i) && !blank.has(i)) || skipped(routine, i, answers);
   let to = 0;
   while (to < n && stillDone(to)) to += 1;
   const nextKeep = [];
   for (let i = to + 1; i < n; i += 1) if (stillDone(i)) nextKeep.push(i);
   return { text: writeRoutineText(steps, answers, read.before), at: to, before: set, keep: nextKeep };
+}
+
+/**
+ * What a finished routine hands back in place (Revision 94): `[{ step, ref, text }]`, one per answer that replaces
+ * something the host points at. `refs` is the host's: `given` (what the passage given is) and `items` (by list step,
+ * one ref per line, null for a line that points at nothing). A step marked inPlace replaces the passage given; a for
+ * each step marked inPlace replaces each item, line for line. Nothing until the routine is finished; an answer whose
+ * target has no ref is not an edit (it stays the routine's output). The host lands them together.
+ */
+export function pipeEdits(routine, { text = "", at } = {}, refs = {}) {
+  const steps = stepsOf(routine);
+  const read = readRoutineText(text, steps);
+  if (!steps.length || !read.matched || passed(routine, read.answers, at) < steps.length) return [];
+  const edits = [];
+  steps.forEach((step, index) => {
+    if (step?.inPlace !== true) return;
+    const answer = String(read.answers[index] ?? "").trim();
+    const from = listOf(routine, index);
+    if (from === undefined) {
+      if (routine?.given === true && refs?.given && answer) edits.push({ step: index, ref: refs.given, text: answer });
+      return;
+    }
+    const lines = answerLines(answer);
+    const targets = Array.isArray(refs?.items?.[from]) ? refs.items[from] : [];
+    lines.forEach((line, i) => {
+      if (targets[i]) edits.push({ step: index, ref: targets[i], text: line });
+    });
+  });
+  return edits;
 }
