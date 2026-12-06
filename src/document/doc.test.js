@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charToPos, posToChar, textToDocJSON, docJSONToText, textToInlineJSON, docJSONToNodes } from "./thinkPadDoc";
+import { charToPos, posToChar, textToDocJSON, docJSONToText, textToInlineJSON, docJSONToNodes } from "./doc";
 
 describe("char ↔ pos adapters", () => {
   it("maps char offset to PM position with a constant +1", () => {

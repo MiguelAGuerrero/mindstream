@@ -5,19 +5,14 @@ const lastPageByLevel = new Map();
 
 <script setup>
 import { ref, watch, nextTick, computed, onBeforeUnmount, onMounted, inject } from "vue";
-import { linesFromRects, pageBreaks } from "../utils/pageBreaks";
+import { linesFromRects, pageBreaks } from "../../document/pageBreaks";
 import { onClickOutside } from "@vueuse/core";
-import { EditorContent, useEditor } from "@tiptap/vue-3";
-import Document from "@tiptap/extension-document";
-import Paragraph from "@tiptap/extension-paragraph";
-import Text from "@tiptap/extension-text";
-import HardBreak from "@tiptap/extension-hard-break";
-import History from "@tiptap/extension-history";
-import Placeholder from "@tiptap/extension-placeholder";
-import UniqueID from "@tiptap/extension-unique-id";
-import { textToDocJSON, docJSONToText, docJSONToNodes, posToChar, charToPos, textToInlineJSON } from "../editor/thinkPadDoc";
+import { EditorContent } from "@tiptap/vue-3";
+// The document surface (Revision 96): the editor itself is shared; what is ThinkPad's is passed to it as extensions.
+import { useDocumentEditor } from "../../document/useDocumentEditor";
+import { textToDocJSON, docJSONToText, docJSONToNodes, posToChar, charToPos } from "../../document/doc";
 import { ThinkPadHighlights } from "../editor/thinkPadHighlightExtension";
-import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../domain/spanPick";
+import { tapPick, snapPick, nudgePick, isWholeBlock, wordsOf } from "../../document/spanPick";
 import { ThinkPadBlockActions } from "../editor/thinkPadBlockActionsExtension";
 import { ThinkPadOutline } from "../editor/thinkPadOutlineExtension";
 import { ThinkPadInPlace } from "../editor/thinkPadInPlaceExtension";
@@ -491,19 +486,12 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onPageKey);
 });
 
-const editor = useEditor({
+const editor = useDocumentEditor({
   content: textToDocJSON(props.thinkPad?.text ?? "", storedIdeas.value),
   editable: !props.readOnly,
+  placeholder: () => props.hint || "Write…",
+  // ThinkPad's own: its marks (tags, threads, links, sources), block actions, the outline, and work in place.
   extensions: [
-    Document,
-    Paragraph,
-    Text,
-    HardBreak,
-    History,
-    UniqueID.configure({ types: ["paragraph"] }),
-    Placeholder.configure({
-      placeholder: () => props.hint || "Write…",
-    }),
     ThinkPadHighlights.configure({
       annotations: paintedAnnotations.value,
       candidateSpans: props.candidateSpans ?? [],
@@ -578,24 +566,7 @@ const editor = useEditor({
   editorProps: {
     handleScrollToSelection: scrollSelectionIntoView,
     scrollMargin: SCROLL_CARET_MARGIN,
-    // Paste as PLAIN TEXT into the single paragraph: every newline becomes a
-    // HardBreak. Without this, ProseMirror's default parser splits blank lines
-    // into paragraphs the one-paragraph schema rejects, silently dropping text
-    // (the old textarea kept newlines verbatim — this preserves that).
-    handlePaste: (_view, event) => {
-      const text = event.clipboardData?.getData("text/plain");
-      if (text == null || text === "") return false;
-      event.preventDefault();
-      // Blank lines in pasted text split into separate paragraph nodes;
-      // single \n within a paragraph becomes a HardBreak.
-      const paras = text.split(/\n\n+/);
-      const content = paras.map((p) => {
-        const inline = textToInlineJSON(p);
-        return inline.length ? { type: "paragraph", content: inline } : { type: "paragraph" };
-      });
-      if (content.length) editor.value?.commands.insertContent(content);
-      return true;
-    },
+    // (Paste as plain text is the surface's own: plainTextPaste in src/document/useDocumentEditor.js.)
     handleDOMEvents: {
       mousedown: () => { isMouseDown = true; return false; },
       // Hover detection for two kinds of decoration spans:

@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
-// ThinkPad ↔ TipTap adapters (pure, DOM-free, node-testable).
+// The document surface's text ↔ TipTap adapters (pure, DOM-free, node-testable).
+// Moved out of ThinkPad (roadmap Revision 96) so any tool can show and edit text.
 //
-// The domain model stores the think-pad body as a flat string (`thinkPad.text`)
+// A tool stores its document as a flat string
 // where `\n\n` separates paragraphs and `\n` is a soft break (HardBreak) within
 // a paragraph. TipTap/ProseMirror works on a node tree addressed by positions.
 //

@@ -19,7 +19,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { computeHighlightSegments, findBareUrls, findThemeLines } from "./thinkPadHighlights";
-import { charToPos, docJSONToText } from "./thinkPadDoc";
+import { charToPos, docJSONToText } from "../../document/doc";
 
 export const thinkPadHighlightKey = new PluginKey("thinkPadHighlights");
 
