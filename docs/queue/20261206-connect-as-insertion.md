@@ -20,8 +20,9 @@ A connection as Revision 17 defines it: new text that refers to two or more pass
 
 Proposal (mocked at https://claude.ai/artifact/8iZxFV4ZREhxpZBg5MLknM): reuse Synthesize's select-in-place; Next opens a writing box after the first pick (an arrow moves it down); Insert adds one paragraph, waiting for the next draft with Undo; the picks stay where they are, each with a ↔ mark; the new paragraph has "↔ N", which shows the picks as they read when linked (snapshot, "Refined later").
 
+Answered at capture (Miguel, 2026-12-06): "same as synthesis because it relies on the same selection logic. Any aggregate operation, so effectively an operation that relies on multiple selections of paragraphs, should be in the same view." So Connect is not a separate entry: there is one selection view for paragraphs, and every operation over several paragraphs (Synthesize, Connect, any later one) is offered from it. The mock's own "Connect" header is superseded by this.
+
 Open questions for triage:
-- Where Connect is entered: beside Synthesize in the bar, or as the second choice after "Select paragraphs".
 - Whether a result still waiting for the next draft (such as a doubt's resolution) can be picked.
 - Whether picks get a ↔ margin mark, or only the connection shows it.
 
@@ -38,3 +39,4 @@ Select three paragraphs with Connect, write a line, Insert: one new paragraph ap
 
 ## Log
 - 2026-12-06 captured
+- 2026-12-06 entry answered: aggregate operations share Synthesize's selection view
