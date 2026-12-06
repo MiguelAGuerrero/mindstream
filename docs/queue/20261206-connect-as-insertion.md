@@ -22,9 +22,9 @@ Proposal (mocked at https://claude.ai/artifact/8iZxFV4ZREhxpZBg5MLknM): reuse Sy
 
 Answered at capture (Miguel, 2026-12-06): "same as synthesis because it relies on the same selection logic. Any aggregate operation, so effectively an operation that relies on multiple selections of paragraphs, should be in the same view." So Connect is not a separate entry: there is one selection view for paragraphs, and every operation over several paragraphs (Synthesize, Connect, any later one) is offered from it. The mock's own "Connect" header is superseded by this.
 
-Open questions for triage:
-- Whether a result still waiting for the next draft (such as a doubt's resolution) can be picked.
-- Whether picks get a ↔ margin mark, or only the connection shows it.
+Also answered (Miguel, 2026-12-06): "A result that hasn't landed can't be selected, and paragraphs get the bidirectional mark in the margin." So only text already in the draft can be picked (a waiting result is picked after Next draft), and every paragraph a connection ties together shows a ↔ mark in its margin.
+
+Still open for triage: in the shared selection view, is the operation chosen after selecting (Next offers Synthesize or Connect; recommended) or before (each operation's button opens the same view, as Synthesize works today)?
 
 May be a product decision (a new action in Reflect); triage decides whether to promote it.
 
@@ -40,3 +40,4 @@ Select three paragraphs with Connect, write a line, Insert: one new paragraph ap
 ## Log
 - 2026-12-06 captured
 - 2026-12-06 entry answered: aggregate operations share Synthesize's selection view
+- 2026-12-06 answered: waiting results can't be picked; picks get a ↔ margin mark
