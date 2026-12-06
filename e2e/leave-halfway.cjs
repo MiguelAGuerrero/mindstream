@@ -219,6 +219,61 @@ const FLOWS = {
     await goHome(page);
   },
 
+  // Revision 95: where a pad landed. Backed out of, nothing is stated; stated, it is at the top of the pad and of its
+  // tile (after a reload too), with Undo; taken back, it is gone. Nothing is listed on Home for it.
+  "a pad's answer: backed out of states nothing; stated, it shows on the pad and its tile; undone and taken back by tap": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("What to build next?");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Log is closer to done, and its data already exists.");
+    await page.waitForTimeout(500);
+    const openSheet = async () => {
+      await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "More" }));
+      await tap(page, page.locator(".v-list-item", { hasText: /the answer…/ }));
+      await page.locator('[aria-label="State the answer"]').waitFor({ state: "visible", timeout: 8000 });
+    };
+    const band = page.locator('[aria-label="Where this pad landed"]');
+    const sheet = page.locator('[aria-label="State the answer"]');
+    // Back out: nothing stated.
+    await openSheet();
+    await sheet.locator("textarea").first().fill("Not this");
+    await tap(page, sheet.getByRole("button", { name: "Cancel" }));
+    check(!(await band.count()), "Cancel stated an answer");
+    // State it, Decided; Undo takes it back; state it again.
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await band.innerText()), `the answer is not on the pad: ${await band.innerText()}`);
+    await shot(page, "pad-answer");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!(await band.count()), "Undo did not take the answer back");
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    // Nothing on Home for it; its tile shows it, after a reload.
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /build next/.test(r)), `an answered pad is listed as unfinished: ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.getByRole("button", { name: "Open ThinkPad" }));
+    const tile = page.locator(".thinkpad-doc-card", { hasText: "What to build next?" });
+    await tile.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await tile.innerText()), `the tile does not show the answer: ${await tile.innerText()}`);
+    await shot(page, "pad-answer-tile");
+    // Taken back from the pad: gone from the pad.
+    await tap(page, tile);
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, band.getByRole("button", { name: "Change" }));
+    await tap(page, sheet.getByRole("button", { name: "Take back" }));
+    check(!(await band.count()), "Take back left the answer on the pad");
+  },
+
   // Out to Home in the app (no reload) and back: ThinkPad opens on the document list, not the last pad.
   "leaving a pad for Home and opening ThinkPad again shows the document list": async (page) => {
     await page.goto(`${BASE}/thinkpad`);

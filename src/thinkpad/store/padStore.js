@@ -6,6 +6,7 @@
 // thinkPadModel; this store mints ids/timestamps and persists via padsDb.
 // ---------------------------------------------------------------------------
 
+import { stateAnswer as stateAnswerOnPad, takeBackAnswer as takeBackAnswerOnPad } from "../domain/answer";
 import { topUnits } from "../domain/outline";
 import { defineStore } from "pinia";
 import {
@@ -138,6 +139,8 @@ export const usePadStore = defineStore("pad", {
     // offered; it leaves the lists at once and the store when the window ends.
     // In memory only: a reload before then keeps the pad.
     deletingPadId: null,
+    /** Undo for the last answer stated or taken back (Revision 95): { padId, answer, answers }, or null. */
+    answerUndo: null,
   }),
 
   getters: {
@@ -979,6 +982,43 @@ export const usePadStore = defineStore("pad", {
       if (!step) return null;
       this._replaceCurrent(pad);
       return step;
+    },
+
+    /**
+     * Where the pad landed (Revision 95): Answered or Decided, in a line. A later answer replaces it and the earlier
+     * one is kept in the pad's history. Undo (undoAnswer) puts back what was there.
+     */
+    stateAnswer({ kind, text } = {}) {
+      if (!this.currentPad) return false;
+      const before = this.currentPad;
+      const next = stateAnswerOnPad(before, { kind, text }, { now: nowIso() });
+      if (next === before) return false;
+      this.answerUndo = { padId: before.id, answer: before.answer ?? null, answers: before.answers ?? null };
+      this._replaceCurrent(next);
+      return true;
+    },
+
+    /** The answer taken back; it stays in the pad's history. With Undo. */
+    takeBackAnswer() {
+      if (!this.currentPad) return false;
+      const before = this.currentPad;
+      const next = takeBackAnswerOnPad(before);
+      if (next === before) return false;
+      this.answerUndo = { padId: before.id, answer: before.answer ?? null, answers: before.answers ?? null };
+      this._replaceCurrent(next);
+      return true;
+    },
+
+    /** Puts back the answer (and its history) as it was before the last change. */
+    undoAnswer() {
+      const u = this.answerUndo;
+      this.answerUndo = null;
+      const pad = u && this.pads.find((p) => p.id === u.padId);
+      if (!pad) return;
+      const { answer: _a, answers: _h, ...rest } = pad;
+      const next = { ...rest, ...(u.answer ? { answer: u.answer } : {}), ...(u.answers ? { answers: u.answers } : {}) };
+      this.pads = this.pads.map((p) => (p.id === pad.id ? next : p));
+      persistPadToDb(next);
     },
 
     setCurrentPadTitle(title) {

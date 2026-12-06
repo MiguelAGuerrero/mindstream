@@ -63,11 +63,18 @@ function exportPad() {
       <div id="thinkpad-bar-host" class="thinkpad-bar-host" />
       <v-btn icon="mdi-plus" variant="text" size="small" title="New pad" aria-label="New pad" @click="newPad" />
       <v-btn icon="mdi-folder-open-outline" variant="text" size="small" title="Open a pad" aria-label="Open a pad" @click="sessionUi.documentPickerOpen = true" />
-      <v-menu v-if="canExport || canInstall" location="bottom end">
+      <v-menu v-if="canExport || canInstall || padStore.currentPad" location="bottom end">
         <template #activator="{ props: menuProps }">
-          <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" title="Export, install" aria-label="More" />
+          <v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" title="Answer, export, install" aria-label="More" />
         </template>
         <v-list density="compact" min-width="180">
+          <!-- Where the pad landed (Revision 95). -->
+          <v-list-item
+            v-if="padStore.currentPad"
+            prepend-icon="mdi-check-decagram-outline"
+            :title="padStore.currentPad.answer ? 'Change the answer…' : 'State the answer…'"
+            @click="sessionUi.answerSheetOpen = true"
+          />
           <v-list-item
             v-if="canExport"
             prepend-icon="mdi-download-outline"
