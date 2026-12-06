@@ -15,7 +15,7 @@ import { isShippedMove } from "./domain/tagShortcuts";
 import PipeSteps from "../views/PipeSteps.vue";
 import RoutinePickerSheet from "./components/RoutinePickerSheet.vue";
 import { useRunbook } from "../runbook/useRunbook";
-import { callableRoutines } from "../runbook/callable";
+import { callableRoutines, givenFirst } from "../runbook/callable";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
@@ -258,7 +258,8 @@ function onRoutinePicked(r) {
   routineAsk.value = null;
   if (!ask || !r?.steps?.length) return;
   const parentThreadId = padStore.surfaceHead;
-  if (ask.insert) padStore.drillIntoSpan({ parentThreadId, title: r.label, insert: true, at: ask.at, steps: r.steps });
+  // At a point a routine is given nothing, so one that works on what it is given first asks for it.
+  if (ask.insert) padStore.drillIntoSpan({ parentThreadId, title: r.label, insert: true, at: ask.at, steps: givenFirst(r.steps) });
   else padStore.drillIntoSpan({ parentThreadId, ...ask.span, steps: r.steps });
 }
 

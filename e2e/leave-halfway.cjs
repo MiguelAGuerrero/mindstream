@@ -620,7 +620,7 @@ const FLOWS = {
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
     const now = await view.locator(".pipe__now").innerText();
-    check(/problem/i.test(now), `the routine chosen is not running in the thread opened: ${now}`);
+    check(/Write what this works on/.test(now), `a routine run at a point does not first ask for what it works on: ${now}`);
     await view.locator("textarea").fill("Bad sleep for weeks");
     await tap(page, view.getByRole("button", { name: "Next" }));
     await goHome(page);

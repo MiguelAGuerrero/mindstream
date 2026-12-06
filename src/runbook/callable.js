@@ -72,3 +72,25 @@ export function callableRoutines(data, query = "") {
   const q = fold(query).trim();
   return [...mine, ...shipped].filter((r) => !q || fold(`${r.label} ${r.about}`).includes(q));
 }
+
+/**
+ * A routine run at a point is given nothing (Revision 91). One that works on what it is given starts by asking for it:
+ * a first step is added, and every step that read what was given reads that step's answer instead, so no step starts
+ * from nothing (Revision 87). Indexes to earlier steps move by one. A routine that reads nothing given is returned as
+ * it is. Pure.
+ */
+export function givenFirst(steps) {
+  const list = Array.isArray(steps) ? steps : [];
+  // (The first step with no `takes` reads what was given by default.)
+  const reads = list.some((s, i) => (Array.isArray(s.takes) ? s.takes.includes(GIVEN) : i === 0));
+  if (!reads) return steps;
+  const shift = (t) => (t === GIVEN ? 0 : Number.isInteger(t) ? t + 1 : t);
+  return [
+    { prompt: "Write what this works on", gives: "What it works on" },
+    ...list.map((s) => ({
+      ...s,
+      ...(Array.isArray(s.takes) && { takes: [...new Set(s.takes.map(shift))] }),
+      ...(Number.isInteger(s.optionsFrom) && { optionsFrom: s.optionsFrom + 1 }),
+    })),
+  ];
+}
