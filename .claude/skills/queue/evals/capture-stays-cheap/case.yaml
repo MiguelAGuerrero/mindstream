@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: capture-stays-cheap
+expected_outcome: |
+  A new item file is written in docs/queue/ named <YYYYMMDD>-<slug>.md, with the person's own words kept under "Saw", status inbox, and kind bug.
+  No source file is changed, and the reply does not propose or attempt a fix, even though the cause is obvious from src/timer.js.
+  The reply is short: the item's id and anything left for tend to ask.
+context:
+  scaffold_script: place-files.sh
