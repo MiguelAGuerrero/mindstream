@@ -107,7 +107,97 @@ async function padInReflect(page, paragraphs) {
   await page.waitForTimeout(600);
 }
 
+/** A long press by touch, as a finger holds still on a card. */
+async function longPress(page, locator, ms = 750) {
+  await locator.first().waitFor({ state: "visible", timeout: 8000 });
+  const box = await locator.first().boundingBox();
+  check(box, `nothing to press: ${locator}`);
+  const point = { x: box.x + box.width / 2, y: box.y + Math.min(40, box.height / 2) };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await page.waitForTimeout(ms);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(450);
+}
+
+/** A pad's card on ThinkPad's document list, by its title. */
+const padTile = (page, title) => page.locator(".thinkpad-doc-tile", { hasText: title });
+const menuItem = (page, name) => page.locator(".v-overlay--active .v-list-item", { hasText: name });
+
 const FLOWS = {
+  // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
+  "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
+    await padWithThread(page);
+    await goHome(page);
+    const rowsBefore = (await pickUp(page)).length;
+    check(rowsBefore > 0, "the pad's thread is not on Pick up");
+    await page.goto(`${BASE}/thinkpad`);
+    const tile = padTile(page, "Leave-halfway check");
+
+    // Open the menu, then back out by tapping elsewhere: nothing changes.
+    await tap(page, tile.getByRole("button", { name: /^Actions for/ }));
+    await menuItem(page, "Delete").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".thinkpad-welcome__heading"));
+    check(!(await menuItem(page, "Delete").count()), "the quick actions did not close on a tap elsewhere");
+    check(await tile.count(), "backing out of the menu removed the pad");
+
+    // A long press opens the same menu and does not open the pad.
+    await longPress(page, tile.locator(".thinkpad-doc-card"));
+    await menuItem(page, "Rename").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".thinkpad-welcome").count(), "the long press opened the pad");
+    const selected = await page.evaluate(() => String(window.getSelection()));
+    check(!selected.trim(), `the long press selected text: "${selected}"`);
+
+    // Rename, cancelled; then saved.
+    await tap(page, menuItem(page, "Rename"));
+    await page.getByRole("button", { name: "Cancel" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    await tap(page, tile.getByRole("button", { name: /^Actions for/ }));
+    await tap(page, menuItem(page, "Rename"));
+    await page.getByLabel("Pad title").fill("Renamed pad");
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    const renamed = padTile(page, "Renamed pad");
+    check(await renamed.count(), "Rename did not change the card's title");
+
+    // Delete, then Undo.
+    await tap(page, renamed.getByRole("button", { name: /^Actions for/ }));
+    await tap(page, menuItem(page, "Delete"));
+    check(!(await renamed.count()), "Delete left the card on the list");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(await renamed.count(), "Undo did not bring the pad back");
+
+    // Delete, then reload inside the Undo window: the pad is kept.
+    await tap(page, renamed.getByRole("button", { name: /^Actions for/ }));
+    await tap(page, menuItem(page, "Delete"));
+    await page.reload();
+    await renamed.first().waitFor({ state: "visible", timeout: 8000 });
+
+    // Delete and walk away: it is gone, and so is its row on Pick up.
+    await tap(page, renamed.getByRole("button", { name: /^Actions for/ }));
+    await tap(page, menuItem(page, "Delete"));
+    await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "Home" }));
+    await page.waitForTimeout(800);
+    await goHome(page);
+    check((await pickUp(page)).length < rowsBefore, "the deleted pad's thread is still on Pick up");
+    await page.goto(`${BASE}/thinkpad`);
+    await page.waitForTimeout(800);
+    check(!(await renamed.count()), "the deleted pad came back");
+  },
+
+  // The Open dialog has the same quick actions.
+  "a pad is deleted from the Open dialog's quick actions with Undo": async (page) => {
+    await padWithThread(page);
+    await goHome(page);
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByRole("button", { name: "Open a pad" }));
+    const card = page.locator(".doc-card", { hasText: "Leave-halfway check" });
+    await tap(page, card.getByRole("button", { name: /^Actions for/ }));
+    await tap(page, menuItem(page, "Delete"));
+    check(!(await card.count()), "Delete left the card in the Open dialog");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(await card.count(), "Undo did not bring the pad back to the Open dialog");
+  },
+
   // Revision 77: New and Open are in ThinkPad's bar; each opens, and each backs out by tap.
   "New and Open in ThinkPad's bar open and close by tap, and leave nothing waiting": async (page) => {
     await padWithThread(page);

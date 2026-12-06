@@ -1,5 +1,5 @@
 <script setup>
-import { toRef, ref, watch, nextTick, computed } from "vue";
+import { toRef, ref, watch, nextTick, computed, onBeforeUnmount } from "vue";
 import { useDisplay } from "vuetify";
 import { storeToRefs } from "pinia";
 import { useRoute, useRouter } from "vue-router";
@@ -19,6 +19,8 @@ import LinkDialogs from "./dialogs/LinkDialogs.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import { useWorkflowSlot } from "./composables/useWorkflowSlot";
 import DocumentPickerDialog from "./dialogs/DocumentPickerDialog.vue";
+import PadActionsMenu from "./components/PadActionsMenu.vue";
+import { useLongPress } from "./composables/useLongPress";
 import OpenItemsDialog from "./dialogs/OpenItemsDialog.vue";
 import { usePadStore } from "./store/padStore";
 import { useSessionUi } from "./composables/useSessionUi";
@@ -418,6 +420,42 @@ watch(
   () => surface.surfaceHead,
   () => { drillContextExpanded.value = false; },
 );
+
+// Quick actions on a pad's card: ⋯ or a long press opens Rename and Delete.
+// Delete hides the card at once and offers Undo; the pad goes when the notice does.
+const cardMenuFor = ref(null);
+const cardPress = useLongPress((padId) => { cardMenuFor.value = padId; });
+const deletedTitle = ref("");
+function padTitle(padId) {
+  const pad = padStore.pads.find((p) => p.id === padId);
+  const title = (pad?.title || "").trim();
+  if (title) return title;
+  const words = (pad?.doc?.text ?? "").replace(/\s+/g, " ").trim();
+  return words ? (words.length > 40 ? `${words.slice(0, 39).trimEnd()}…` : words) : "Untitled";
+}
+function deletePadWithUndo(padId) {
+  deletedTitle.value = padTitle(padId);
+  padStore.startDeletePad(padId);
+}
+function undoDeletePad() {
+  padStore.undoDeletePad();
+}
+function onDeleteNotice(open) {
+  if (!open) padStore.finishDeletePad();
+}
+// Leaving the page ends the Undo window: the delete goes through.
+onBeforeUnmount(() => padStore.finishDeletePad());
+
+const renaming = ref({ padId: null, title: "" });
+function startRename(padId) {
+  const pad = padStore.pads.find((p) => p.id === padId);
+  renaming.value = { padId, title: (pad?.title || "").trim() };
+}
+function saveRename() {
+  const { padId, title } = renaming.value;
+  if (padId && title.trim()) padStore.renamePad(padId, title);
+  renaming.value = { padId: null, title: "" };
+}
 </script>
 
 <template>
@@ -436,12 +474,16 @@ watch(
               <p v-if="welcome.recentItems.length" class="thinkpad-welcome__heading text-label-medium text-medium-emphasis">Pick up where you left off</p>
               <p v-else class="thinkpad-welcome__empty text-body-medium text-medium-emphasis">No think-pads yet. Tap + to start one.</p>
               <div class="thinkpad-welcome__grid">
-                <button
+                <div
                   v-for="item in welcome.recentItems"
                   :key="item.contextId"
+                  class="thinkpad-doc-tile"
+                >
+                <button
                   type="button"
                   class="thinkpad-doc-card"
-                  @click="welcome.handleSelectRecent(item.contextId)"
+                  v-on="cardPress.handlers(item.contextId)"
+                  @click="cardPress.consumeClick() || welcome.handleSelectRecent(item.contextId)"
                 >
                   <span class="thinkpad-doc-card__page">
                     <span v-if="item.previewText" class="thinkpad-doc-card__preview">{{ item.previewText }}</span>
@@ -462,6 +504,14 @@ watch(
                     </span>
                   </span>
                 </button>
+                <PadActionsMenu
+                  :open="cardMenuFor === item.contextId"
+                  :title="item.title"
+                  @update:open="(v) => { cardMenuFor = v ? item.contextId : null; }"
+                  @rename="startRename(item.contextId)"
+                  @delete="deletePadWithUndo(item.contextId)"
+                />
+                </div>
               </div>
             </div>
           </v-expand-transition>
@@ -989,8 +1039,51 @@ watch(
         :active-id="currentPadId"
         @select="handlePickerSelect"
         @new="handlePickerNew"
-        @delete="surface.handleDeleteDocument"
+        @delete="deletePadWithUndo"
+        @rename="startRename"
       />
+
+      <v-snackbar
+        :model-value="!!padStore.deletingPadId"
+        timeout="6000"
+        location="bottom"
+        class="thinkpad-snack-raised"
+        @update:model-value="onDeleteNotice"
+      >
+        Deleted “{{ deletedTitle }}”.
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="undoDeletePad">Undo</v-btn>
+        </template>
+      </v-snackbar>
+
+      <v-dialog
+        :model-value="!!renaming.padId"
+        max-width="440"
+        @update:model-value="(v) => { if (!v) renaming = { padId: null, title: '' }; }"
+      >
+        <v-card>
+          <v-card-title class="text-title-medium pt-4">Rename</v-card-title>
+          <v-card-text class="pb-1">
+            <form @submit.prevent="saveRename">
+              <v-text-field
+                v-model="renaming.title"
+                aria-label="Pad title"
+                placeholder="Title"
+                variant="outlined"
+                density="comfortable"
+                autofocus
+                hide-details
+                autocomplete="off"
+              />
+            </form>
+          </v-card-text>
+          <v-card-actions class="px-4 pb-3">
+            <v-spacer />
+            <v-btn variant="text" @click="renaming = { padId: null, title: '' }">Cancel</v-btn>
+            <v-btn color="primary" variant="flat" :disabled="!renaming.title.trim()" @click="saveRename">Save</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
 
       <v-dialog v-model="surface.resolveDialog.open" max-width="520" scrim="rgba(0,0,0,0.35)">
         <v-card rounded="lg">
@@ -1571,8 +1664,27 @@ watch(
   gap: 10px;
 }
 
+/* A tile: the card opens the pad; ⋯ in its bottom corner opens its quick actions. */
+.thinkpad-doc-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+.thinkpad-doc-tile > .thinkpad-doc-card {
+  flex: 1 1 auto;
+}
+.thinkpad-doc-tile :deep(.pad-actions__btn) {
+  position: absolute;
+  right: 2px;
+  bottom: 6px;
+}
+
 .thinkpad-doc-card {
   position: relative;
+  /* A long press opens the quick actions, not the phone's text selection. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   display: flex;
   flex-direction: column;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
@@ -1623,7 +1735,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 8px 12px 10px;
+  padding: 8px 40px 10px 12px;
 }
 
 .thinkpad-doc-card__title {
@@ -1696,7 +1808,7 @@ watch(
     font-size: 0.68rem;
   }
   .thinkpad-welcome__grid .thinkpad-doc-card__caption {
-    padding: 8px 10px 10px;
+    padding: 8px 38px 10px 10px;
     min-width: 0;
   }
   .thinkpad-welcome__grid .thinkpad-doc-card__date {
