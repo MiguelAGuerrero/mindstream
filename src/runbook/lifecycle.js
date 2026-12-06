@@ -27,9 +27,11 @@ export default {
   starts: [
     // A run ends by Done at the top level, End (the whole run, where it stands), Next off its last step, a task's Done or
     // Remove, or Start over (Restart: that attempt is ended and the run begins again from its first step).
-    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
+    // Log's Add an entry (startEntry, Revision 96) starts or resumes a run of a routine written as a page; the page has
+    // Next, Done and End, and the run is listed (and ended) where every open run is.
+    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun", "startEntry"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
-    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
+    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun", "startEntry"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways.
     { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },

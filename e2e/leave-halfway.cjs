@@ -43,6 +43,14 @@ async function tap(page, locator, { at = "center" } = {}) {
   await page.waitForTimeout(450);
 }
 
+/** Writes on an entry page's answer (the document surface under the step's heading), by tap and typing. */
+async function writeOnEntry(page, step, text) {
+  const box = page.locator('article[aria-label="Entry"]').getByRole("textbox", { name: step, exact: true });
+  await tap(page, box);
+  await page.keyboard.type(text);
+  await page.waitForTimeout(500);
+}
+
 async function goHome(page) {
   await page.goto(`${BASE}/`);
   await page.locator(".v-card").first().waitFor({ state: "visible", timeout: 8000 });
@@ -1050,10 +1058,12 @@ const FLOWS = {
     await log.waitFor({ state: "visible", timeout: 8000 });
     check(/Snapped at the build[\s\S]*slept badly/.test(await log.innerText()), `the entry is not in the log: ${await log.innerText()}`);
     await shot(page, "log-one-entry");
-    // Start another and walk away: the log still holds one, the run is on Home, and ends there.
+    // Start another and walk away: the log still holds one, the run is on Home, and ends there. (Revision 96: a
+    // writing-only routine's entry is written as a page.)
     await tap(page, log.getByRole("button", { name: "Add an entry" }));
-    await answer("what happened", "Left the meeting early");
-    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await writeOnEntry(page, "Say what happened", "Left the meeting early");
+    await tap(page, page.locator('article[aria-label="Entry"]').getByRole("button", { name: "Next" }));
+    await page.locator(".entry__q", { hasText: "Say what set it off" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).some((r) => /Running/.test(r)), `expected the half-done entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
@@ -1100,7 +1110,7 @@ const FLOWS = {
   },
 
   // Revision 95: Log is its own tool, reached from Home. Start a log backed out of starts nothing; picking a routine
-  // starts its first entry in Focus, which is ended from Home like any run.
+  // starts its first entry (Revision 96: as a page, for a writing-only routine), which is ended from Home like any run.
   "Log is a tool on Home: Start a log backed out of starts nothing, and a log started is a run ended from Home": async (page) => {
     await newRoutine(page, "Morning pages", ["Write three pages"]);
     await tap(page, page.getByRole("button", { name: "Save" }));
@@ -1116,11 +1126,52 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Open Log" }));
     await tap(page, page.getByRole("button", { name: "Start a log" }));
     await tap(page, page.locator(".log-pick__row", { hasText: "Morning pages" }));
-    await page.locator(".srun-focus", { hasText: "Write three pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.locator(".entry__q", { hasText: "Write three pages" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected the started entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Morning pages" }));
     await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 96: an entry written as a page. A routine whose steps say nothing of what they give (an older one) still
+  // keeps what is written at each step. Closed halfway, the entry is open, listed on Home, and found again with what
+  // was written; Done adds it to the log; End here keeps what was written so far as an entry.
+  "an entry written as a page: closed halfway it is found again with its words; Done and End here add it to the log": async (page) => {
+    await newRoutine(page, "Research and synthesize", ["Gather the sources", "Gather the threads"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.goto(`${BASE}/log`);
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await tap(page, page.locator(".log-pick__row", { hasText: "Research and synthesize" }));
+    const entry = page.locator('article[aria-label="Entry"]');
+    await writeOnEntry(page, "Gather the sources", "Two papers and a talk");
+    await shot(page, "log-entry-page-first");
+    await tap(page, entry.getByRole("button", { name: "Close" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Continue: Gather the sources/.test(r)), `the entry closed halfway is not on Home: ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await assertEveryRowCanBeEnded(page);
+    await page.goto(`${BASE}/log`);
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await tap(page, page.locator(".log-pick__row", { hasText: "Research and synthesize" }));
+    await entry.waitFor({ state: "visible", timeout: 8000 });
+    check(/Two papers and a talk/.test(await entry.innerText()), `the words written were lost: ${await entry.innerText()}`);
+    await tap(page, entry.getByRole("button", { name: "Next" }));
+    await writeOnEntry(page, "Gather the threads", "They agree on scope");
+    check(/Two papers and a talk/.test(await entry.innerText()), "the answer above left the page");
+    await shot(page, "log-entry-page-second");
+    await tap(page, entry.getByRole("button", { name: "Done" }));
+    const log = page.locator('section[aria-label="Log"]');
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(/Two papers and a talk[\s\S]*They agree on scope/.test(await log.innerText()), `the entry is not in the log: ${await log.innerText()}`);
+    // Another, ended where it stands: what was written is the entry.
+    await tap(page, log.getByRole("button", { name: "Add an entry" }));
+    await writeOnEntry(page, "Gather the sources", "One blog post");
+    await tap(page, entry.getByRole("button", { name: "End here" }));
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(/One blog post/.test(await log.innerText()), `the entry ended here is not in the log: ${await log.innerText()}`);
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },

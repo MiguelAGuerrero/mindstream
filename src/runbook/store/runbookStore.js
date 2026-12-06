@@ -57,7 +57,7 @@ import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../from
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
-import { correctEntry as correctedEntry } from "../log";
+import { correctEntry as correctedEntry, unnamedSteps } from "../log";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -842,6 +842,29 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, changed: true };
   }
 
+  /**
+   * Log's Add an entry for a routine written as a page (Revision 96): every step is first made to give something (a
+   * step that gave nothing is given a name from its words), then the routine's open run is resumed, or a new one
+   * started; the run that was running is put down. One write, no Undo (as Start). Answers { ok, runId, named }.
+   */
+  function startEntry({ routineId } = {}) {
+    if (!ready.value) return LOADING;
+    const env = makeEnv();
+    let next = data.value;
+    const named = unnamedSteps(next, routineId);
+    for (const { item, name } of named) {
+      const r = engineEditRoutine(next, routineId, { kind: "gives", item, name }, env);
+      if (r.ok) next = r.data;
+    }
+    const open = Object.values(next.runs ?? {}).find((r) => r && r.routineId === routineId && !r.endedAt);
+    const verb = open ? { kind: "resume", runId: open.id } : { kind: "start", routineId };
+    const on = runVerb(putDownRunning(next, open?.id, env), verb, env);
+    if (!on.ok) return { ok: false, reason: on.reason ?? "cannot" };
+    commit(on.data);
+    undo.value = null;
+    return { ok: true, runId: on.runId ?? open?.id, named: named.length };
+  }
+
   // ── the shell's records (requests between tools, the shelf), for their own stores ──
 
   /** A change to the shell's records (`wire`, from the handoff or shelf store), saved. Refused `loading` until read. */
@@ -1190,6 +1213,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     giveArtifact,
     removeGiven,
     correctEntry,
+    startEntry,
     putWire,
     setRecordTime,
     importFocusContexts,

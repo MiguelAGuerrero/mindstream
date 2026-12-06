@@ -7,9 +7,10 @@
 // Pure: read from the record an ended run keeps (`run.record`, engine B-20),
 // never written. The log is a view on the runbook's runs; it owns no data.
 // ---------------------------------------------------------------------------
-import { eachGives, givenIn, isRef, readRoutine } from "../engine/run";
+import { eachGives, givenIn, isRef, outOf, place, readRoutine, readRun } from "../engine/run";
 import { readRecord } from "../engine/record";
-import { joinItems, nameKey } from "../engine/values";
+import { joinItems, nameKey, suggestName, wordsWith } from "../engine/values";
+import { writingOnly } from "./callable";
 
 /** The for each block at the top of a routine, if it has one (the first). */
 function topEach(data, routine) {
@@ -132,4 +133,76 @@ export function correctEntry(data, { runId, each, name, text }, now) {
     values = [...rec.values, { name, items, seq: block ? block.id : routine.id, item: "", at: now, trail }];
   }
   return { ...data, runs: { ...data.runs, [runId]: { ...run, record: { ...run.record, values } } } };
+}
+
+// ── an entry written as a page (Revision 96) ──
+// A routine that is writing from start to finish (every row a step that produces words) is written as a document: each
+// step a heading with its answer under it, the next step showing once the one before is done. Every step keeps what
+// was written at it: a step that gives nothing is given a name from its words before the entry starts.
+
+/** Whether a routine's entries are written as a page (writing only), rather than run in Focus. */
+export const writtenAsPage = (data, routineId) => writingOnly(data, routineId);
+
+/**
+ * The steps of a writing-only routine that give nothing, each with the name it would give: `[{ item, name }]`. A name is
+ * taken from the step's words ("Gather the sources" → "sources"); one already given in the routine, or empty, becomes
+ * "answer 2", "answer 3"… so no two steps give the same name. Empty for any other routine.
+ */
+export function unnamedSteps(data, routineId) {
+  if (!writingOnly(data, routineId)) return [];
+  const items = readRoutine(data, routineId).items;
+  const taken = new Set(items.map((i) => outOf(i)).filter(Boolean).map(nameKey));
+  const out = [];
+  let n = 1;
+  for (const i of items) {
+    if (outOf(i)) continue;
+    let name = suggestName(i.text);
+    while (!name || taken.has(nameKey(name))) name = `answer ${++n}`;
+    taken.add(nameKey(name));
+    out.push({ item: i.id, name });
+  }
+  return out;
+}
+
+/** The last words given at each step, by step: from the run's values while open, from its kept record once ended. */
+function answersByStep(data, run) {
+  const values = typeof run.endedAt === "string" ? (readRecord(data.runs?.[run.id])?.values ?? []) : Array.isArray(run.values) ? run.values : [];
+  const last = new Map();
+  for (const v of values) {
+    if (!v || typeof v.item !== "string") continue;
+    const had = last.get(v.item);
+    if (!had || when(v) >= when(had)) last.set(v.item, v);
+  }
+  return last;
+}
+
+/**
+ * An entry as a page: `{ runId, routineId, words, ended, total, steps: [{ item, words, name, text, current }] }`, or null when
+ * the run or its routine is gone, or the routine is not writing only. An open run shows the steps up to the one it is
+ * on (`current`); an ended one shows them all. A step's words read the names in them as what was given for them.
+ */
+export function entryPage(data, runId) {
+  const run = readRun(data, runId);
+  if (!run) return null;
+  const routine = readRoutine(data, run.routineId);
+  if (!routine || !writingOnly(data, run.routineId)) return null;
+  const ended = typeof run.endedAt === "string";
+  const at = ended ? undefined : place(data, run);
+  if (!ended && (!at || at.frames.length !== 1)) return null;
+  const upTo = ended ? routine.items.length - 1 : Math.max(0, routine.items.findIndex((i) => i.id === at.item?.id));
+  const answers = answersByStep(data, run);
+  const byName = new Map();
+  for (const v of answers.values()) byName.set(nameKey(v.name), joinItems(v.items));
+  const steps = routine.items.slice(0, upTo + 1).map((i, k) => {
+    const v = answers.get(i.id);
+    const name = outOf(i);
+    return {
+      item: i.id,
+      words: wordsWith(i.text, (nm, key) => byName.get(key) || nm),
+      ...(name && { name }),
+      text: v && (!name || nameKey(v.name) === nameKey(name)) ? joinItems(v.items) : "",
+      current: !ended && k === upTo,
+    };
+  });
+  return { runId, routineId: routine.id, words: routine.words, ended, total: routine.items.length, steps };
 }

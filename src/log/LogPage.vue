@@ -3,13 +3,17 @@
 // is: it owns no data. Two views on one page:
 //   list     every routine with entries (/log), and Start a log
 //   entries  one routine's entries (/log?routine=<id>), a part corrected in place (Done or Cancel; Undo after)
-// Add an entry (or Start a log) starts the routine's run in Focus; a run left halfway is ended where runs are.
+//   entry    an entry being written as a page (/log?routine=<id>&entry=<run id>, Revision 96), for a routine that is
+//            writing from start to finish; any other routine's entry is run in Focus
+// Add an entry (or Start a log) starts the routine's run (or resumes its open one); a run left halfway is ended where
+// runs are, or here by End here.
 import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { routineList } from "../runbook/routineViews";
-import { logList, logOf } from "../runbook/log";
+import { entryPage, logList, logOf, writtenAsPage } from "../runbook/log";
 import LogEntries from "./LogEntries.vue";
+import LogEntryPage from "./LogEntryPage.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -21,6 +25,9 @@ const logs = computed(() => (loaded.value ? logList(rb.data) : []));
 const routineId = computed(() => (typeof route.query.routine === "string" ? route.query.routine : null));
 const row = computed(() => (routineId.value ? routines.value.find((r) => r.id === routineId.value) ?? null : null));
 const log = computed(() => (row.value ? logOf(rb.data, row.value.id) : null));
+const entryId = computed(() => (typeof route.query.entry === "string" ? route.query.entry : null));
+const page = computed(() => (row.value && entryId.value ? entryPage(rb.data, entryId.value) : null));
+const writing = computed(() => !!page.value && !page.value.ended && page.value.routineId === row.value?.id);
 
 const REFUSED = { gone: "That is gone.", cannot: "That can't be done here." };
 const refusal = ref("");
@@ -44,14 +51,22 @@ const count = (n) => `${n} ${n === 1 ? "entry" : "entries"}`;
 function openLog(id) {
   router.push({ name: "log", query: { routine: id } });
 }
-/** Add an entry: the routine's run goes on (or its open one is resumed), and Focus shows it. */
+/**
+ * Add an entry: the routine's run goes on (or its open one is resumed). A routine that is writing only is written here,
+ * as a page; any other is run in Focus.
+ */
 function start(r) {
+  if (writtenAsPage(rb.data, r.id)) {
+    const res = said(rb.startEntry({ routineId: r.id }));
+    if (res.ok) router.push({ name: "log", query: { routine: r.id, entry: res.runId } });
+    return;
+  }
   const res = r.runId ? rb.resumeRun({ runId: r.runId, putDown: true }) : rb.startRoutine({ routineId: r.id, putDown: true });
   if (!said(res).ok) return;
   router.push({ name: "focus", query: { run: res.runId ?? r.runId } });
 }
 
-// Start a log: pick a routine; its first entry starts in Focus. Close starts nothing.
+// Start a log: pick a routine; its first entry starts (as a page, or in Focus). Close starts nothing.
 const picking = reactive({ open: false, query: "" });
 const fold = (s) => String(s ?? "").toLowerCase();
 const pickable = computed(() => routines.value.filter((r) => r.steps && fold(r.words).includes(fold(picking.query).trim())));
@@ -62,14 +77,41 @@ function pick(r) {
 }
 
 const correct = ({ runId, each, name, text }) => said(rb.correctEntry({ runId, each, name, text }));
+
+// The entry being written (Revision 96). Done and End here add it to the log and show the log; Close puts it down.
+const toLog = () => router.replace({ name: "log", query: { routine: row.value.id } });
+const write = ({ item, name, text }) => said(rb.typeValue({ runId: entryId.value, item, name, text }));
+const rewrite = ({ name, text }) => said(rb.changeValue({ runId: entryId.value, name, text }));
+function nextOnPage() {
+  const r = said(rb.nextStep({ runId: entryId.value }));
+  if (r.ok && rb.data.runs[entryId.value]?.endedAt) toLog();
+}
+function endOnPage() {
+  if (said(rb.endRun({ runId: entryId.value })).ok) toLog();
+}
+function closePage() {
+  const run = rb.data.runs[entryId.value];
+  if (run && !run.endedAt && run.status === "running") rb.leaveRun({ runId: entryId.value });
+  toLog();
+}
 </script>
 
 <template>
   <v-main>
     <v-container class="py-6 log-page" style="max-width: 720px">
       <template v-if="loaded">
+        <LogEntryPage
+          v-if="writing"
+          :key="`entry-${page.runId}`"
+          :page="page"
+          @type="write"
+          @change="rewrite"
+          @next="nextOnPage"
+          @end="endOnPage"
+          @close="closePage"
+        />
         <LogEntries
-          v-if="log"
+          v-else-if="log"
           :key="`log-${log.routineId}`"
           :log="log"
           :run-id="row.runId"
@@ -106,7 +148,7 @@ const correct = ({ runId, each, name, text }) => said(rb.correctEntry({ runId, e
       <v-card rounded="lg" variant="outlined" aria-label="Start a log">
         <v-card-title class="px-6 pt-6 pb-1">Start a log</v-card-title>
         <v-card-text class="px-6 py-3">
-          <p class="text-body-medium text-medium-emphasis mt-0 mb-3">Pick the routine. Its first entry starts in Focus.</p>
+          <p class="text-body-medium text-medium-emphasis mt-0 mb-3">Pick the routine. Its first entry starts now.</p>
           <v-text-field v-if="routines.length > 5" v-model="picking.query" label="Find" variant="outlined" density="compact" hide-details class="mb-3" />
           <p v-if="!pickable.length" class="text-body-medium text-medium-emphasis">{{ routines.length ? "None match." : "No routines yet: make one in Routines." }}</p>
           <ul v-else class="log-pick">

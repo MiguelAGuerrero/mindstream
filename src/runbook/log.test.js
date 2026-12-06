@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
-import { correctEntry, logList, logOf } from "./log";
+import { correctEntry, entryPage, logList, logOf, unnamedSteps, writtenAsPage } from "./log";
 
 let n = 0;
 let t = 0;
@@ -192,5 +192,64 @@ describe("correcting an entry (Revision 95)", () => {
     expect(correctEntry(a.d, { runId: "missing", name: "cause", text: "x" }, now)).toBe(a.d);
     const open = begin(a.d, "N");
     expect(correctEntry(open.d, { runId: open.id, name: "cause", text: "x" }, now)).toBe(open.d);
+  });
+});
+
+// Revision 96 (Miguel: "it would make sense for the log function to use a document surface"): a writing-only routine's
+// entry is written as a page, each step a heading with its answer under it, unfolding one step at a time, and every
+// step keeps what was written at it.
+describe("an entry written as a page", () => {
+  /** Research and synthesize, as an older routine: no step says what it gives. */
+  const research = () => world(seq("R", "Research and synthesize", [step("a", "Gather the sources"), step("b", "Note what each source says"), step("c", "Gather the threads")]));
+
+  it("names what each step gives from its words, never twice, for a routine whose steps give nothing", () => {
+    expect(unnamedSteps(research(), "R")).toEqual([
+      { item: "a", name: "sources" },
+      { item: "b", name: "what" },
+      { item: "c", name: "threads" },
+    ]);
+    // A step that already gives a name keeps it; a suggestion that would repeat one becomes "answer n".
+    const d = world(seq("S", "Two", [step("a", "Gather the sources >sources"), step("b", "Gather the sources again")]));
+    expect(unnamedSteps(d, "S")).toEqual([{ item: "b", name: "answer 2" }]);
+    expect(unnamedSteps(noticing(), "N")).toEqual([]);
+  });
+
+  it("is only for a routine that is writing from start to finish", () => {
+    expect(writtenAsPage(noticing(), "N")).toBe(true);
+    const waits = world(seq("W", "Waits", [step("a", "Ask >question"), { id: "b", wait: "Wait for the reply" }]));
+    expect(writtenAsPage(waits, "W")).toBe(false);
+    expect(unnamedSteps(waits, "W")).toEqual([]);
+  });
+
+  it("shows the steps up to the one the run is on, with what was written at each", () => {
+    const s = begin(noticing(), "N");
+    let page = entryPage(s.d, s.id);
+    expect(page.steps.map((x) => [x.words, x.name, x.text, x.current])).toEqual([["Say what happened", "what happened", "", true]]);
+    let d = give(s.d, s.id, "what happened", "The build broke");
+    d = next(d, s.id);
+    page = entryPage(d, s.id);
+    expect(page.ended).toBe(false);
+    expect(page.steps.map((x) => [x.name, x.text, x.current])).toEqual([
+      ["what happened", "The build broke", false],
+      ["feeling", "", true],
+    ]);
+  });
+
+  it("shows every step once the run has ended, from what it kept", () => {
+    const { d, id } = notice(noticing(), ["Missed the bus", "", "Left late"]);
+    const page = entryPage(d, id);
+    expect(page.ended).toBe(true);
+    expect(page.steps.map((x) => [x.name, x.text, x.current])).toEqual([
+      ["what happened", "Missed the bus", false],
+      ["feeling", "", false],
+      ["cause", "Left late", false],
+    ]);
+  });
+
+  it("is nothing for a run that is gone, or a routine that is not writing only", () => {
+    expect(entryPage(noticing(), "nope")).toBeNull();
+    const waits = world(seq("W", "Waits", [step("a", "Ask >question"), { id: "b", wait: "Wait for the reply" }]));
+    const s = begin(waits, "W");
+    expect(entryPage(s.d, s.id)).toBeNull();
   });
 });

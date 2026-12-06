@@ -20,7 +20,7 @@ import { routineList } from "./routineViews";
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Every row is a step to write at: no wait, no call or block, no row that runs a routine chosen, no branching decision. */
-function writingOnly(data, id) {
+export function writingOnly(data, id) {
   const r = readRoutine(data, id);
   return !!r && r.items.length > 0 && r.items.every((i) => !isRef(i) && i.wait === undefined && !slotOf(i) && !routesOf(i) && typeof i.text === "string" && i.text.trim());
 }
