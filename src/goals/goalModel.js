@@ -178,7 +178,8 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
 }
 
 /** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
-const PRODUCT = Object.freeze({ decide: ["decision"], find: ["claim", "piece"], make: ["piece"], work: ["claim", "finding"] });
+// (Decision 11: every goal of its own is worked by the general routine, which ends on a claim.)
+const PRODUCT = Object.freeze({ decide: ["decision", "claim"], find: ["claim", "piece"], make: ["piece", "claim"], work: ["claim", "finding"] });
 const typeOf = (name) => readTyped(name).type ?? String(name ?? "").split(" · ")[0];
 const gaveOf = (g) => {
   if (g.status !== "done") return "";

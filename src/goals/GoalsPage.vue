@@ -47,7 +47,9 @@ function said(r, ok = "") {
 
 // ── Start a goal (wizard 1) ──
 const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
-const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
+// Decision 11: every goal is worked by the general routine, so a goal of its own is started from an earlier one only
+// when its way was kept as a way of working (by its name); otherwise Start a goal asks only for the aim.
+const earlier = computed(() => listed.value.filter((g) => g.routineId && g.status !== "removed" && (wizard.partOf ? g.kind === wizard.kind : !!goals.wayOf(g))));
 // Two screens (Revision 74): what I want to end up with, then what's in the way right now. A step being worked out asks
 // them the other way round: what's in the way was the reason for opening it. "Done enough" and the limits are asked
 // where they are used (Shape it); the plan is on the goal's page.
@@ -80,7 +82,9 @@ function startFrom(g, output) {
 function workOut(f) {
   const v = view.value;
   if (!v || !goal.value) return;
-  const ask = f ? f.label : v.step.text;
+  // (Decision 11: drilling into Do it is doing the goal's own aim: the way is titled by it, not by the step's sentence.)
+  const doing = !f && goal.value.kind === "work" && v.field?.name === "finding" && /^Describe what came of doing/.test(v.step.text);
+  const ask = f ? f.label : doing ? goal.value.aim : v.step.text;
   const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
   const need = f ? f.name : v.field?.name;
   Object.assign(wizard, {
