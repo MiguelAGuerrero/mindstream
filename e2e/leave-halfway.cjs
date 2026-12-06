@@ -1401,7 +1401,7 @@ const FLOWS = {
   // Goals slice 3: a value chosen from the types, and what the routine takes and gives declared, in Edit.
   "a routine's types and what it takes and gives (Takes and Gives rows), set in Edit and walked away from, are cancelled from Home": async (page) => {
     await newRoutine(page, "Make something", ["Rough it out", "How did it feel?"]);
-    // Revision 91: what a step gives is typed in plain words; a type's words are read back to the type.
+    // Revision 92: what a step gives is typed in plain words; a type's words are read back to the type.
     await giveValue(page, "Rough it out", "draft");
     await page.locator(".rt-row", { hasText: "gives latest draft" }).waitFor({ state: "visible", timeout: 8000 });
     await giveValue(page, "How did it feel?", "how it felt");
@@ -1426,7 +1426,7 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft is still listed after Cancel edit");
   },
 
-  // Revision 91: a step is added as an operation, in plain words; a warning carries its fix.
+  // Revision 92: a step is added as an operation, in plain words; a warning carries its fix.
   "a step is added as an operation (what to do, a value used by tap, what it gives), a value nothing gives is fixed by tap, and the edit left halfway is cancelled from Home": async (page) => {
     await newRoutine(page, "Iteration", []);
     const what = page.getByLabel("New step: what to do");
@@ -1479,7 +1479,7 @@ const FLOWS = {
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
     await page.locator(".rt-row", { hasText: "For each photo in photos" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
-    // (Three: the step, the value it gives, and the For each. Revision 91: a value is given back only when the person says so.)
+    // (Three: the step, the value it gives, and the For each. Revision 92: a value is given back only when the person says so.)
     check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), `expected the draft on Home, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
     await page.waitForTimeout(800);

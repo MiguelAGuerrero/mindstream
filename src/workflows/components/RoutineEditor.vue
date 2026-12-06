@@ -20,7 +20,7 @@
 //                declared (Goals slice 3); a value given that nothing reads is
 //                flagged when it is declared
 //   carry        a For each carries a value from round to round
-// Revision 91 (after the ux-audit of 2026-12-06): one vocabulary, plain words
+// Revision 92 (after the ux-audit of 2026-12-06): one vocabulary, plain words
 // (src/runbook/editorWords.js; no braces are shown, and plain words typed or
 // tapped are read back to the stored name); a step is added as an operation
 // (what to do, the values it uses by tap, what it gives, in the person's own

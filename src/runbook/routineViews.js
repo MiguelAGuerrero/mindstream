@@ -45,7 +45,7 @@ export function routineList(data, query = "") {
     });
 }
 
-/** Revision 91: a row's note in plain words — what it gives is said on its own line, a For each over a value given above is said by its own words, and no braces are shown. */
+/** Revision 92: a row's note in plain words — what it gives is said on its own line, a For each over a value given above is said by its own words, and no braces are shown. */
 const plainNote = (r, meta) => (r.each && !r.each.kept && !r.each.own ? "" : noteOf({ ...r, gives: undefined }, meta)).replace(/\{([^{}]+)\}/g, (_, n) => `“${say(n)}”`);
 
 /** The row's words as the editor says what it is, when it is more than a step. */
@@ -183,7 +183,7 @@ export function routineEditor(data, routineId) {
       // Only a plain step gives a value; a step with a value can offer choices.
       canGive: r.kind === "step" && !r.ref && !r.slot,
       note: notes.filter(Boolean).join(" · "),
-      // Revision 91: the row in the editor's one vocabulary — its words in parts (a value by its plain words; one
+      // Revision 92: the row in the editor's one vocabulary — its words in parts (a value by its plain words; one
       // nothing gives is marked), what it gives, the rest of its note, and whether what it gives is used by nothing.
       parts: wordParts(r.words, needs),
       label: plainWords(r.words),
@@ -219,7 +219,7 @@ export function routineEditor(data, routineId) {
     gives: io.gives.map((name) => chip(name, given.some((g) => nameKey(g) === nameKey(name)) ? "" : "No step gives it")),
     signatureOffers: { takes: uniq([...(saidSig?.takes ?? []), ...undeclared.asks, ...given]), gives: uniq([...(saidSig?.gives ?? []), ...given]) },
     unread,
-    // Revision 91: every value the routine has (what it takes, what its steps give), for reading plain words back to
+    // Revision 92: every value the routine has (what it takes, what its steps give), for reading plain words back to
     // a name; and the ones a new step can use, as chips.
     known: uniq([...io.asks, ...given]),
     uses: uniq([...io.asks, ...namesOffered(pv.rows, { mode: "end" })]).map((name) => chip(name)),

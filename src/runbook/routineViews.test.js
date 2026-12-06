@@ -176,7 +176,7 @@ describe("what a routine takes and gives", () => {
   });
 });
 
-describe("the editor's one vocabulary (Revision 91)", () => {
+describe("the editor's one vocabulary (Revision 92)", () => {
   it("a row says its words with no braces, what it gives in plain words, and marks a value nothing gives", () => {
     const { data, env, photos } = world();
     let d = beginDraft(declareAll(data), photos, env()).data;

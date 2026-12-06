@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The routine editor's one vocabulary (Revision 91, after the ux-audit of
+// The routine editor's one vocabulary (Revision 92, after the ux-audit of
 // 2026-12-06). A value has one name on screen: its plain words ("what matters",
 // "latest draft", "steps"), in a step's sentence, on the Takes and Gives rows
 // and in every sheet. The name stored underneath (a type such as `criterion`,

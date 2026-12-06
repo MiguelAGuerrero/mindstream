@@ -56,7 +56,7 @@ function said(r) {
 // Only what was done here: a notice left by another screen (Focus's "Asked Routines…" on the way in) would sit at the top,
 // over the picker's Cancel on a phone.
 const openedAt = Date.now();
-// (Revision 91: a value is said in plain words here, in a notice too; the engine's own wording names it in braces.)
+// (Revision 92: a value is said in plain words here, in a notice too; the engine's own wording names it in braces.)
 const plain = (n) => ({ ...n, text: String(n.text ?? "").replace(/\{([^{}]+)\}/g, (_, name) => `“${say(name)}”`) });
 const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice && rb.notice.at >= openedAt ? plain(rb.notice) : null));
 function closeNotice() {
