@@ -52,7 +52,7 @@ describe("a goal", () => {
     const g = goals.goals[r.id];
     expect(g).toMatchObject({ aim: "A song for my sister", kind: "make", status: "open", runId: r.runId, answers: { "criterion · done": "it plays end to end", "criterion · limit": "two evenings" } });
     expect(readRoutine(rb.data, g.routineId).words).toBe("Work it out");
-    // Decision 11: what done means first, offering the wizard's answer there; then the questions it raises (Revision 94).
+    // Decision 11: what done means first, offering the wizard's answer there; then the questions it raises (Revision 97).
     const first = goalStep(rb.data, r.runId);
     expect(first.field.name).toBe("criterion · done");
     expect(openLoopsForRunbook(rb.data).some((l) => l.place.run === r.runId)).toBe(false);
@@ -73,7 +73,7 @@ describe("a goal", () => {
     expect(b.routineId).not.toBe(a.routineId);
     expect(readRoutine(rb.data, a.routineId)).toMatchObject({ words: "Work it out", ownedBy: a.id });
     expect(readRoutine(rb.data, b.routineId)).toMatchObject({ words: "Work it out", ownedBy: b.id });
-    // (Revision 96: the general routine has no decisions, so no routines its decisions lead to are copied with it.)
+    // (Revision 99: the general routine has no decisions, so no routines its decisions lead to are copied with it.)
     const waysOf = (g) => readRoutine(rb.data, readRun(rb.data, g.runId).routineId).items.flatMap((i) => i.routes ?? []);
     expect(waysOf(a)).toEqual([]);
     expect(routineList(rb.data).map((r) => r.words)).not.toContain("Work it out");

@@ -9,7 +9,7 @@ import { nameKey, namesIn } from "../engine/values";
 import { goalStep } from "./goalView";
 
 const OPENS = /^Find out what each of \{([^}]+)\} comes to, each worked out as a goal of its own/;
-// Revision 95: the same routine run on what came of it, to make it meet what still falls short. One goal, or none.
+// Revision 98: the same routine run on what came of it, to make it meet what still falls short. One goal, or none.
 const IMPROVED = nameKey("claim · revised");
 const IMPROVES = /^Make \{([^}]+)\} meet \{([^}]+)\}, worked out again from the start as a goal of its own/;
 

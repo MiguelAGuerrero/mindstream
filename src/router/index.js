@@ -8,6 +8,8 @@ const FocusRunnerPage = () => import("../focus/FocusRunnerPage.vue");
 const WorkflowsPage = () => import("../workflows/WorkflowsPage.vue");
 // Goals (slice 5 of Goals, roadmap Revision 59).
 const GoalsPage = () => import("../goals/GoalsPage.vue");
+// Log (roadmap Revisions 94 and 95).
+const LogPage = () => import("../log/LogPage.vue");
 // Import and export (roadmap Revision 48, slice 6): reached from Home's ⋯ menu.
 const RunbookDataPage = () => import("../runbook/RunbookDataPage.vue");
 
@@ -36,6 +38,11 @@ const routes = [
     path: "/goals",
     name: "goals",
     component: GoalsPage,
+  },
+  {
+    path: "/log",
+    name: "log",
+    component: LogPage,
   },
   {
     path: "/data",

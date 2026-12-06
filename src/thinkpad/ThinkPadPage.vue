@@ -1,4 +1,5 @@
 <script setup>
+import PadAnswer from "./components/PadAnswer.vue";
 import { toRef, ref, watch, nextTick, computed, onBeforeUnmount } from "vue";
 import { useDisplay } from "vuetify";
 import { storeToRefs } from "pinia";
@@ -511,6 +512,10 @@ function saveRename() {
                   @click="cardPress.consumeClick() || welcome.handleSelectRecent(item.contextId)"
                 >
                   <span class="thinkpad-doc-card__page">
+                    <span v-if="item.answer" class="thinkpad-doc-card__answer">
+                      <span class="thinkpad-doc-card__answer-label text-label-medium">{{ item.answer.label }}</span>
+                      <span class="thinkpad-doc-card__answer-text">{{ item.answer.text }}</span>
+                    </span>
                     <span v-if="item.previewText" class="thinkpad-doc-card__preview">{{ item.previewText }}</span>
                     <span v-else class="thinkpad-doc-card__preview thinkpad-doc-card__preview--empty">Empty document</span>
                   </span>
@@ -766,6 +771,8 @@ function saveRename() {
                   <v-spacer />
                   <v-btn size="small" variant="text" color="primary" @click="padStore.exitDraftHistory()">Back to current</v-btn>
                 </div>
+                <!-- Where the pad landed (Revision 95): on the pad itself, not inside a thread. -->
+                <PadAnswer v-if="!surface.surfaceHead && !padStore.isDraftHistoryView" />
                 <SynthesisPicks
                   v-if="padStore.isSynthesisSurface && !padStore.isDraftHistoryView"
                   :picks="padStore.synthesisPicks"
@@ -1697,6 +1704,22 @@ function saveRename() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 10px;
+}
+
+/* Where an answered pad landed, at the top of its tile (Revision 95). */
+.thinkpad-doc-card__answer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.thinkpad-doc-card__answer-label {
+  color: rgb(var(--v-theme-primary));
+}
+.thinkpad-doc-card__answer-text {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: rgb(var(--v-theme-on-surface));
 }
 
 /* A tile: the card opens the pad; ⋯ in its bottom corner opens its quick actions. */

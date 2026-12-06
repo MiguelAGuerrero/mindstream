@@ -67,7 +67,7 @@ describe("the general routine's steps, under the seven labels", () => {
     expect(rows.every((r) => r.itemId)).toBe(true);
     // Done, the questions raised and what they came to, and the guess · the plan, the steps too big for one sitting ·
     // working those out, what came of it · the guess beside what came of it · what it comes to, what still falls short,
-    // what to change · the improvement (Revisions 95 and 96: no decisions).
+    // what to change · the improvement (Revisions 98 and 99: no decisions).
     expect(rows.map((r) => SLOTS[r.slot])).toEqual(["I expect", "I expect", "I expect", "I expect", "How", "How", "Doing", "Doing", "Came back", "So", "So", "So", "Then"]);
   });
 

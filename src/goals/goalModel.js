@@ -186,7 +186,7 @@ const gaveOf = (g) => {
   // What the step needs, first: the same name, else the same plain type (Revision 75).
   const need = g.partOf?.need;
   if (need) {
-    // A revised version of what is needed wins (Revision 95: the same routine run on the result gives it back improved).
+    // A revised version of what is needed wins (Revision 98: the same routine run on the result gives it back improved).
     const better = g.outputs.filter((x) => x.words && x.type === `${need} · revised`).at(-1);
     if (better) return better.words;
     const o = g.outputs.filter((x) => x.words && x.type === need).at(-1) ?? g.outputs.filter((x) => x.words && typeOf(x.type) === typeOf(need)).at(-1);

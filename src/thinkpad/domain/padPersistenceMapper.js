@@ -23,6 +23,7 @@
 //   { id, title, output }
 // ---------------------------------------------------------------------------
 
+import { normalizeAnswer } from "./answer";
 import { INTENT_CLASSES } from "../moves";
 import { ideasFromText, ideasToText } from "./ideas";
 import { DISPOSITION_KINDS } from "./thinkPadModel";
@@ -382,6 +383,11 @@ export function normalizePad(value, { now } = {}) {
       ? { pendingSlots: value.pendingSlots
           .filter((x) => x && typeof x.handoffId === "string" && typeof x.threadId === "string")
           .map((x) => ({ handoffId: x.handoffId, threadId: x.threadId })) }
+      : {}),
+    // Where the pad landed, and the answers it had before (Revision 95). A pad saved before has neither.
+    ...(normalizeAnswer(value.answer) ? { answer: normalizeAnswer(value.answer) } : {}),
+    ...(Array.isArray(value.answers) && value.answers.some(normalizeAnswer)
+      ? { answers: value.answers.map(normalizeAnswer).filter(Boolean).slice(-50) }
       : {}),
     // Replies from other tools already written into a thread (slice 5): their request ids.
     ...(Array.isArray(value.landed) && value.landed.length

@@ -182,12 +182,12 @@ const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
 // list; it goes on when every part has ended, or now, with what came back (parts still open stay open on their own).
 const split = computed(() => (loaded.value && goal.value?.status === "open" && goal.value.runId ? splitAt(rb.data, goal.value.runId) : null));
 const splitParts = computed(() => (split.value ? parts.value.filter((p) => split.value.parts.includes(p.aim)) : []));
-// Revision 95: the improvement step is a split of one, the same routine run on what came of it.
+// Revision 98: the improvement step is a split of one, the same routine run on what came of it.
 const improving = computed(() => !!split.value && view.value?.field?.name === "claim · revised");
 const partsStarted = computed(() => !!split.value && split.value.parts.every((a) => splitParts.value.some((p) => p.aim === a)));
 const partsOpen = computed(() => splitParts.value.filter((p) => p.status === "open").length);
 const cameBackFromParts = computed(() => splitParts.value.filter((p) => p.status === "done" && p.gave).map((p) => p.gave));
-// A list that came back empty is worked over nothing (Revision 94): its step goes on by itself, with nothing.
+// A list that came back empty is worked over nothing (Revision 97): its step goes on by itself, with nothing.
 function skipEmptySplits(runId) {
   for (let n = 0; n < 8; n++) {
     const s = splitAt(rb.data, runId);

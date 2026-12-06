@@ -232,6 +232,61 @@ const FLOWS = {
     await goHome(page);
   },
 
+  // Revision 95: where a pad landed. Backed out of, nothing is stated; stated, it is at the top of the pad and of its
+  // tile (after a reload too), with Undo; taken back, it is gone. Nothing is listed on Home for it.
+  "a pad's answer: backed out of states nothing; stated, it shows on the pad and its tile; undone and taken back by tap": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("What to build next?");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Log is closer to done, and its data already exists.");
+    await page.waitForTimeout(500);
+    const openSheet = async () => {
+      await tap(page, page.locator(".thinkpad-appbar-content").getByRole("button", { name: "More" }));
+      await tap(page, page.locator(".v-list-item", { hasText: /the answer…/ }));
+      await page.locator('[aria-label="State the answer"]').waitFor({ state: "visible", timeout: 8000 });
+    };
+    const band = page.locator('[aria-label="Where this pad landed"]');
+    const sheet = page.locator('[aria-label="State the answer"]');
+    // Back out: nothing stated.
+    await openSheet();
+    await sheet.locator("textarea").first().fill("Not this");
+    await tap(page, sheet.getByRole("button", { name: "Cancel" }));
+    check(!(await band.count()), "Cancel stated an answer");
+    // State it, Decided; Undo takes it back; state it again.
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await band.innerText()), `the answer is not on the pad: ${await band.innerText()}`);
+    await shot(page, "pad-answer");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!(await band.count()), "Undo did not take the answer back");
+    await openSheet();
+    await tap(page, sheet.getByRole("button", { name: "Decided" }));
+    await sheet.locator("textarea").first().fill("Ship Log as its own tool first.");
+    await tap(page, sheet.getByRole("button", { name: "Save" }));
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    // Nothing on Home for it; its tile shows it, after a reload.
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /build next/.test(r)), `an answered pad is listed as unfinished: ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.getByRole("button", { name: "Open ThinkPad" }));
+    const tile = page.locator(".thinkpad-doc-card", { hasText: "What to build next?" });
+    await tile.waitFor({ state: "visible", timeout: 8000 });
+    check(/Decided[\s\S]*Ship Log as its own tool first\./.test(await tile.innerText()), `the tile does not show the answer: ${await tile.innerText()}`);
+    await shot(page, "pad-answer-tile");
+    // Taken back from the pad: gone from the pad.
+    await tap(page, tile);
+    await band.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, band.getByRole("button", { name: "Change" }));
+    await tap(page, sheet.getByRole("button", { name: "Take back" }));
+    check(!(await band.count()), "Take back left the answer on the pad");
+  },
+
   // Out to Home in the app (no reload) and back: ThinkPad opens on the document list, not the last pad.
   "leaving a pad for Home and opening ThinkPad again shows the document list": async (page) => {
     await page.goto(`${BASE}/thinkpad`);
@@ -974,6 +1029,115 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 94: a routine's log. Each finished run adds an entry of what the routine gives; an entry left halfway
+  // is a run in Focus, ended from Home, and keeps what was given.
+  "a routine's log gains an entry per finished run; an entry left halfway is a run ended from Home, and keeps what was given": async (page) => {
+    await newRoutine(page, "What I noticed", []);
+    const what = page.getByLabel("New step: what to do");
+    const out = page.getByRole("textbox", { name: "What it gives (optional)" });
+    for (const [step, gives] of [["Say what happened", "what happened"], ["Say what set it off", "what set it off"]]) {
+      await what.fill(step);
+      await out.fill(gives);
+      await tap(page, page.getByRole("button", { name: "Add step" }));
+      await page.locator(".rt-row", { hasText: `gives ${gives}` }).waitFor({ state: "visible", timeout: 8000 });
+    }
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    check(!(await page.getByRole("button", { name: /^Log ·/ }).count()), "a routine never run offers a log");
+    const answer = async (name, text) => {
+      const box = page.getByRole("textbox", { name, exact: true });
+      await box.waitFor({ state: "visible", timeout: 8000 });
+      await box.fill(text);
+      await page.waitForTimeout(300);
+    };
+    // Do the thing: one entry, run to its end.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await answer("what happened", "Snapped at the build");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await answer("what set it off", "slept badly");
+    await tap(page, page.getByRole("button", { name: "Done", exact: true }));
+    await page.waitForTimeout(400);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    const log = page.locator('section[aria-label="Log"]');
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(/Snapped at the build[\s\S]*slept badly/.test(await log.innerText()), `the entry is not in the log: ${await log.innerText()}`);
+    await shot(page, "log-one-entry");
+    // Start another and walk away: the log still holds one, the run is on Home, and ends there.
+    await tap(page, log.getByRole("button", { name: "Add an entry" }));
+    await answer("what happened", "Left the meeting early");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running/.test(r)), `expected the half-done entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await assertEveryRowCanBeEnded(page);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 1 entry" }));
+    check(await log.getByRole("button", { name: "Resume entry" }).count(), "the log does not offer to resume the entry in progress");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "What I noticed" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.locator(".rt-lib__row", { hasText: "What I noticed" }));
+    await tap(page, page.getByRole("button", { name: "Log · 2 entries" }));
+    const text = await log.innerText();
+    check(text.indexOf("Left the meeting early") < text.indexOf("Snapped at the build"), `the newest entry is not first: ${text}`);
+    check(await log.getByRole("button", { name: "Add an entry" }).count(), "Add an entry is not offered once the run is ended");
+    await shot(page, "log-two-entries");
+    // Revision 95: a part corrected in place. Walked away from mid-edit, nothing changes; Cancel changes nothing; Done
+    // corrects it, with Undo.
+    const part = log.getByRole("button", { name: "Correct what set it off" }).first();
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("half typed");
+    await page.goto(`${BASE}/log`);
+    await tap(page, page.locator(".log-list__row", { hasText: "What I noticed" }));
+    check(!/half typed/.test(await log.innerText()), "a correction walked away from was kept");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("not this");
+    await tap(page, log.getByRole("button", { name: "Cancel" }));
+    check(!/not this/.test(await log.innerText()), "Cancel kept the correction");
+    await tap(page, part);
+    await log.locator(".log-entry__box textarea").first().fill("ran out of time");
+    await tap(page, log.getByRole("button", { name: "Done" }));
+    check(/ran out of time/.test(await log.innerText()), "Done did not correct the part");
+    await shot(page, "log-corrected");
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    check(!/ran out of time/.test(await log.innerText()), "Undo did not take the correction back");
+    await page.reload();
+    await log.waitFor({ state: "visible", timeout: 8000 });
+    check(!/ran out of time/.test(await log.innerText()), "the undone correction came back after a reload");
+  },
+
+  // Revision 95: Log is its own tool, reached from Home. Start a log backed out of starts nothing; picking a routine
+  // starts its first entry in Focus, which is ended from Home like any run.
+  "Log is a tool on Home: Start a log backed out of starts nothing, and a log started is a run ended from Home": async (page) => {
+    await newRoutine(page, "Morning pages", ["Write three pages"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await goHome(page);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await page.locator('section[aria-label="Logs"]').waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "log-tool-empty");
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await page.locator(".log-pick__row", { hasText: "Morning pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Close" }));
+    await goHome(page);
+    check(!(await pickUp(page)).length, `backing out of Start a log started something: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.getByRole("button", { name: "Open Log" }));
+    await tap(page, page.getByRole("button", { name: "Start a log" }));
+    await tap(page, page.locator(".log-pick__row", { hasText: "Morning pages" }));
+    await page.locator(".srun-focus", { hasText: "Write three pages" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the started entry on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Morning pages" }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a routine edit walked away from is listed on Home and cancelled from there, with Undo": async (page) => {
     await newRoutine(page, "Morning", ["Water"]);
     await goHome(page);
@@ -1118,7 +1282,7 @@ const FLOWS = {
     const labels = (await page.locator(".unit .unit__lab").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean);
     check(/^I expect/i.test(labels[0] ?? ""), `what done means is not under I expect: ${JSON.stringify(labels)}`);
     check(labels.some((l) => /^how/i.test(l)), `the plan is not under How: ${JSON.stringify(labels)}`);
-    // Revision 96: no choice to make; the step after the plan picks out what is too big, in a box, and may be left empty.
+    // Revision 99: no choice to make; the step after the plan picks out what is too big, in a box, and may be left empty.
     check(!(await page.locator(".goals__step .goals__option").count()), "the general routine still asks for a choice");
     check(/^Pick out which steps of/.test((await page.locator(".goals__step .goals__words").first().innerText()).trim()), "the step after the plan does not pick out what is too big");
     await goHome(page);
@@ -1139,7 +1303,7 @@ const FLOWS = {
   // Decision 11: split, each part is a goal of its own (its own row on Home, naming the goal); the goal waits on them,
   // and goes on with what came back. Backed out of before the parts are started, nothing is made.
   "split into the plan's steps: walked away from, nothing is made; each part is its own row; a part set aside is gone without it; the goal set aside takes the rest": async (page) => {
-    // Revision 96: the steps of the plan too big for one sitting are the parts.
+    // Revision 99: the steps of the plan too big for one sitting are the parts.
     const parts = "Pick a place Sam loves, so there is somewhere to go\nAsk the friends, so they come";
     await startGoal(page, "Sam's 30th", false, "A dinner out", `${parts}\nBook a table`);
     const step = page.locator(".goals__step");
@@ -1183,7 +1347,7 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
-  // Revision 94: raising questions is a step of the general routine. Each question raised is a goal of its own, listed
+  // Revision 97: raising questions is a step of the general routine. Each question raised is a goal of its own, listed
   // on Home and ended there; walked away from, the goal waits on it; set aside, the goal takes it along.
   "questions raised are each a goal of its own, listed on Home; walked away from, the goal waits; set aside, it takes them along": async (page) => {
     await startGoal(page, "Sam's 30th", false, null);
@@ -1207,7 +1371,7 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
-  // Revision 95: what still falls short is the definition of not done. The same routine is run on the result, as a goal
+  // Revision 98: what still falls short is the definition of not done. The same routine is run on the result, as a goal
   // of its own (a row on Home naming the goal); what it gives back is what the first goal gives. Set aside, the goal
   // takes it along. Nothing short: the goal is done with no improvement.
   "what still falls short: the same routine runs on the result as a goal of its own, listed on Home, set aside with the goal": async (page) => {
@@ -1232,7 +1396,7 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after Set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
-  // Revision 95: nothing falls short, and the goal is done: no improvement is made.
+  // Revision 98: nothing falls short, and the goal is done: no improvement is made.
   "nothing falls short: the goal is done, and no improvement is made": async (page) => {
     await startGoal(page, "A thank-you note", false);
     const pick = (options) => (options.includes("Do it") ? "Do it" : options[0]);
@@ -2176,7 +2340,7 @@ async function newRoutine(page, name, steps) {
 }
 
 /** Goals: Start a goal through the wizard (aim, kind, the rest skipped), ending on the goal's first step. */
-/** Revision 96: nothing picked out as too big, on to the step that says what came of it (ways are drilled into there). */
+/** Revision 99: nothing picked out as too big, on to the step that says what came of it (ways are drilled into there). */
 async function toDoIt(page) {
   const step = page.locator(".goals__step");
   await step.locator(".goals__words", { hasText: /^Pick out which steps of/ }).waitFor({ state: "visible", timeout: 8000 });
@@ -2187,7 +2351,7 @@ async function toDoIt(page) {
 
 /**
  * Decision 11: Start a goal asks only for the aim. The goal opens on what done means, then the questions (none), the
- * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 95), then what is too big for one sitting. With a `way` (what is in the way, in the person's words), it is done directly
+ * guess (`guess`; null stops on the first step) and the plan (`plan`, Revision 98), then what is too big for one sitting. With a `way` (what is in the way, in the person's words), it is done directly
  * and Do it is drilled into: I'm not sure yet, what is in the way, and the way whose cue it is (Make it, Find it out,
  * Decide it) is started as a part of Do it and opened.
  */
@@ -2211,13 +2375,13 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
     await page.waitForFunction((o) => (document.querySelector(".goals__step .goals__words")?.textContent?.trim() ?? "") !== o, was, { timeout: 8000 });
   };
   await answer("It is done when it is shared", await words());
-  // Revision 94: the questions it raises come next. None raised: the step that works them out runs over nothing and
+  // Revision 97: the questions it raises come next. None raised: the step that works them out runs over nothing and
   // goes on by itself, to the guess.
   check(/^List what about .* is not known yet/.test(await words()), `the questions are not asked after what done means: ${await words()}`);
   await answer("", await words());
   check(/^List, point by point, what working on/.test(await words()), `with no questions raised, the guess does not come next: ${await words()}`);
   await answer(guess, await words());
-  // Revision 95: then the plan.
+  // Revision 98: then the plan.
   check(/^List the steps that will get/.test(await words()), `the plan does not follow the guess: ${await words()}`);
   await answer(plan, await words());
   if (!way) return;
@@ -2234,7 +2398,7 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
  * Walk a goal's steps until `until()` holds: a box is answered with `answerFor(words)`, a decision (Revision 79) by
  * the option `pick(options, words)` names (the first by default), a part is begun. Answers whether `until` held.
  */
-// Revision 94: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
+// Revision 97: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
 async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false, short = false, split = false } = {}) {
   const pick = chosen;
   const step = page.locator(".goals__step");
@@ -2248,7 +2412,7 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
       continue;
     }
     const area = step.locator("textarea:not(.v-textarea__sizer)").first();
-    // Revision 95: nothing falls short unless a flow says so (`short`), so the goal is done without an improvement.
+    // Revision 98: nothing falls short unless a flow says so (`short`), so the goal is done without an improvement.
     const none = (!raise && /^List what about .* is not known yet/.test(words)) || (!split && /^Pick out which steps of/.test(words)) || (!short && /still falls short of/.test(words));
     if (await area.count()) await area.fill(none ? "" : answerFor(words, i));
     await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));

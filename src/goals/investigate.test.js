@@ -52,7 +52,7 @@ function walk(rb, goals, id, { choose, say, until = () => false, max = 300 }) {
 
 const SETTLE = {};
 // No questions raised by default, no step too big, and nothing falls short: the steps that work them out run over
-// nothing (Revisions 94 to 96), so the goal is done.
+// nothing (Revisions 97 to 96), so the goal is done.
 const NONE = ["question · sub", "aim · sub", "counterpoint · open", "claim · revised"];
 const say = (name) => (NONE.includes(name) ? [] : /^(criterion · done|hypothesis|the gaps|next step · sub|doubt · method)$/.test(name) ? ["one"] : [`${name} here`]);
 

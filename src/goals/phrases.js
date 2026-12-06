@@ -43,7 +43,7 @@ const TYPES = {
 /** Phrases of their own for a type with a qualifier: how a sentence says it, and what choosing it means. */
 const PAIRS = {
   "question · sub": { the: "the smaller questions", choosing: "A smaller question" },
-  // The general routine's own values (Revisions 94 to 96).
+  // The general routine's own values (Revisions 97 to 96).
   "next step · sub": { the: "my plan", choosing: "A step of my plan" },
   "aim · sub": { the: "the parts to work out on their own", choosing: "A part to work out on its own" },
   "finding · sub": { the: "what those came to", choosing: "What a part came to" },

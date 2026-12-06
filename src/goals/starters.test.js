@@ -136,7 +136,7 @@ describe("what ships", () => {
       });
     }
     // Six in the skeletons' parts (Revision 79); three in the ways (Make it, Find it out and Decide it). The general
-    // routine has none (Revision 96: splitting is a step, and every branch is a list that may be empty).
+    // routine has none (Revision 99: splitting is a step, and every branch is a list that may be empty).
     expect(routed).toBe(9);
   });
 

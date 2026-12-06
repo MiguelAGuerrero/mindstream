@@ -17,6 +17,7 @@ import { useWorkflowsHandoff } from "./composables/useWorkflowsHandoff.js";
 import RoutineLibrary from "./components/RoutineLibrary.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import RoutinePicker from "./components/RoutinePicker.vue";
+import { logOf } from "../runbook/log";
 
 const route = useRoute();
 const router = useRouter();
@@ -33,6 +34,8 @@ const pickable = computed(() =>
 
 const editingId = computed(() => (typeof route.query.id === "string" ? route.query.id : null));
 const editor = computed(() => (editingId.value && loaded.value ? routineEditor(rb.data, editingId.value) : null));
+const editorLog = computed(() => (editor.value ? logOf(rb.data, editor.value.routineId) : null));
+
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -66,6 +69,10 @@ function closeNotice() {
 
 function open(id) {
   router.push({ name: "workflows", query: { id } });
+}
+/** Its log, in Log (Revisions 94 and 95). */
+function openLog(id) {
+  router.push({ name: "log", query: { routine: id } });
 }
 function backToLibrary() {
   // Opened from a goal's "Look underneath" (Goals slice 6): back to the goal.
@@ -134,6 +141,8 @@ function remove() {
           :key="editor.routineId"
           :editor="editor"
           :can-write-out="handoff.canWriteOut(editor.routineId)"
+          :log-count="editorLog?.entries.length ?? 0"
+          @log="openLog(editor.routineId)"
           @close="backToLibrary"
           @edit="said(rb.beginEdit({ routineId: editor.routineId }))"
           @save="save"

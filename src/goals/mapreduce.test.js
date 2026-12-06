@@ -20,7 +20,7 @@ const endsOn = (rid, name) => {
 describe("the general routine is a recursive procedure on its own", () => {
   const r = byId(INVESTIGATE);
 
-  it("every step gives one output, and it has no decisions: each branch is a list that may be empty (Revision 96)", () => {
+  it("every step gives one output, and it has no decisions: each branch is a list that may be empty (Revision 99)", () => {
     for (const i of r.items) expect(outOf(i), i.text).toBeTruthy();
     expect(r.items.filter((i) => routesOf(i) || slotOf(i))).toEqual([]);
   });
