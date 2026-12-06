@@ -69,7 +69,9 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
   // yet) has stepId === null. Only id and a valid range are required — so a
   // parked idea survives persistence instead of being dropped for lacking a step.
   if (!id || !Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return null;
-  if (selectionStart >= selectionEnd) return null;
+  // An insert point (a routine called with nothing selected) is a point, not a span.
+  const insert = value.insert === true;
+  if (insert ? selectionStart !== selectionEnd || selectionStart < 0 : selectionStart >= selectionEnd) return null;
   return {
     id,
     ideaId: asString(value.ideaId) ?? asString(value.blockId),
@@ -97,6 +99,7 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     // Links and "needs a source" (Revisions 15 and 22); passages re-found by words may be lost.
     ...(normalizeLink(value.link) ? { link: normalizeLink(value.link) } : {}),
     ...(value.needsSource === true ? { needsSource: true } : {}),
+    ...(insert ? { insert: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
     // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
@@ -289,7 +292,7 @@ function normalizeParentAnchor(value) {
   if (!value || typeof value !== "object") return null;
   const annotationId = asString(value.annotationId);
   if (!annotationId) return null;
-  return { annotationId, parentFrameId: asString(value.parentFrameId) };
+  return { annotationId, parentFrameId: asString(value.parentFrameId), ...(value.insert === true ? { insert: true } : {}) };
 }
 
 function asString(value, fallback = null) {

@@ -65,7 +65,7 @@ describe("a goal worked by the general routine", () => {
     expect(readRoutine(rb.data, r.routineId).words).toBe("Work it out");
     const v = goalStep(rb.data, r.runId);
     expect(v.field.name).toBe("criterion · done");
-    expect(v.step.text).toMatch(/^Say what “Sam's 30th” is for/);
+    expect(v.step.text).toMatch(/^List what “Sam's 30th” must be like to count as done enough/);
   });
 
   it("done directly: one step says what came of it, and the look back weighs it against the guess", async () => {

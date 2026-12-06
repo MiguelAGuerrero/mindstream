@@ -10,7 +10,7 @@ import { goalStep } from "./goalView";
 
 const GATHERS = nameKey("finding · sub");
 const OPENS = /^Find out what each of \{([^}]+)\} comes to, each worked out as a goal of its own/;
-// Revision 91: the same routine run on what came of it, to make it meet what still falls short. One goal, or none.
+// Revision 95: the same routine run on what came of it, to make it meet what still falls short. One goal, or none.
 const IMPROVED = nameKey("claim · revised");
 const IMPROVES = /^Make \{([^}]+)\} meet \{([^}]+)\}, worked out again from the start as a goal of its own/;
 

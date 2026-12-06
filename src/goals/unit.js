@@ -39,7 +39,7 @@ export function setUnit(goals, { id, lens } = {}) {
 }
 
 /**
- * Which slot each step of the general routine is (decision 11, Revision 91), by what it gives or runs: what done means,
+ * Which slot each step of the general routine is (decision 11, Revision 95), by what it gives or runs: what done means,
  * the questions and the guess are I expect; the plan and how big are How, and its run (done directly, or split) is
  * Doing; setting the guess beside what came of it is Came back; what it comes to, what still falls short and what to do
  * differently are So; the improvement is Then. A step the person added is under the slot before it.

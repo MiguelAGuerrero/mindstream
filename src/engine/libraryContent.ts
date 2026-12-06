@@ -123,12 +123,12 @@ export const LIBRARY_DEFS: LibraryDef[] = [
   // Decision 11 (2026-12-06, Miguel): the general routine is enough on its own to break any aim down recursively, each
   // step answerable as it stands, its practice a way to drill into when wanted. One output per step; a breakdown always
   // ends by giving its step's output (map, then reduce). The seven slots are a view over its steps.
-  // Revision 91 (Miguel): it reads like an investigation: what done means, the questions, a hypothesis, a plan, carried
+  // Revision 95 (Miguel): it reads like an investigation: what done means, the questions, a hypothesis, a plan, carried
   // out, the results weighed, and what still falls short. Nothing short: done. Otherwise the same routine is run on the
   // result itself, and the improved result is what this one gives.
   def('goal-investigate', 'Work it out', 'Start a goal', 'Any aim: what done means, the questions, a hypothesis, a plan taken, the results weighed, then improved by the same routine until nothing falls short.',
     sig(['aim'], ['claim · revised', 'claim', 'doubt · method']), [
-      'Say what {aim} is for and what done enough looks like, as points that can be checked >criterion · done*',
+      'List what {aim} must be like to count as done enough, as points that can be checked >criterion · done*',
       'List what about {aim} is not known yet and matters to {criterion · done}, each as a question that starts with how, why, what or which >question · sub*',
       'Find out what each of {question · sub} comes to, each worked out as a goal of its own >finding · sub*',
       'List, point by point, what working on {aim} will come to against {criterion · done}, given {finding · sub}, before starting >hypothesis*',
@@ -154,7 +154,7 @@ export const LIBRARY_DEFS: LibraryDef[] = [
       'Find out what each of {next step} comes to, each worked out as a goal of its own >finding · sub*',
       'State what {finding · sub} come to together for {aim}, against {criterion · done} >finding',
     ]),
-  // The plan, worked out step by step when wanted (Revision 91): from what done means and what would test the guess.
+  // The plan, worked out step by step when wanted (Revision 95): from what done means and what would test the guess.
   def('way-plan', 'Plan it', 'Plan', 'From what done means and what would test the guess, the steps to take, in order.',
     sig(['aim', 'hypothesis', 'criterion · done'], ['next step']), [
       'List, for every point of {criterion · done}, the work on {aim} that would meet it >the pieces*',

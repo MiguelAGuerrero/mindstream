@@ -134,6 +134,10 @@ export const usePadStore = defineStore("pad", {
     // into a thread through "Workflow", so it can be offered as the shortcut.
     tagShortcuts: typeof localStorage === "undefined" ? withShippedMoves({}) : readShortcuts(),
     lastSlot: null,
+    // A pad deleted from a quick-action menu waits here while its Undo is
+    // offered; it leaves the lists at once and the store when the window ends.
+    // In memory only: a reload before then keeps the pad.
+    deletingPadId: null,
   }),
 
   getters: {
@@ -294,6 +298,11 @@ export const usePadStore = defineStore("pad", {
       return this.draftHistory[this.viewingDraftN] ?? null;
     },
 
+    /** The pads the document lists show: all but one being deleted. */
+    listedPads() {
+      return this.padPool.filter((pad) => pad.id !== this.deletingPadId);
+    },
+
     padPool(state) {
       return [...state.pads].sort(
         (a, b) => +new Date(b.updatedAt ?? 0) - +new Date(a.updatedAt ?? 0),
@@ -379,7 +388,8 @@ export const usePadStore = defineStore("pad", {
       return (
         this.padPool.find(
           (pad) =>
-            (pad.title || "").trim() === ""
+            pad.id !== this.deletingPadId
+            && (pad.title || "").trim() === ""
             && (pad.doc?.text ?? "").trim() === ""
             && (pad.threads ?? []).length === 0
             && (pad.doc?.phase ?? "stream") !== "cultivate",
@@ -416,6 +426,39 @@ export const usePadStore = defineStore("pad", {
       deletePadInDb(padId).catch((error) => {
         console.error("Failed to delete pad.", error);
       });
+    },
+
+    /** Delete with Undo: hide the pad now; finishDeletePad removes it, undoDeletePad keeps it.
+     *  Removal waits so that Undo also keeps any request the pad answers (handoffs settle on removal). */
+    startDeletePad(padId) {
+      if (!padId || !this.pads.some((p) => p.id === padId)) return;
+      if (this.deletingPadId && this.deletingPadId !== padId) this.finishDeletePad();
+      this.deletingPadId = padId;
+      if (this.currentPadId === padId) {
+        this.closePad();
+        this.ensureBlankPad();
+      }
+    },
+
+    undoDeletePad() {
+      this.deletingPadId = null;
+    },
+
+    finishDeletePad() {
+      const padId = this.deletingPadId;
+      if (!padId) return;
+      this.deletingPadId = null;
+      this.deletePad(padId);
+    },
+
+    /** Retitle any pad from the document list, without opening it. A blank title is ignored. */
+    renamePad(padId, title) {
+      const pad = this.pads.find((p) => p.id === padId);
+      if (!pad || typeof title !== "string" || !title.trim()) return;
+      const next = setTitleOnPad(pad, title, { now: nowIso() });
+      if (next === pad) return;
+      this.pads = this.pads.map((p) => (p.id === padId ? next : p));
+      persistPadToDb(next);
     },
 
     clearAll() {
@@ -740,13 +783,21 @@ export const usePadStore = defineStore("pad", {
       this.viewingDraftN = null;
     },
 
-    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false } = {}) {
+    /**
+     * Open a thread on a passage, or at a point (`insert`, at the character offset `at`: a routine called with nothing
+     * selected, whose output lands as a new paragraph after the one it was called beside). `steps`: a routine from the
+     * library, written into the thread as it opens (Miguel, 2026-12-06).
+     */
+    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false, insert = false, at = null, steps = null } = {}) {
       if (!this.currentPad) return null;
       const now = nowIso();
-      const { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
-        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag,
+      const routine = Array.isArray(steps) ? cleanSteps(steps) : null;
+      if (routine && !routine.length) return null;
+      let { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
+        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag, insert, at,
       }, { now, makeId });
       if (!frame) return null;
+      if (routine) pad = writeStepsIntoOnPad(pad, { threadId: frame.id, steps: routine }, { now, makeId });
       // stay: the move is made and shown beside the page; its thread opens later.
       this._replaceCurrent(stay ? pad : pushSurfaceOnPad(pad, frame.id, { now }));
       return frame;

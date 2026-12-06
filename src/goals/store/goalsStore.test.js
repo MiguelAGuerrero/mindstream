@@ -52,11 +52,11 @@ describe("a goal", () => {
     const g = goals.goals[r.id];
     expect(g).toMatchObject({ aim: "A song for my sister", kind: "make", status: "open", runId: r.runId, answers: { "criterion · done": "it plays end to end", "criterion · limit": "two evenings" } });
     expect(readRoutine(rb.data, g.routineId).words).toBe("Work it out");
-    // Decision 11: what done means first, offering the wizard's answer there; then the questions it raises (Revision 90).
+    // Decision 11: what done means first, offering the wizard's answer there; then the questions it raises (Revision 94).
     const first = goalStep(rb.data, r.runId);
     expect(first.field.name).toBe("criterion · done");
     expect(openLoopsForRunbook(rb.data).some((l) => l.place.run === r.runId)).toBe(false);
-    expect(goals.openLoops[0].next).toMatch(/^At: Say what “A song for my sister” is for/);
+    expect(goals.openLoops[0].next).toMatch(/^At: List what “A song for my sister” must be like/);
     rb.typeValue({ runId: r.runId, item: first.step.itemId, name: first.field.name, text: g.answers["criterion · done"] });
     rb.nextStep({ runId: r.runId });
     expect(goalStep(rb.data, r.runId).field.name).toBe("question · sub");

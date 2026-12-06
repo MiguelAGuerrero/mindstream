@@ -19,7 +19,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const thinkPadInPlaceKey = new PluginKey("thinkPadInPlace");
 
-const EMPTY = Object.freeze({ select: null, pending: [], composing: null, open: new Set() });
+const EMPTY = Object.freeze({ select: null, pending: [], composing: null, open: new Set(), inserts: [] });
 
 /**
  * Which paragraph ids each kind of mark goes on, from the page's state.
@@ -120,18 +120,40 @@ function staged(s, isOpen, { onAction, onToggle }) {
   return box;
 }
 
+// A routine run at a point and not yet resolved (Miguel, 2026-12-06) shows where its result will land: a row after
+// the paragraph it was called beside (at the top when it was called before any). Tapping it opens its thread.
+function insertRow(r, { onAction }) {
+  const btn = el("button", {
+    type: "button", class: `thinkpad-insert-row${r.aside ? " thinkpad-insert-row--aside" : ""}`, contenteditable: "false",
+    "aria-label": `${r.label}: a routine ${r.aside ? "set aside" : "in progress"} here. Open it`,
+  });
+  btn.appendChild(el("span", { class: "thinkpad-insert-row__icon", "aria-hidden": "true" }, "▸"));
+  btn.appendChild(el("span", { class: "thinkpad-insert-row__name" }, r.label));
+  btn.appendChild(el("span", { class: "thinkpad-insert-row__state" }, r.aside ? "set aside" : "in progress"));
+  btn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); onAction?.("open-insert", r.threadId); });
+  return btn;
+}
+
 function build(doc, state, handlers) {
-  const { select, pending, composing, open } = state;
-  if (!select && !pending?.length) return DecorationSet.empty;
+  const { select, pending, composing, open, inserts } = state;
+  if (!select && !pending?.length && !inserts?.length) return DecorationSet.empty;
   const { circles, under, hidden } = inPlaceMarks(state);
   const firstPos = new Map(); // threadId → pos of its first covered paragraph
   const owner = new Map();
   for (const s of pending ?? []) for (const id of s.coveredIds ?? []) if (!owner.has(id)) owner.set(id, s);
   const decos = [];
+  const insertsAfter = new Map(); // paragraph id → routines run after it
+  for (const r of inserts ?? []) insertsAfter.set(r.ideaId ?? "", [...(insertsAfter.get(r.ideaId ?? "") ?? []), r]);
+  for (const r of insertsAfter.get("") ?? []) {
+    decos.push(Decoration.widget(0, () => insertRow(r, handlers), { side: -1, key: `insert-${r.threadId}-${r.aside ? "a" : "o"}`, stopEvent: () => true, ignoreSelection: true }));
+  }
   doc.descendants((node, pos) => {
     if (node.type.name !== "paragraph") return true;
     const id = node.attrs?.id;
     if (!id) return false;
+    for (const r of insertsAfter.get(id) ?? []) {
+      decos.push(Decoration.widget(pos + node.nodeSize, () => insertRow(r, handlers), { side: 1, key: `insert-${r.threadId}-${r.aside ? "a" : "o"}`, stopEvent: () => true, ignoreSelection: true }));
+    }
     const classes = [];
     if (hidden.has(id)) {
       classes.push("thinkpad-synth-hidden");
@@ -178,7 +200,7 @@ export const ThinkPadInPlace = Extension.create({
     return {
       /** (threadId, text) => void — the words of the idea being written. */
       onDraft: null,
-      /** (kind, threadId) => void — compose | aside | thread | unstage. */
+      /** (kind, threadId) => void — compose | aside | thread | unstage | open-insert. */
       onAction: null,
       /** (key) => void — fold or open a waiting synthesis. */
       onToggle: null,

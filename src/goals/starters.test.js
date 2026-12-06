@@ -136,7 +136,7 @@ describe("what ships", () => {
       });
     }
     // Six in the skeletons' parts (Revision 79); four in the general routine and its ways (decision 11: how big, and the
-    // three in Make it, Find it out and Decide it; Revision 91: going deeper and what next became the improvement step).
+    // three in Make it, Find it out and Decide it; Revision 95: going deeper and what next became the improvement step).
     expect(routed).toBe(10);
   });
 

@@ -144,7 +144,7 @@ export function useThinkPadSurface() {
   );
 
   const padListItems = computed(() => {
-    return padStore.padPool.map((pad) => {
+    return padStore.listedPads.map((pad) => {
       const threads = pad.threads ?? [];
       const rootThread = threads.length ? threads[threads.length - 1] : null;
       let leafThread = rootThread;

@@ -40,7 +40,7 @@ export function useThinkPadWelcome({ thinkPad, sessionUi, isDraftFrozen }) {
 
   const recentItems = computed(() => {
     const currentId = currentContext.value?.id;
-    return padStore.padPool
+    return padStore.listedPads
       .filter((pad) => pad.id !== currentId)
       .filter(
         (pad) =>
