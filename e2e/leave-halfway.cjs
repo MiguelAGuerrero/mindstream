@@ -1256,7 +1256,7 @@ const FLOWS = {
     await page.goto(`${BASE}/goals`);
     await tap(page, page.locator(".goals__open", { hasText: "as the question it has to answer" }));
     await step.waitFor({ state: "visible", timeout: 8000 });
-    // Find the real question is five steps (Revision 79); the last one gives the question.
+    // Find the real question is four steps (Revisions 79 and 87); the last one gives the question.
     await walkGoal(page, {
       until: async () => !!(await page.getByRole("button", { name: /Back to/ }).count()),
       answerFor: (w) => (/^List every question/.test(w) ? "which pays\nwhich is respected" : /^Narrow/.test(w) ? "Which certification is worth the money" : "Something about this"),

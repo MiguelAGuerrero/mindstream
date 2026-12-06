@@ -162,10 +162,10 @@ describe("a goal", () => {
     const first = goalStep(rb.data, p.runId);
     expect(first.step.text).toMatch(/“A fitness certification”/);
     expect(partsAt(goals.goals, g.id, v.key)).toMatchObject([{ id: p.id, status: "open", way: "Find the real question" }]);
-    // Walk it: every question the aim raises, then four steps that work one of them into the question to answer.
+    // Walk it: every question the aim raises, then three steps that work one of them into the question to answer.
     rb.typeValue({ runId: p.runId, item: first.step.itemId, name: first.field.name, text: "which pays\nwhich is respected", items: ["which pays", "which is respected"] });
     rb.nextStep({ runId: p.runId });
-    for (const words of ["which pays", "How does each pay back its cost", "choosing one this month", "Which certification is worth the money"]) {
+    for (const words of ["which pays", "choosing one this month", "Which certification is worth the money"]) {
       const at = goalStep(rb.data, p.runId);
       rb.typeValue({ runId: p.runId, item: at.step.itemId, name: at.field.name, text: words });
       rb.nextStep({ runId: p.runId });

@@ -6,9 +6,10 @@
 //   Aim · How · I expect · Doing · Came back · So · Then
 // Goals keeps only the lens (which words go under each label). Pure.
 // ---------------------------------------------------------------------------
-import { outOf, readRoutine, readRun, slotOf } from "../engine/run";
+import { isRef, outOf, readRoutine, readRun, slotOf } from "../engine/run";
 import { nameKey } from "../engine/values";
 import { goalPlan } from "./goalView";
+import { stepText } from "./phrases";
 
 export const SLOTS = Object.freeze(["Aim", "How", "I expect", "Doing", "Came back", "So", "Then"]);
 
@@ -73,12 +74,19 @@ export function unitOutline(data, goal) {
   const routine = readRoutine(data, goal.routineId);
   const items = routine?.items ?? [];
   const given = new Set((routine?.sig?.takes ?? []).map(nameKey));
+  // What each name holds at the top of the run (one value, as a step card says it): the outline reads in the goal's
+  // own words, not "my aim"; a way chosen at a decision is named, not every way it could have been.
+  const values = {};
+  for (const v of run?.values ?? []) if (v.level === 0 && v.items?.length === 1) values[v.name] = v.items;
   let slot = 0;
   return rows.map((r) => {
     const state = ended || r.done ? "done" : r.here ? "here" : "later";
     const gave = state === "done" ? gaveAt(run, r.itemId, given) : "";
-    slot = slotFor(items.find((i) => i.id === r.itemId)) ?? slot;
+    const item = items.find((i) => i.id === r.itemId);
+    slot = slotFor(item) ?? slot;
+    const chosen = slotOf(item) ? Object.entries(values).find(([k]) => nameKey(k) === nameKey(slotOf(item)))?.[1]?.[0] : undefined;
+    const text = chosen ?? (item && !isRef(item) && !slotOf(item) && (item.text ?? item.wait) !== undefined ? stepText(item.text ?? item.wait, values) : r.text);
     const { done: _d, here: _h, ...rest } = r;
-    return { ...rest, state, slot, ...(gave && { gave }) };
+    return { ...rest, text, state, slot, ...(gave && { gave }) };
   });
 }

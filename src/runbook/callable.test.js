@@ -38,19 +38,18 @@ describe("what a step can call", () => {
 
   it("a shipped routine's steps read in plain words: no brace, no typed name, each step taking what an earlier one gave", () => {
     const q = callableRoutines(emptyData()).find((r) => r.label === "Find the real question");
+    // (Revision 87: the questions are asked open where they are listed; no step after rewrites them.)
     expect(q.steps.map((s) => s.prompt)).toEqual([
-      "List every question my aim raises, answering none",
+      "List every question my aim raises, each as a question that starts with how, why, what or which, answering none",
       "Name the one of the smaller questions whose answer my aim most depends on",
-      "Rewrite the key question so that a yes or a no cannot answer it",
-      "Say what the answer to the open form will be used for in my aim",
-      "Narrow the open form to what can be started on this week, keeping the use",
+      "Say what the answer to the key question will be used for in my aim",
+      "Narrow the key question to what can be started on this week, keeping the use",
     ]);
     expect(q.steps.map((s) => [s.gives, s.takes])).toEqual([
       ["The smaller questions", ["given"]],
       ["The key question", [0, "given"]],
-      ["The open form", [1]],
-      ["The use", [2, "given"]],
-      ["My question", [2, 3]],
+      ["The use", [1, "given"]],
+      ["My question", [1, 2]],
     ]);
     for (const r of callableRoutines(emptyData())) {
       for (const s of r.steps) {

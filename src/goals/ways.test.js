@@ -50,6 +50,8 @@ describe("the ways that fit a step", () => {
     const ways = waysAt(d, s.runId);
     // (Not the way the step is in.)
     expect(ways.map((w) => w.name)).not.toContain("Find the real question");
+    // Revision 87: how to raise the questions is there to drill into, never a required part of the step.
+    expect(ways.map((w) => w.name)).toContain("Raise the questions");
     for (const w of ways) expect(["question · sub", "question"]).toContain(w.gives);
   });
 
