@@ -65,16 +65,18 @@ describe("the general routine's steps, under the seven labels", () => {
     const rows = unitOutline(data, goal);
     expect(rows[0]).toMatchObject({ state: "here", slot: 2 });
     expect(rows.every((r) => r.itemId)).toBe(true);
-    // Done and the guess · how big · its run · the guess beside what came of it · what it comes to, what is lacking, what
+    // Done, the questions raised and what they came to, and the guess · how big · its run · the guess beside what came of it · what it comes to, what is lacking, what
     // to change · going deeper, what next.
-    expect(rows.map((r) => SLOTS[r.slot])).toEqual(["I expect", "I expect", "How", "Doing", "Came back", "So", "So", "So", "Then", "Then", "Then", "Then"]);
+    expect(rows.map((r) => SLOTS[r.slot])).toEqual(["I expect", "I expect", "I expect", "I expect", "How", "Doing", "Came back", "So", "So", "So", "Then", "Then", "Then", "Then"]);
   });
 
   it("what a step gave is read back; an ended run is all done", async () => {
-    const { data, goal, rb } = await walked(3);
-    expect(unitOutline(data, goal).slice(0, 3).map((r) => [r.state, r.gave])).toEqual([
+    const { data, goal, rb } = await walked(5);
+    expect(unitOutline(data, goal).slice(0, 5).map((r) => [r.state, r.gave])).toEqual([
       ["done", "answer 0"],
       ["done", "answer 1"],
+      ["done", "answer 2"],
+      ["done", "answer 3"],
       ["done", "Do it"],
     ]);
     expect(rb.endRun({ runId: goal.runId }).ok).toBe(true);

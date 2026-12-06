@@ -11,7 +11,10 @@ import { goalStep } from "./goalView";
 const GATHERS = nameKey("finding · sub");
 const OPENS = /^Find out what each of \{([^}]+)\} comes to, each worked out as a goal of its own/;
 
-/** The split step the run stands on: `{ key, parts }` (the step's place and the smaller aims to work), else null. */
+/**
+ * The split step the run stands on: `{ key, parts }` (the step's place and the smaller aims to work), else null. An
+ * empty list gives no parts: the step is worked over nothing and goes on with nothing, as a call over none does.
+ */
 export function splitAt(data, runId) {
   const v = goalStep(data, runId);
   const run = readRun(data, runId);
@@ -20,5 +23,5 @@ export function splitAt(data, runId) {
   const list = OPENS.exec(String(item?.text ?? ""))?.[1];
   if (!list || !namesIn(item.text).some((n) => n.key === nameKey(list))) return null;
   const parts = (visibleValue(data, run, nameKey(list))?.items ?? []).map((x) => String(x).trim()).filter(Boolean);
-  return parts.length ? { key: v.key, parts: [...new Set(parts)] } : null;
+  return { key: v.key, parts: [...new Set(parts)] };
 }

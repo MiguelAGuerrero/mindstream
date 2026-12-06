@@ -37,6 +37,19 @@ async function tap(page, locator, { at = "center" } = {}) {
     await page.waitForTimeout(250);
     box = await locator.first().boundingBox();
   }
+  {
+    // At the edge it can sit under a sticky bar; a person scrolls it into the open.
+    const covered = await locator.first().evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !hit || !(e === hit || e.contains(hit) || hit.contains(e));
+    });
+    if (covered) {
+      await locator.first().evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(250);
+      box = await locator.first().boundingBox();
+    }
+  }
   const x = at === "start" ? box.x + Math.min(40, box.width / 2) : box.x + box.width / 2;
   const y = at === "start" ? box.y + Math.min(10, box.height / 2) : box.y + box.height / 2;
   await page.touchscreen.tap(x, y);
@@ -987,6 +1000,30 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 90: raising questions is a step of the general routine. Each question raised is a goal of its own, listed
+  // on Home and ended there; walked away from, the goal waits on it; set aside, the goal takes it along.
+  "questions raised are each a goal of its own, listed on Home; walked away from, the goal waits; set aside, it takes them along": async (page) => {
+    await startGoal(page, "Sam's 30th", false, null);
+    const step = page.locator(".goals__step");
+    const box = step.locator("textarea:not(.v-textarea__sizer)").first();
+    await box.fill("It is done when everyone has a date");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    await step.locator(".goals__words", { hasText: /is not known yet/ }).waitFor({ state: "visible", timeout: 8000 });
+    await box.fill("Which weekend is free for everyone?");
+    await tap(page, step.getByRole("button", { name: "Next" }));
+    await step.locator(".goals__words", { hasText: /^Find out what each of/ }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, step.getByRole("button", { name: "Work on the parts" }));
+    await goHome(page);
+    const rows = await pickUp(page);
+    check(rows.length === 2 && rows.some((r) => /Which weekend is free/.test(r) && /^Part of “Sam's 30th”/.test(r)), `the question is not a goal of its own naming the goal: ${JSON.stringify(rows)}`);
+    check(rows.some((r) => /Waiting on 1 part/.test(r)), `the goal does not wait on its question: ${JSON.stringify(rows)}`);
+    await assertEveryRowCanBeEnded(page);
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__list li", { hasText: "Waiting on" }).getByRole("button", { name: "Set aside" }));
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain after the goal was set aside: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   // Decisions 10 and 11: the look back is steps of the general routine; the work it leaves open is worked out by the same
   // routine, each piece a goal of its own.
   "done directly and looked back on: the work still open is worked out by the same routine, each piece a goal of its own, set aside with the goal": async (page) => {
@@ -1106,7 +1143,8 @@ const FLOWS = {
       if (await step.locator(".goals__options").count()) await tap(page, step.locator(".goals__option", { hasText: "Do it" }));
       else if (await step.getByRole("button", { name: /^Begin$/ }).count()) await tap(page, step.getByRole("button", { name: /^Begin$/ }));
       else {
-        await step.locator("textarea:not(.v-textarea__sizer)").first().fill(`answer ${i}`);
+        const asks = /is not known yet/.test(await step.locator(".goals__words").first().innerText());
+        await step.locator("textarea:not(.v-textarea__sizer)").first().fill(asks ? "" : `answer ${i}`);
         await tap(page, step.getByRole("button", { name: "Next" }));
       }
     }
@@ -1973,7 +2011,11 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
     await page.waitForFunction((o) => (document.querySelector(".goals__step .goals__words")?.textContent?.trim() ?? "") !== o, was, { timeout: 8000 });
   };
   await answer("It is done when it is shared", await words());
-  check(/^List, point by point, what working on/.test(await words()), `the guess is not second: ${await words()}`);
+  // Revision 90: the questions it raises come next. None raised: the step that works them out runs over nothing and
+  // goes on by itself, to the guess.
+  check(/^List what about .* is not known yet/.test(await words()), `the questions are not asked after what done means: ${await words()}`);
+  await answer("", await words());
+  check(/^List, point by point, what working on/.test(await words()), `with no questions raised, the guess does not come next: ${await words()}`);
   await answer(guess, await words());
   if (!way) return;
   await toDoIt(page);
@@ -1991,7 +2033,8 @@ async function startGoal(page, aim, way = "I need to make it happen", guess = "I
  */
 // Decision 10: unless a flow says otherwise, the general routine is not taken deeper, and what it comes to is sent up.
 const NOT_DEEPER = /^(Settle it on what came back|Send it up)$/;
-async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90 } = {}) {
+// Revision 90: no questions are raised unless a flow says so (`raise`), so their step runs over nothing.
+async function walkGoal(page, { until, answerFor = () => "Something about this", pick: chosen = (o) => o[0], max = 90, raise = false } = {}) {
   const pick = (o, w) => {
     const p = chosen(o, w);
     return p === o[0] ? o.find((x) => NOT_DEEPER.test(x)) ?? p : p;
@@ -2007,7 +2050,7 @@ async function walkGoal(page, { until, answerFor = () => "Something about this",
       continue;
     }
     const area = step.locator("textarea:not(.v-textarea__sizer)").first();
-    if (await area.count()) await area.fill(answerFor(words, i));
+    if (await area.count()) await area.fill(!raise && /^List what about .* is not known yet/.test(words) ? "" : answerFor(words, i));
     await tap(page, step.getByRole("button", { name: /^(Next|Begin|I’m back|Go through them|Finish)$/ }));
   }
   return await until();

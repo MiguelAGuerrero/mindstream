@@ -185,6 +185,17 @@ const splitParts = computed(() => (split.value ? parts.value.filter((p) => split
 const partsStarted = computed(() => !!split.value && split.value.parts.every((a) => splitParts.value.some((p) => p.aim === a)));
 const partsOpen = computed(() => splitParts.value.filter((p) => p.status === "open").length);
 const cameBackFromParts = computed(() => splitParts.value.filter((p) => p.status === "done" && p.gave).map((p) => p.gave));
+// A list that came back empty is worked over nothing (Revision 90): its step goes on by itself, with nothing.
+function skipEmptySplits(runId) {
+  for (let n = 0; n < 8; n++) {
+    const s = splitAt(rb.data, runId);
+    const v = s && !s.parts.length ? goalStep(rb.data, runId) : null;
+    if (!v) return;
+    rb.typeValue({ runId, item: v.step.itemId, name: v.field.name, text: "", items: [] });
+    if (goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: "", ask: v.step.text });
+    if (!rb.nextStep({ runId })?.ok) return;
+  }
+}
 function startParts() {
   said(goals.startParts({ id: goalId.value }));
 }
@@ -327,11 +338,12 @@ function goOn() {
   if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
   else if (v.form) submitForm();
   else {
-    if (split.value) answer.value = cameBackFromParts.value.length ? cameBackFromParts.value.join("\n") : "Nothing came back";
+    if (split.value) answer.value = split.value.parts.length ? (cameBackFromParts.value.length ? cameBackFromParts.value.join("\n") : "Nothing came back") : "";
     keepAnswer();
     // What was answered here is also kept with the goal, with its question and where it was, to read back later.
     if (v.field && goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: answer.value.trim(), ask: v.step.text });
     said(rb.nextStep({ runId: v.runId }));
+    skipEmptySplits(v.runId);
   }
   // (No notice on finishing: the screen turns to what it gave you.)
   if (readRun(rb.data, v.runId)?.endedAt) return said(goals.finishGoal({ id: goalId.value }));
@@ -463,7 +475,7 @@ const nextLabel = computed(() => {
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
   if (v.step.kind === "wait") return "I’m back";
-  if (split.value) return partsOpen.value ? "Put together now" : "Put together";
+  if (split.value?.parts.length) return partsOpen.value ? "Put together now" : "Put together";
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
@@ -682,8 +694,8 @@ function takeUp(id) {
           />
           <!-- Decision 11: a split's parts, each a goal of its own; started with one tap, each opened or ended there or from Home. -->
           <div v-if="split" class="goals__split">
-            <p class="goals__hint">{{ partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
-            <v-btn v-if="!partsStarted" color="primary" variant="tonal" prepend-icon="mdi-call-split" @click="startParts">Work on the parts</v-btn>
+            <p class="goals__hint">{{ !split.parts.length ? "Nothing to work out: the list it goes through is empty." : partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
+            <v-btn v-if="!partsStarted && split.parts.length" color="primary" variant="tonal" prepend-icon="mdi-call-split" @click="startParts">Work on the parts</v-btn>
           </div>
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
           <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">

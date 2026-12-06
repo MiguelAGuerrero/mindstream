@@ -51,7 +51,8 @@ function walk(rb, goals, id, { choose, say, until = () => false, max = 300 }) {
 }
 
 const SETTLE = { "whether to go deeper": "Settle it on what came back", "what next": "Send it up" };
-const say = (name) => (/^(criterion · done|hypothesis|the gaps|next step|doubt · method|the parts|aim · sub)$/.test(name) ? ["one"] : [`${name} here`]);
+// No questions raised by default: the step that works them out runs over nothing (Revision 90).
+const say = (name) => (name === "question · sub" ? [] : /^(criterion · done|hypothesis|the gaps|next step|doubt · method|the parts|aim · sub)$/.test(name) ? ["one"] : [`${name} here`]);
 
 describe("a goal worked by the general routine", () => {
   it("starts from its aim alone, and asks first what done means, then the guess", async () => {
@@ -79,7 +80,7 @@ describe("a goal worked by the general routine", () => {
     const { rb, goals } = await fresh();
     const r = goals.startGoal({ aim: "Sam's 30th" });
     const parts = { "the parts": ["Pick a place", "Ask the friends"], "aim · sub": ["Pick a place", "Ask the friends"] };
-    const { v } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId) });
+    const { v } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId)?.parts.length });
     expect(v.field.name).toBe("finding · sub");
     // Work on the parts: two goals, each part of this step, each its own row on Home naming the goal; the goal waits.
     const started = goals.startParts({ id: r.id });
@@ -100,11 +101,34 @@ describe("a goal worked by the general routine", () => {
     expect(goals.openLoops.map((l) => l.title)).toEqual(["Sam's 30th"]);
   });
 
+  it("questions raised are each a goal of its own, and what they come to is read by the guess; none raised, none worked", async () => {
+    const { rb, goals } = await fresh();
+    const r = goals.startGoal({ aim: "Sam's 30th" });
+    const { v } = walk(rb, goals, r.id, { choose: (n) => SETTLE[n] ?? "Do it", say: (n) => (n === "question · sub" ? ["Which weekend is free?"] : say(n)), until: (x) => !!splitAt(rb.data, x.runId)?.parts.length });
+    expect(v.step.text).toMatch(/^Find out what each of/);
+    expect(goals.startParts({ id: r.id }).ok).toBe(true);
+    const [q] = partsAt(goals.goals, r.id, v.key);
+    expect(q.aim).toBe("Which weekend is free?");
+    walk(rb, goals, q.id, { choose: (n) => SETTLE[n] ?? "Do it", say: (n) => (n === "claim" ? ["The 14th"] : say(n)) });
+    expect(goals.finishGoal({ id: q.id }).ok).toBe(true);
+    rb.typeValue({ runId: r.runId, item: v.step.itemId, name: v.field.name, text: "The 14th", items: ["The 14th"] });
+    rb.nextStep({ runId: r.runId });
+    const guess = goalStep(rb.data, r.runId);
+    expect(guess.field.name).toBe("hypothesis");
+    expect(guess.step.text).toMatch(/The 14th/);
+    // With no questions, the step that works them out runs over nothing: no parts, nothing on Home but the goal.
+    const other = goals.startGoal({ aim: "Book the room" });
+    const at = walk(rb, goals, other.id, { choose: () => "Do it", say, until: (x) => !!splitAt(rb.data, x.runId) }).v;
+    expect(splitAt(rb.data, other.runId).parts).toEqual([]);
+    expect(partsAt(goals.goals, other.id, at.key)).toEqual([]);
+    await Promise.all([goals.whenSaved(), rb.whenSaved()]);
+  });
+
   it("setting the goal aside sets its open parts aside with it, and Take up brings them back", async () => {
     const { rb, goals } = await fresh();
     const r = goals.startGoal({ aim: "Sam's 30th" });
     const parts = { "the parts": ["Pick a place"], "aim · sub": ["Pick a place"] };
-    walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId) });
+    walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId)?.parts.length });
     goals.startParts({ id: r.id });
     expect(goals.openLoops).toHaveLength(2);
     goals.setAsideGoal({ id: r.id });
