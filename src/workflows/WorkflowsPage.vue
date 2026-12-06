@@ -7,6 +7,7 @@
 //   library everything else: find, open, start, new
 // Start puts the run on and opens it in Focus. Copy and Remove (with Undo) are
 // on the routine. The old workflows were brought in as routines once (useRunbook).
+import { say } from "../runbook/editorWords";
 import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
@@ -55,7 +56,9 @@ function said(r) {
 // Only what was done here: a notice left by another screen (Focus's "Asked Routines…" on the way in) would sit at the top,
 // over the picker's Cancel on a phone.
 const openedAt = Date.now();
-const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice && rb.notice.at >= openedAt ? rb.notice : null));
+// (Revision 91: a value is said in plain words here, in a notice too; the engine's own wording names it in braces.)
+const plain = (n) => ({ ...n, text: String(n.text ?? "").replace(/\{([^{}]+)\}/g, (_, name) => `“${say(name)}”`) });
+const notice = computed(() => (refusal.value ? { text: refusal.value, undo: false } : rb.notice && rb.notice.at >= openedAt ? plain(rb.notice) : null));
 function closeNotice() {
   refusal.value = "";
   rb.dismissNotice();

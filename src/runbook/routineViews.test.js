@@ -175,3 +175,39 @@ describe("what a routine takes and gives", () => {
     expect(row.note).toBe("over {photos}, given above · carries {draft}");
   });
 });
+
+describe("the editor's one vocabulary (Revision 91)", () => {
+  it("a row says its words with no braces, what it gives in plain words, and marks a value nothing gives", () => {
+    const { data, env, photos } = world();
+    let d = beginDraft(declareAll(data), photos, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "addStep", text: "Frame {frame} by {criterion}" } }, env()).data;
+    const frame = readRoutine(draftData(d, photos), photos).items.at(-1).id;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "gives", item: frame, name: "draft" } }, env()).data;
+    const ed = routineEditor(d, photos);
+    const row = ed.rows.find((r) => r.itemId === frame);
+    expect(row.label).toBe("Frame frame by what matters");
+    expect(row.parts.filter((p) => p.kind === "name")).toEqual([
+      { kind: "name", name: "frame", text: "frame", missing: true },
+      { kind: "name", name: "criterion", text: "what matters", missing: true },
+    ]);
+    expect(row.givesLabel).toBe("latest draft");
+    expect(row.says).not.toMatch(/[{}]|gives/);
+    expect(ed.rows.find((r) => r.each).says).toBe("");
+    // What a new step can use, and every value plain words are read back against.
+    expect(ed.uses.map((c) => c.label)).toEqual(expect.arrayContaining(["photos", "latest draft"]));
+    expect(ed.known).toEqual(expect.arrayContaining(["photos", "draft"]));
+    expect(ed.needed).toEqual(["frame", "criterion"]);
+  });
+
+  it("a value given that nothing uses is marked on its row until the routine gives it back", () => {
+    const { data, env, photos } = world();
+    let d = beginDraft(data, photos, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "addStep", text: "How did it feel?" } }, env()).data;
+    const feel = readRoutine(draftData(d, photos), photos).items.at(-1).id;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "gives", item: feel, name: "feeling" } }, env()).data;
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: [], gives: [] } }, env()).data;
+    expect(routineEditor(d, photos).rows.find((r) => r.itemId === feel).unread).toBe(true);
+    d = draftEdit(d, photos, { seq: photos, edit: { kind: "signature", takes: [], gives: ["feeling"] } }, env()).data;
+    expect(routineEditor(d, photos).rows.find((r) => r.itemId === feel).unread).toBe(false);
+  });
+});
