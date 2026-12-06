@@ -604,6 +604,9 @@ const FLOWS = {
     await tap(page, page.getByText("Synthesize").first());
     await page.locator(".thinkpad-sel__circle").first().waitFor({ state: "visible", timeout: 8000 });
     check(await page.locator(".thinkpad-sel__circle").count() === 3, "not every paragraph has a circle to select it");
+    const wider = await page.evaluate(() => [...document.querySelectorAll(".ProseMirror, .ProseMirror p")]
+      .some((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > document.querySelector(".ProseMirror").getBoundingClientRect().right + 1));
+    check(!wider, "selecting makes the document wider than the screen, so it scrolls sideways");
     await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
     check(await page.getByRole("toolbar", { name: "1 selected" }).count() === 1, "the bar does not count the selected paragraph");
     await tap(page, page.getByRole("button", { name: "Stop selecting" }));

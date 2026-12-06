@@ -2495,9 +2495,11 @@ defineExpose({ flushText, dismissSelection });
 .thinkpad-editor :deep(p.thinkpad-sel),
 .thinkpad-editor :deep(p.thinkpad-sel-under) {
   position: relative;
+  /* Inside the text's own width: a negative margin here made the page wider
+     than a phone screen, so it slid sideways and clipped the circles. */
   padding: 8px 8px 8px 40px;
-  margin-left: -8px;
-  margin-right: -8px;
+  box-sizing: border-box;
+  max-width: 100%;
   border-radius: 10px;
   cursor: pointer;
   transition: background-color 120ms ease;
