@@ -71,6 +71,12 @@ const props = defineProps({
   drillThreads: { type: Array, default: () => [] },
   /** The moves on offer at a passage: [{ tag, label, glyph }], each a tag that runs a routine. */
   moves: { type: Array, default: () => [] },
+  /**
+   * A + beside the line being written runs a routine at that point (Miguel, 2026-12-06): its output lands as a new
+   * paragraph after the paragraph the cursor is in. On while writing when there are routines to run; it also puts
+   * "A routine…" on a selected passage.
+   */
+  canInsert: { type: Boolean, default: false },
   /** Candidate spans from parseBlocks — painted as clickable suggestion handles in
    *  cultivate mode. Each entry: { id, start, end, text }. Empty outside cultivate. */
   candidateSpans: { type: Array, default: () => [] },
@@ -83,7 +89,7 @@ const props = defineProps({
   hint: { type: String, default: "" },
 });
 
-const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span", "ungroup-idea", "toggle-unit", "synth-draft", "synth-action", "select-paragraphs"]);
+const emit = defineEmits(["update:text", "update:nodes", "update:title", "extract-step", "drill-span", "hide-span", "reveal-hidden", "focus", "reopen-drill", "tag-span", "reorder-block", "idea-peek", "link-span", "source-span", "open-link", "send-span", "ungroup-idea", "toggle-unit", "synth-draft", "synth-action", "select-paragraphs", "insert-at", "routine-span"]);
 
 const bodyRef = ref(null);
 const marginsRef = ref(null);
@@ -100,6 +106,31 @@ const localTitle = ref(props.title ?? "");
 const tagMoves = computed(() => props.moves.filter((m) => m.tag));
 const titleMode = computed(() => titleDisplayMode(localTitle.value));
 const selectionState = ref(null);
+
+// The + beside the paragraph the cursor is in, while writing: where it sits (px from the top of the page body) and
+// the character offset of the cursor, which says which paragraph a routine called from it lands after.
+const insertCaret = ref(null);
+function updateInsertCaret(view) {
+  if (!props.canInsert || props.readOnly || props.reflectMode || props.selecting || !view || !editorWrapRef.value) {
+    insertCaret.value = null;
+    return;
+  }
+  const { selection } = view.state;
+  if (!selection.empty) { insertCaret.value = null; return; }
+  try {
+    const lineTop = view.coordsAtPos(selection.$from.start()).top;
+    const top = lineTop - editorWrapRef.value.getBoundingClientRect().top;
+    insertCaret.value = { top, at: posToChar(selection.head) };
+  } catch {
+    insertCaret.value = null;
+  }
+}
+function insertHere() {
+  const at = insertCaret.value?.at;
+  if (typeof at !== "number") return;
+  flushText();
+  emit("insert-at", { at });
+}
 const popoverPos = ref({ top: 0, left: 0 });
 // Hover state for annotated spans — shows a small tag picker near the span.
 const hoveredAnnotationId = ref(null);
@@ -484,7 +515,9 @@ const editor = useEditor({
     ThinkPadOutline.configure({ onToggle: (id) => toggleIdea(id) }),
     ThinkPadInPlace.configure({
       onDraft: (threadId, text) => emit("synth-draft", { threadId, text }),
-      onAction: (kind, threadId) => emit("synth-action", { kind, threadId }),
+      onAction: (kind, threadId) => (kind === "open-insert"
+        ? emit("reopen-drill", { threadId })
+        : emit("synth-action", { kind, threadId })),
       onToggle: (key) => toggleIdea(key),
     }),
   ],
@@ -498,6 +531,7 @@ const editor = useEditor({
     currentNodes.value = nodes;
     syncNodeIdsToStore(nodes);
     if (props.readOnly) return;
+    updateInsertCaret(ed.view);
     const text = docJSONToText(json);
     clearTimeout(textDebounceTimer);
     textDebounceTimer = setTimeout(() => {
@@ -507,6 +541,7 @@ const editor = useEditor({
     }, 600);
   },
   onSelectionUpdate({ editor: ed }) {
+    updateInsertCaret(ed.view);
     if (props.selecting) return;
     const { from, to } = ed.state.selection;
     if (from === to) {
@@ -735,6 +770,9 @@ watch(activeBlockIdx, (idx) => {
 });
 
 // Peek panels mount read-only; keep the editor's editable flag in sync if it flips.
+watch(() => [props.canInsert, props.reflectMode, props.readOnly, !!props.selecting], () => {
+  if (editor.value) updateInsertCaret(editor.value.view);
+});
 watch(() => [props.readOnly, !!props.selecting], ([ro, sel]) => {
   // Selecting (Revision 82): commit any edit still waiting, then hold the text
   // still. No update is emitted, so a stale copy cannot land over a move.
@@ -744,9 +782,21 @@ watch(() => [props.readOnly, !!props.selecting], ([ro, sel]) => {
 });
 
 // Selecting and syntheses written in place (Revision 82).
-watch([() => props.selecting, () => (props.reflectMode ? props.pendingSyntheses : []), () => props.composing, openIdeas, editor],
-  ([select, pending, composing, open, ed]) => {
-    ed?.commands.setInPlace({ select, pending, composing, open });
+// Routines run at a point and not yet resolved: shown where their results will land, each opening its thread.
+const openInserts = computed(() => {
+  const byAnn = new Map((props.drillThreads ?? []).map((d) => [d.annotationId, d]));
+  return (props.thinkPad?.annotations ?? [])
+    .filter((a) => a.insert === true && a.resolved !== true)
+    .map((a) => {
+      const d = byAnn.get(a.id);
+      return d && !d.completed ? { threadId: d.threadId, ideaId: a.ideaId ?? null, label: a.stepTitle || "A routine", aside: d.disposition === "parked" } : null;
+    })
+    .filter(Boolean);
+});
+
+watch([() => props.selecting, () => (props.reflectMode ? props.pendingSyntheses : []), () => props.composing, openIdeas, editor, openInserts],
+  ([select, pending, composing, open, ed, inserts]) => {
+    ed?.commands.setInPlace({ select, pending, composing, open, inserts });
   }, { immediate: true, deep: true });
 
 // Seed currentNodes once the editor is ready (useEditor resolves asynchronously).
@@ -976,6 +1026,19 @@ function drillWithMove(m) {
   dismissSelection();
 }
 
+/** Run any routine on the selected passage: the page asks which. */
+function routineOnSelection() {
+  if (!selectionState.value) return;
+  flushText();
+  emit("routine-span", {
+    title: selectionState.value.text,
+    selectionStart: selectionState.value.start,
+    selectionEnd: selectionState.value.end,
+    selectedText: selectionState.value.text,
+  });
+  dismissSelection();
+}
+
 /** Change the stance tag on an existing annotation via the hover picker. */
 function changeAnnotationTag(tag) {
   if (!hoveredAnnotationId.value) return;
@@ -1183,6 +1246,7 @@ defineExpose({ flushText, dismissSelection });
       'thinkpad-panel--card': !embedded,
       'thinkpad-panel--expanded': expanded && !embedded,
       'thinkpad-panel--writing': !reflectMode && !readOnly && !embedded,
+      'thinkpad-panel--inserting': canInsert && !reflectMode && !readOnly,
       'thinkpad-panel--paged': paged,
       'thinkpad-panel--selecting': !!selecting,
     }"
@@ -1293,6 +1357,20 @@ defineExpose({ flushText, dismissSelection });
                 <EditorContent v-if="editor" :editor="editor" class="thinkpad-editor__content" />
               </div>
             </div>
+            <!-- The + beside the line being written: run a routine here (its result lands after this paragraph).
+                 mousedown is held so the editor keeps its cursor while the + is tapped. -->
+            <button
+              v-if="insertCaret"
+              type="button"
+              class="thinkpad-insert"
+              :style="{ top: `${insertCaret.top}px` }"
+              aria-label="Run a routine here"
+              title="Run a routine here"
+              @mousedown.prevent
+              @click="insertHere"
+            >
+              <v-icon icon="mdi-plus" size="18" />
+            </button>
             <IdeaGutter
               v-if="reflectMode && gutterRows.length"
               :rows="gutterRows"
@@ -1374,6 +1452,17 @@ defineExpose({ flushText, dismissSelection });
           </button>
         </div>
         <div class="thinkpad-mini-picker__glyphs">
+          <button
+            v-if="canInsert"
+            type="button"
+            class="thinkpad-tag-btn"
+            title="Work this passage through any routine"
+            aria-label="A routine…"
+            @click="routineOnSelection"
+          >
+            <v-icon icon="mdi-playlist-play" size="16" />
+            <span class="thinkpad-tag-name">A routine…</span>
+          </button>
           <button
             type="button"
             class="thinkpad-tag-btn thinkpad-tag-btn--thread"
@@ -2237,6 +2326,69 @@ defineExpose({ flushText, dismissSelection });
 .thinkpad-editor-wrap {
   position: relative;
   --thinkpad-grid-gap: 10px;
+}
+
+/* A routine run at a point, still open: a row where its result will land. */
+.thinkpad-editor :deep(.thinkpad-insert-row) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 0.8em;
+  padding: 6px 12px;
+  border: 1px dashed rgba(var(--v-theme-primary), 0.45);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: rgb(var(--v-theme-primary));
+  text-align: left;
+  background: rgba(var(--v-theme-primary), 0.05);
+  cursor: pointer;
+}
+.thinkpad-editor :deep(.thinkpad-insert-row__name) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.thinkpad-editor :deep(.thinkpad-insert-row__state) {
+  font-size: 0.8125rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.thinkpad-editor :deep(.thinkpad-insert-row--aside) {
+  border-color: rgba(var(--v-theme-on-surface), 0.25);
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  background: transparent;
+}
+
+/* Room on the right of the text for the + while writing, so it never covers words. */
+.thinkpad-panel--inserting .thinkpad-editor :deep(.ProseMirror) {
+  padding-right: 40px;
+}
+.thinkpad-insert {
+  position: absolute;
+  right: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-top: -6px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.35);
+  border-radius: 50%;
+  color: rgb(var(--v-theme-primary));
+  background: rgb(var(--v-theme-surface));
+  cursor: pointer;
+}
+.thinkpad-insert::after {
+  /* A 44px target around the 36px circle. */
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .thinkpad-editor-wrap--with-gutter {

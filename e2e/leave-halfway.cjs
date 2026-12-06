@@ -582,6 +582,96 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Miguel, 2026-12-06: a + beside the line being written runs any routine that is writing only, at that point. It
+  // opens as a thread; Resolve writes its output as a new paragraph after the one the + was beside. A selected passage
+  // gets the same list. Closing the list starts nothing; left halfway, it can be ended from Home and found after a reload.
+  "a routine run at a point from the + while writing: closing the list starts nothing, left halfway it ends from Home, and resolved it lands after its paragraph": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Insert check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("My sleep has been bad for weeks.");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("I stay up late on my phone.");
+    await tap(page, page.locator(".ProseMirror p").first());
+    const plus = page.getByRole("button", { name: "Run a routine here" });
+    const box = await plus.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.width >= 36, `the + is not on the screen: ${JSON.stringify(box)}`);
+    // Open the list and close it: nothing was started.
+    await tap(page, plus);
+    const sheet = page.locator(".routine-sheet");
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    const names = await sheet.locator(".routine-sheet__name").allInnerTexts();
+    for (const name of ["Clarify the problem", "Find the weak spots"]) check(names.includes(name), `"${name}" is not offered at the +: ${JSON.stringify(names)}`);
+    for (const name of ["Read it", "Make something"]) check(!names.includes(name), `"${name}" (work beyond writing) is offered at the +`);
+    await tap(page, sheet.getByRole("button", { name: "Close", exact: true }));
+    await page.waitForTimeout(400);
+    check(!(await sheet.isVisible().catch(() => false)), "Close left the list of routines open");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `closing the list started something: ${JSON.stringify(await pickUp(page))}`);
+    // Start one and walk away halfway.
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Insert check").first());
+    await tap(page, page.locator(".ProseMirror p").first());
+    await tap(page, page.getByRole("button", { name: "Run a routine here" }));
+    await sheet.locator("input").fill("clarify");
+    await tap(page, sheet.locator(".routine-sheet__row").first());
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    const now = await view.locator(".pipe__now").innerText();
+    check(/problem/i.test(now), `the routine chosen is not running in the thread opened: ${now}`);
+    await view.locator("textarea").fill("Bad sleep for weeks");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the routine's thread on Pick up, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    // After a reload it is found again from Home, and finished it lands after the paragraph the + was beside.
+    await page.reload();
+    await goHome(page);
+    await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    for (let i = 0; i < 12; i++) {
+      const next = view.getByRole("button", { name: /^(Next|Finish)$/ });
+      if (!(await view.locator("textarea").count()) || !(await next.count())) break;
+      await view.locator("textarea").first().fill(`Answer ${i + 2}`);
+      await tap(page, next);
+    }
+    await tap(page, page.getByRole("button", { name: /Resolve/ }));
+    await page.waitForTimeout(800);
+    const paras = await page.locator(".ProseMirror p").allInnerTexts();
+    check(paras.length === 3 && paras[0].startsWith("My sleep") && paras[2].startsWith("I stay up") && /^Answer/.test(paras[1]), `the result did not land after its paragraph: ${JSON.stringify(paras)}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `a resolved routine is still on Pick up: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "any routine on a selected passage: the list opens from the passage, closing it starts nothing, and a routine started there ends from Home": async (page) => {
+    await padInReflect(page, ["Overload is what holds me back most."]);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    const open = page.locator(".thinkpad-mini-picker").getByRole("button", { name: "A routine…", exact: true });
+    const box = await open.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390, `"A routine…" is not on the screen at a passage: ${JSON.stringify(box)}`);
+    await tap(page, open);
+    const sheet = page.locator(".routine-sheet");
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheet.getByRole("button", { name: "Close", exact: true }));
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `closing the list started something: ${JSON.stringify(await pickUp(page))}`);
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "A routine…", exact: true }));
+    await sheet.locator("input").fill("weak");
+    await tap(page, sheet.locator(".routine-sheet__row").first());
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    const now = await view.locator(".pipe__now").innerText();
+    check(now.includes("Overload"), `the routine does not start from the passage: ${now}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });

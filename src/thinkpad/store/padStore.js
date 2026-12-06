@@ -783,13 +783,21 @@ export const usePadStore = defineStore("pad", {
       this.viewingDraftN = null;
     },
 
-    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false } = {}) {
+    /**
+     * Open a thread on a passage, or at a point (`insert`, at the character offset `at`: a routine called with nothing
+     * selected, whose output lands as a new paragraph after the one it was called beside). `steps`: a routine from the
+     * library, written into the thread as it opens (Miguel, 2026-12-06).
+     */
+    drillIntoSpan({ parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "", move = "", writeBack = "replace", tag = null, stay = false, insert = false, at = null, steps = null } = {}) {
       if (!this.currentPad) return null;
       const now = nowIso();
-      const { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
-        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag,
+      const routine = Array.isArray(steps) ? cleanSteps(steps) : null;
+      if (routine && !routine.length) return null;
+      let { pad, frame } = drillIntoSpanOnPad(this.currentPad, {
+        parentThreadId, title, selectionStart, selectionEnd, selectedText, move, writeBack, tag, insert, at,
       }, { now, makeId });
       if (!frame) return null;
+      if (routine) pad = writeStepsIntoOnPad(pad, { threadId: frame.id, steps: routine }, { now, makeId });
       // stay: the move is made and shown beside the page; its thread opens later.
       this._replaceCurrent(stay ? pad : pushSurfaceOnPad(pad, frame.id, { now }));
       return frame;

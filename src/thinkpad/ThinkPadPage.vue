@@ -13,6 +13,7 @@ import SelectionBar from "./components/SelectionBar.vue";
 import SynthesisPicks from "./components/SynthesisPicks.vue";
 import { isShippedMove } from "./domain/tagShortcuts";
 import PipeSteps from "../views/PipeSteps.vue";
+import RoutinePickerSheet from "./components/RoutinePickerSheet.vue";
 import { useRunbook } from "../runbook/useRunbook";
 import { callableRoutines } from "../runbook/callable";
 import LinkDialogs from "./dialogs/LinkDialogs.vue";
@@ -237,6 +238,29 @@ const showRoutineOffer = computed(() => (
   !surface.isAtRoot && !padStore.routineHere && !padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView
   && !(padStore.viewPad?.text ?? "").trim() && (keptRoutines.value.length > 0 || workflowSlot.canUseWorkflow.value)
 ));
+
+// A routine run in line (Miguel, 2026-12-06): from the + beside the line being written (its output lands after that
+// paragraph) or on a selected passage (its output resolves onto the passage). Every routine that is writing only.
+// The sheet asks which; closing it starts nothing. Choosing one opens its thread, ended as any thread is.
+const routineAsk = ref(null); // { insert: true, at } | { span }
+const routineAskOpen = computed({
+  get: () => !!routineAsk.value,
+  set: (v) => { if (!v) routineAsk.value = null; },
+});
+function onInsertAt({ at }) {
+  routineAsk.value = { insert: true, at };
+}
+function onRoutineSpan(span) {
+  routineAsk.value = { span };
+}
+function onRoutinePicked(r) {
+  const ask = routineAsk.value;
+  routineAsk.value = null;
+  if (!ask || !r?.steps?.length) return;
+  const parentThreadId = padStore.surfaceHead;
+  if (ask.insert) padStore.drillIntoSpan({ parentThreadId, title: r.label, insert: true, at: ask.at, steps: r.steps });
+  else padStore.drillIntoSpan({ parentThreadId, ...ask.span, steps: r.steps });
+}
 
 // In Reflect, the moves of this level show as comment-style cards: beside the
 // page on desktop, in a bottom sheet on phones (which have no margin).
@@ -780,6 +804,9 @@ function saveRename() {
                     :reflect-mode="reflect.isDraftFrozen && !padStore.isDraftHistoryView"
                     :thread-menu="!moveCardsOn"
                     :moves="padStore.moves"
+                    :can-insert="callable.length > 0"
+                    @insert-at="onInsertAt"
+                    @routine-span="onRoutineSpan"
                     :selecting="selecting"
                     :pending-syntheses="padStore.pendingSynthesesHere"
                     :composing="composingId"
@@ -1016,6 +1043,13 @@ function saveRename() {
         </template>
       </v-snackbar>
 
+      <RoutinePickerSheet
+        v-model="routineAskOpen"
+        :routines="callable"
+        :heading="routineAsk?.insert ? 'Run a routine here' : 'Work this passage through a routine'"
+        :note="routineAsk?.insert ? 'It opens as a thread. When you resolve it, its result is written after this paragraph.' : 'It opens as a thread. When you resolve it, its result takes the passage\'s place.'"
+        @pick="onRoutinePicked"
+      />
       <SelectionBar
         v-if="selectionBar"
         :label="selectionBar.label"
