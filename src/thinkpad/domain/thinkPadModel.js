@@ -2401,12 +2401,20 @@ export function passRoutineStep(pad, { threadId, index, answer } = {}, { now, ma
  * span when it resolves, so what the call gives is the step's answer, which the person then passes. Returns
  * `{ pad, frame }`; the same pad and no frame when the step is not the open one, is a choice, or has nothing to work on.
  */
-export function callFromStep(pad, { threadId, index, steps = null } = {}, { now, makeId } = {}) {
+export function callFromStep(pad, { threadId, index, steps: asked = null, own = false } = {}, { now, makeId } = {}) {
   const none = { pad, frame: null };
   const at = routineAt(pad, threadId);
   const step = at?.pipe?.matched ? at.pipe.steps[index] : null;
-  if (!step || step.state !== "open" || step.options.length || step.call) return none;
-  const seed = (step.answer || step.takes.map((t) => t.text.trim()).filter(Boolean).join("\n\n")).trim();
+  if (!step || step.state !== "open" || step.call) return none;
+  // `own`: the step's own breakdown (the practice behind it, as steps). Where the step is a choice, the breakdown's
+  // choosing step chooses from the same things, so what it gives is one of them. Any other call is not for a choice.
+  const how = own ? at.routine.steps[index]?.how : null;
+  if (own && !how?.length) return none;
+  if (step.options.length && !own) return none;
+  const steps = own
+    ? how.map(({ optionsFrom, ...s }) => (optionsFrom === "caller" ? { ...s, ...(step.options.length && { choices: step.options }) } : { ...s, ...(optionsFrom != null && { optionsFrom }) }))
+    : asked;
+  const seed = ((step.options.length ? "" : step.answer) || step.takes.map((t) => t.text.trim()).filter(Boolean).join("\n\n")).trim();
   if (!seed) return none;
   const routine = findThreadById(pad, threadId).routine;
   let next = step.answer === seed ? pad : setPadText(pad, { padLocator: threadId, text: setAnswer(padForThread(pad, threadId).text ?? "", routine.steps, index, seed) }, { now, makeId });

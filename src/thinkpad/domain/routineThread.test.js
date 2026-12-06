@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createPad, setPadText, padForThread, enterReflect, drillIntoSpan, writeStepsInto, addPendingSlot, applySlot,
-  routineAt, setThreadView, setRoutineAnswer, passRoutineStep, callFromStep, resolveThreadIntoParent, openItems, discardThread,
+  routineAt, setThreadView, setRoutineAnswer, passRoutineStep, callFromStep, resolveThreadIntoParent, openItems, discardThread, setAsideThread,
 } from "./thinkPadModel";
 import { buildPadSnapshot, normalizePad } from "./padPersistenceMapper";
 import { makeTestEnv } from "./__testkit__";
@@ -236,6 +236,86 @@ describe("a step calls a routine or a thread to do its work", () => {
     expect(callFromStep(pad, { threadId: thread.id, index: 0 }, env).frame).toBe(null);
     const made = callFromStep(pad, { threadId: thread.id, index: 1 }, env);
     expect(callFromStep(made.pad, { threadId: thread.id, index: 1 }, env).frame).toBe(null);
+  });
+
+  // Miguel, 2026-12-05: a step is an abstraction answered as it stands, with the practice behind it there to drill
+  // into: "I will drill down when I need that extra guidance", never as a required rhythm.
+  describe("a step's own breakdown", () => {
+    const withHow = [
+      { prompt: "List every question it raises, one to a line", gives: "The questions", takes: ["given"], how: [
+        { prompt: "Name its parts, one to a line", gives: "The parts", takes: ["given"] },
+        { prompt: "Write what is not known about each as a question, one to a line", gives: "The questions", takes: [0] },
+      ] },
+      { prompt: "Name the one it most depends on", gives: "The key question", takes: ["given", 0], optionsFrom: 0, how: [
+        { prompt: "Say what else each would settle", gives: "What each settles", takes: ["given"] },
+        { prompt: "Name the one that settles the most", gives: "The key question", takes: [0], optionsFrom: "caller" },
+      ] },
+      { prompt: "Say what its answer is for", gives: "The use", takes: [1] },
+    ];
+    const begin = (env) => {
+      let { pad, thread } = withThread(env);
+      pad = writeStepsInto(pad, { threadId: thread.id, steps: withHow }, env);
+      return { pad, thread };
+    };
+
+    it("is never required: the step is answered as it stands, and says it has a breakdown to drill into", () => {
+      const env = makeTestEnv();
+      let { pad, thread } = begin(env);
+      expect(routineAt(pad, thread.id).pipe.steps.map((s) => s.how)).toEqual([true, true, false]);
+      pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "How much is too much?\nWhy now?" }, env);
+      expect(routineAt(pad, thread.id).pipe.at).toBe(1);
+      expect(openItems(pad, thread.id)).toEqual([]);
+    });
+
+    it("drilled into, its steps run in a thread on what the step works on, and what they give is the step's answer", () => {
+      const env = makeTestEnv();
+      const { pad, thread } = begin(env);
+      const made = callFromStep(pad, { threadId: thread.id, index: 0, own: true }, env);
+      const child = routineAt(made.pad, made.frame.id);
+      expect(child.given).toBe("Overload");
+      expect(child.pipe.steps.map((s) => s.prompt)).toEqual(withHow[0].how.map((h) => h.prompt));
+      let next = passRoutineStep(made.pad, { threadId: made.frame.id, index: 0, answer: "the load\nthe timing" }, env);
+      next = passRoutineStep(next, { threadId: made.frame.id, index: 1, answer: "How much is too much?\nWhy now?" }, env);
+      next = resolveThreadIntoParent(next, { threadId: made.frame.id, result: routineAt(next, made.frame.id).result }, env).pad;
+      const step = routineAt(next, thread.id).pipe.steps[0];
+      expect(step).toMatchObject({ state: "open", answer: "How much is too much?\nWhy now?" });
+      expect(step.call).toBeUndefined();
+    });
+
+    it("a choice is still that choice: its breakdown ends by choosing from the same things", () => {
+      const env = makeTestEnv();
+      let { pad, thread } = begin(env);
+      pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "How much is too much?\nWhy now?" }, env);
+      expect(routineAt(pad, thread.id).pipe.steps[1].options).toEqual(["How much is too much?", "Why now?"]);
+      // Any other call is not for a choice; its own breakdown is.
+      expect(callFromStep(pad, { threadId: thread.id, index: 1 }, env).frame).toBe(null);
+      const made = callFromStep(pad, { threadId: thread.id, index: 1, own: true }, env);
+      expect(made.frame).toBeTruthy();
+      let next = passRoutineStep(made.pad, { threadId: made.frame.id, index: 0, answer: "The first settles the second." }, env);
+      const last = routineAt(next, made.frame.id).pipe.steps[1];
+      expect(last.options).toEqual(["How much is too much?", "Why now?"]);
+      next = passRoutineStep(next, { threadId: made.frame.id, index: 1, answer: "Why now?" }, env);
+      next = resolveThreadIntoParent(next, { threadId: made.frame.id, result: routineAt(next, made.frame.id).result }, env).pad;
+      expect(routineAt(next, thread.id).pipe.steps[1]).toMatchObject({ state: "open", answer: "Why now?" });
+      // Kept across a save, breakdowns and all.
+      const saved = normalizePad(buildPadSnapshot(next));
+      expect(routineAt(saved, thread.id).pipe.steps.map((s) => s.how)).toEqual([true, true, false]);
+    });
+
+    it("is refused for a step with no breakdown, and set aside it leaves the step unanswered", () => {
+      const env = makeTestEnv();
+      let { pad, thread } = begin(env);
+      const made = callFromStep(pad, { threadId: thread.id, index: 0, own: true }, env);
+      // Left as it is, it is an open thread of the routine's (listed, and ended from there); set aside, the step is free again.
+      expect(openItems(made.pad, thread.id).length).toBe(1);
+      const left = setAsideThread(made.pad, { threadId: made.frame.id }, env);
+      const step = routineAt(left, thread.id).pipe.steps[0];
+      expect(step).toMatchObject({ state: "open", answer: "" });
+      expect(step.call).toBeUndefined();
+      pad = passRoutineStep(pad, { threadId: thread.id, index: 0, answer: "A?\nB?" }, env);
+      pad = passRoutineStep(pad, { threadId: thread.id, index: 1, answer: "A?" }, env);
+      expect(callFromStep(pad, { threadId: thread.id, index: 2, own: true }, env).frame).toBe(null);
+    });
   });
 
   it("keeps the answers that stood through a change across a save", () => {

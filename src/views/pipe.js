@@ -55,6 +55,8 @@ export function linesOf(answer) {
 export function optionsOf(routine, index, answers) {
   const step = stepsOf(routine)[index];
   if (Array.isArray(step?.options) && step.options.length) return step.options;
+  // (In a breakdown: what the step it breaks down chooses from, set when it was called.)
+  if (Array.isArray(step?.choices) && step.choices.length) return step.choices;
   const from = step?.optionsFrom;
   if (Number.isInteger(from) && from >= 0 && from < index) return linesOf(answers?.[from]);
   return [];
@@ -112,6 +114,8 @@ export function pipeState(routine, { text = "", given = "", givenLabel = "The pa
       : { label: givesName(steps[t]), text: read.answers[t] ?? "" })),
     last: index === steps.length - 1,
     options: optionsOf(routine, index, read.answers),
+    // The step has a breakdown of its own: it can be answered as it is, or worked through those steps.
+    how: Array.isArray(step.how) && step.how.length > 0,
   }));
   const finished = done >= steps.length;
   return { matched: true, at: done, finished, steps: out, result: finished ? (read.answers[steps.length - 1] ?? "") : "" };

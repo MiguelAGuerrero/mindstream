@@ -18,8 +18,9 @@ const props = defineProps({
 });
 const emit = defineEmits(["draft", "pass", "text", "call", "open-call"]);
 // A step can call out when there is something to work on: what it has written so far, else what it takes.
-const canCall = (step) => step.state === "open" && !step.options.length && !step.call
-  && !!((drafts[step.index] ?? "").trim() || step.takes.some((t) => (t.text ?? "").trim()));
+// A choice can only be worked through its own breakdown, which ends on the same choice.
+const canCall = (step) => step.state === "open" && !step.call && (step.how || !step.options.length)
+  && !!((!step.options.length && (drafts[step.index] ?? "").trim()) || step.takes.some((t) => (t.text ?? "").trim()));
 
 // The list of library routines, open under one step at a time, and what is typed to narrow it.
 const picking = ref(null);
@@ -140,6 +141,15 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
         <div v-if="canCall(step)" class="pipe__calls" role="group" aria-label="Work this step through a routine">
           <span class="pipe__label">Or work this step through</span>
           <div class="pipe__call-choices">
+            <!-- The step's own breakdown: the practice behind it, one step at a time. Never required. -->
+            <button
+              v-if="step.how"
+              type="button"
+              class="pipe__btn pipe__btn--quiet"
+              title="The practice behind this step, one step at a time. What it gives becomes this step's answer."
+              @click="emit('call', { index: step.index, own: true })"
+            >Step by step</button>
+            <template v-if="!step.options.length">
             <button v-for="c in calls" :key="c.id" type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: c.id })">{{ c.label }}</button>
             <button
               v-if="routines.length"
@@ -149,6 +159,7 @@ const takesLine = (step) => step.takes.map((t) => t.label).join(", and ");
               @click="togglePick(step)"
             >A routine…</button>
             <button type="button" class="pipe__btn pipe__btn--quiet" @click="emit('call', { index: step.index, move: null })">A thread</button>
+            </template>
           </div>
           <!-- The library, listed here: a routine that is writing from start to finish. One tap starts it. -->
           <div v-if="picking === step.index" class="pipe__pick" role="group" aria-label="Routines from the library">

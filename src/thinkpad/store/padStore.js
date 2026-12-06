@@ -565,13 +565,14 @@ export const usePadStore = defineStore("pad", {
      * do its work: a thread opens on the step's answer (or on what it works on), and what it resolves to becomes that
      * answer. Returns the thread, or null.
      */
-    callFromStep({ index, move = null, steps: given = null } = {}) {
+    callFromStep({ index, move = null, steps: given = null, own = false } = {}) {
       if (!this.currentPad) return null;
       const threadId = this.surfaceHead;
-      const steps = move ? moveSteps(this.tagShortcuts, move) : Array.isArray(given) ? cleanSteps(given) : null;
-      if ((move || given) && !steps.length) return null;
+      // (`own`: the step's own breakdown, kept with the step.)
+      const steps = own ? null : move ? moveSteps(this.tagShortcuts, move) : Array.isArray(given) ? cleanSteps(given) : null;
+      if (!own && (move || given) && !steps.length) return null;
       const now = nowIso();
-      const { pad, frame } = callFromStepOnPad(this.currentPad, { threadId, index, steps }, { now, makeId });
+      const { pad, frame } = callFromStepOnPad(this.currentPad, { threadId, index, steps, own }, { now, makeId });
       if (!frame) return null;
       this._replaceCurrent(pushSurfaceOnPad(pad, frame.id, { now }));
       return frame;

@@ -97,4 +97,35 @@ describe("moves that tag nothing (Revision 79)", () => {
       expect(new Set(r.steps.map((s) => s.gives)).size).toBe(r.steps.length);
     }
   });
+
+  // Miguel, 2026-12-05: "the procedure itself should encode that methodology ... at various levels of granularity",
+  // and "if it can't recursively break down ... there's a problem". A step is answered as it stands, or drilled into.
+  it("every step has the practice behind it written out as steps of its own, ending on the same thing by the same name", () => {
+    for (const r of [...SHIPPED_ROUTINES, SHIPPED_MOVES.question]) {
+      for (const step of moveSteps(withShippedMoves({}), r.id ?? "question")) {
+        const where = `${r.label}: ${step.prompt}`;
+        expect(step.how?.length, where).toBeGreaterThan(1);
+        expect(step.how[0].takes, where).toEqual(["given"]);
+        expect(step.how.at(-1).gives, where).toBe(step.gives);
+        step.how.forEach((h, i) => {
+          expect(h.gives, where).toBeTruthy();
+          expect(h.prompt, where).toMatch(/^[A-Z][a-z]+ /);
+          expect(h.prompt, where).not.toMatch(/optional|if any|\bI\b|\?$/i);
+          for (const t of h.takes) expect(t === "given" || t < i, where).toBe(true);
+        });
+        expect(new Set(step.how.map((h) => h.gives)).size, where).toBe(step.how.length);
+        // A choice is still that choice, made last, from the same things.
+        const chosen = !!step.options?.length || step.optionsFrom != null;
+        expect(step.how.at(-1).optionsFrom === "caller", where).toBe(chosen);
+      }
+    }
+  });
+
+  // Revision 87: a step makes its output in the form what reads it needs; no later step repairs it.
+  it("Find the question asks for open questions from the start, and no step rewrites an earlier answer into shape", () => {
+    const steps = moveSteps(withShippedMoves({}), "find-question");
+    expect(steps.map((s) => s.gives)).toEqual(["The questions", "The key question", "The use", "The question"]);
+    expect(steps[0].prompt).toMatch(/each beginning with how, why, what or which/);
+    expect(steps.map((s) => s.prompt).join(" ")).not.toMatch(/a yes or a no/);
+  });
 });
