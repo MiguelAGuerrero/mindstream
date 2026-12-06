@@ -1,6 +1,6 @@
-// Decision 10: the general routine is a routine. A goal is worked by `goal-investigate` — a guess, a way of going about
-// it, a review of what came back, the work still open worked out by the same routine, then what next — walked by the
-// same step card as any routine. Here a real goal is driven through it, one level deeper on the work still open.
+// Decisions 10 and 11: the general routine is a routine, enough on its own to break any aim down. A goal is worked by
+// `goal-investigate`: what done means, a guess, then done directly or split into parts (each a goal of its own, worked by
+// the same routine) and put together, a look back, then what next. Here real goals are driven through it.
 import { describe, expect, it } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { createPinia, setActivePinia } from "pinia";
@@ -8,6 +8,8 @@ import { useGoalsStore } from "./store/goalsStore";
 import { useRunbookStore } from "../runbook/store/runbookStore";
 import { readRoutine, readRun } from "../engine/run";
 import { goalStep } from "./goalView";
+import { splitAt } from "./split";
+import { partsAt } from "./goalModel";
 
 async function fresh() {
   globalThis.indexedDB = new IDBFactory();
@@ -48,52 +50,73 @@ function walk(rb, goals, id, { choose, say, until = () => false, max = 300 }) {
   throw new Error("the run went on too long");
 }
 
+const SETTLE = { "whether to go deeper": "Settle it on what came back", "what next": "Send it up" };
+const say = (name) => (/^(criterion · done|hypothesis|the gaps|next step|doubt · method|the parts|aim · sub)$/.test(name) ? ["one"] : [`${name} here`]);
+
 describe("a goal worked by the general routine", () => {
-  it("starts from its aim, asks the guess first, and takes the way from what is in the way right now", async () => {
+  it("starts from its aim alone, and asks first what done means, then the guess", async () => {
     const { rb, goals } = await fresh();
-    const r = goals.startGoal({ aim: "Sam's 30th", kind: "decide" });
+    const r = goals.startGoal({ aim: "Sam's 30th" });
     expect(r.ok).toBe(true);
+    expect(goals.goals[r.id].kind).toBe("work");
     expect(readRoutine(rb.data, r.routineId).words).toBe("Work it out");
     const v = goalStep(rb.data, r.runId);
-    expect(v.field.name).toBe("hypothesis");
-    expect(v.step.text).toMatch(/^State what working on “Sam's 30th” will come to/);
-    expect(goals.goals[r.id].answers["the way"]).toBe("Decide it");
+    expect(v.field.name).toBe("criterion · done");
+    expect(v.step.text).toMatch(/^Say what “Sam's 30th” is for/);
   });
 
-  it("is the same routine at every depth: the work a review leaves open is worked out by it, and what it comes to goes up", async () => {
+  it("done directly: one step says what came of it, and the look back weighs it against the guess", async () => {
     const { rb, goals } = await fresh();
-    const r = goals.startGoal({ aim: "Sam's 30th", kind: "decide" });
-    const picks = {
-      "the way": (o) => "Decide it",
-      "the review": (o) => "Plus and delta",
-      "whether to go deeper": (o, depth) => (depth <= 1 ? "Work out what is still open" : "Settle it on what came back"),
-      "what next": () => "Send it up",
-    };
-    const choose = (name, options, depth) => (picks[name] ? picks[name](options, depth) : options[0]);
-    const say = (name, v) => {
-      if (name === "next step") return v.crumbs.length <= 2 ? ["Book the room"] : ["Nothing"];
-      if (name === "claim") return [`A claim at ${v.crumbs.length}`];
-      if (/^(option|the first options|the ways|counterpoint|example|the pluses|the deltas|doubt · method|question · sub)/.test(name)) return ["one", "two"];
-      return [`${name} here`];
-    };
-    const { seen } = walk(rb, goals, r.id, { choose, say });
-    // Reviewed and asked what next at the top and again inside, for "Book the room".
-    const at = (name) => seen.filter(([n]) => n === name).map(([, p, d]) => [p, d]);
-    expect(at("whether to go deeper")[0]).toEqual(["Work out what is still open", 1]);
-    expect(at("whether to go deeper").some(([, d]) => d > 1)).toBe(true);
-    expect(at("the review").length).toBeGreaterThanOrEqual(2);
-    expect(at("what next").length).toBeGreaterThanOrEqual(2);
+    const r = goals.startGoal({ aim: "Book the room" });
+    const { seen } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Do it", say });
+    expect(seen.map(([n, p]) => [n, p])).toEqual([["how big", "Do it"], ["whether to go deeper", "Settle it on what came back"], ["what next", "Send it up"]]);
     expect(readRun(rb.data, r.runId).endedAt).toBeTruthy();
     expect(goals.finishGoal({ id: r.id }).ok).toBe(true);
-    const outs = goals.goals[r.id].outputs.map((o) => o.type);
-    expect(outs).toContain("claim");
-    expect(outs).toContain("doubt · method");
+    expect(goals.goals[r.id].outputs.map((o) => o.type)).toContain("claim");
+  });
+
+  it("split: each part is a goal of its own, worked by the same routine; what each comes to is put together", async () => {
+    const { rb, goals } = await fresh();
+    const r = goals.startGoal({ aim: "Sam's 30th" });
+    const parts = { "the parts": ["Pick a place", "Ask the friends"], "aim · sub": ["Pick a place", "Ask the friends"] };
+    const { v } = walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId) });
+    expect(v.field.name).toBe("finding · sub");
+    // Work on the parts: two goals, each part of this step, each its own row on Home naming the goal; the goal waits.
+    const started = goals.startParts({ id: r.id });
+    expect(started.ok).toBe(true);
+    expect(goals.startParts({ id: r.id }).ok).toBe(false);
+    const ps = partsAt(goals.goals, r.id, v.key);
+    expect(ps.map((p) => p.aim)).toEqual(["Pick a place", "Ask the friends"]);
+    expect(goals.openLoops.map((l) => l.title)).toEqual(expect.arrayContaining(["Sam's 30th", "Pick a place", "Ask the friends"]));
+    expect(goals.openLoops.find((l) => l.title === "Pick a place").next).toMatch(/^Part of “Sam's 30th”/);
+    expect(goals.openLoops.find((l) => l.title === "Sam's 30th").next).toBe("Waiting on 2 parts");
+    // Each part is worked out by the same routine, done directly; one finishes, one is set aside.
+    const first = goals.goals[ps[0].id];
+    expect(readRoutine(rb.data, first.routineId).words).toBe("Work it out");
+    walk(rb, goals, first.id, { choose: (n, o) => SETTLE[n] ?? "Do it", say: (n) => (n === "claim" ? ["The garden room"] : say(n)) });
+    expect(goals.finishGoal({ id: first.id }).ok).toBe(true);
+    expect(goals.setAsideGoal({ id: ps[1].id }).ok).toBe(true);
+    expect(partsAt(goals.goals, r.id, v.key).map((p) => [p.status, p.gave])).toEqual([["done", "The garden room"], ["aside", ""]]);
+    expect(goals.openLoops.map((l) => l.title)).toEqual(["Sam's 30th"]);
+  });
+
+  it("setting the goal aside sets its open parts aside with it, and Take up brings them back", async () => {
+    const { rb, goals } = await fresh();
+    const r = goals.startGoal({ aim: "Sam's 30th" });
+    const parts = { "the parts": ["Pick a place"], "aim · sub": ["Pick a place"] };
+    walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Split it", say: (n) => parts[n] ?? say(n), until: (x) => !!splitAt(rb.data, x.runId) });
+    goals.startParts({ id: r.id });
+    expect(goals.openLoops).toHaveLength(2);
+    goals.setAsideGoal({ id: r.id });
+    expect(goals.openLoops).toHaveLength(0);
+    goals.takeUpGoal({ id: r.id });
+    expect(goals.openLoops).toHaveLength(2);
   });
 
   it("left halfway, it is one row on Home, which ends it", async () => {
     const { rb, goals } = await fresh();
-    const r = goals.startGoal({ aim: "A short story", kind: "make" });
-    walk(rb, goals, r.id, { choose: (n, o) => (n === "the way" ? "Make it" : o[0]), say: () => ["x"], until: (v) => v.crumbs.length > 2 });
+    const r = goals.startGoal({ aim: "A short story" });
+    walk(rb, goals, r.id, { choose: (n, o) => SETTLE[n] ?? "Do it", say, until: (v) => v.field?.name === "finding" });
     expect(goals.openLoops).toHaveLength(1);
     expect(goals.openLoops[0].end.action).toBe("setAsideGoal");
     goals.setAsideGoal({ id: r.id });
