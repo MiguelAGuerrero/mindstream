@@ -93,6 +93,38 @@ const plainWords = (s) => {
 const widthOf = (line) => [.../^[ \t]*/.exec(line)[0]].reduce((n, c) => n + (c === "\t" ? 2 : 1), 0);
 
 /**
+ * Indent (by = 1) or outdent (by = -1) every line the selection [from, to] touches, snapped to two spaces a level:
+ * an odd indent goes to the next even one in, or the one below out; a tab counts two and comes out as spaces. Blank
+ * lines stay blank. Answers `{ text, caret, end }`: the selection kept on the same letters (after the indent when an
+ * end of it was inside one), so the same lines stay selected for the next press.
+ */
+export function indentLines(text, from, to, by) {
+  const v = String(text ?? "");
+  const start = v.lastIndexOf("\n", from - 1) + 1;
+  const endAt = v.indexOf("\n", to);
+  const end = endAt < 0 ? v.length : endAt;
+  let caret = from;
+  let last = to;
+  let oldAt = start; // where each line starts, before and after
+  let newAt = start;
+  const moved = (p, lead, want, k0) => (p - k0 <= lead ? newAt + want : newAt + p - k0 + want - lead);
+  const next = v
+    .slice(start, end)
+    .split("\n")
+    .map((l) => {
+      const lead = /^[ \t]*/.exec(l)[0].length;
+      const want = !l.trim() ? lead : by > 0 ? (Math.floor(widthOf(l) / 2) + 1) * 2 : Math.max(0, (Math.ceil(widthOf(l) / 2) - 1) * 2);
+      const out = l.trim() ? " ".repeat(want) + l.slice(lead) : l;
+      if (from >= oldAt && from <= oldAt + l.length) caret = moved(from, lead, want, oldAt);
+      if (to >= oldAt && to <= oldAt + l.length) last = moved(to, lead, want, oldAt);
+      oldAt += l.length + 1;
+      newAt += out.length + 1;
+      return out;
+    });
+  return { text: v.slice(0, start) + next.join("\n") + v.slice(end), caret, end: Math.max(caret, last) };
+}
+
+/**
  * Indentation as levels, read against the lines above (as a person reads it, not by counting spaces): indented
  * further than the line above is one level in, whether by one space or four; back at the indent of an earlier line
  * is that line's level; between two indents is the deeper one.

@@ -4,7 +4,40 @@ import { editRoutine, readRoutine, runVerb, outOf, isRef } from "../engine/run";
 import { namesIn } from "../engine/values";
 import { emptyData } from "../engine/types";
 import { library } from "../engine/library";
-import { pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
+import { indentLines, pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
+
+describe("indenting lines", () => {
+  const text = "For each {x}:\n Do {x}\n   Then rest\nWrap up";
+  it("snaps an odd indent up to the next two spaces, and an even one in by two", () => {
+    expect(indentLines(text, 15, 15, 1).text).toBe("For each {x}:\n  Do {x}\n   Then rest\nWrap up");
+    expect(indentLines(text, 24, 24, 1).text).toBe("For each {x}:\n Do {x}\n    Then rest\nWrap up");
+    expect(indentLines("Do\n  Then", 5, 5, 1).text).toBe("Do\n    Then");
+  });
+
+  it("snaps an odd indent down to the two spaces below on Outdent, and a tab counts two", () => {
+    expect(indentLines(text, 24, 24, -1).text).toBe("For each {x}:\n Do {x}\n  Then rest\nWrap up");
+    expect(indentLines(text, 15, 15, -1).text).toBe("For each {x}:\nDo {x}\n   Then rest\nWrap up");
+    expect(indentLines("Do\n\t\tThen", 4, 4, -1).text).toBe("Do\n  Then");
+    expect(indentLines("Do", 1, 1, -1).text).toBe("Do");
+  });
+
+  it("moves every line the selection touches, leaving blank lines blank", () => {
+    expect(indentLines("a\n b\n\n   c", 0, 9, 1).text).toBe("  a\n  b\n\n    c");
+  });
+
+  it("keeps the caret on the same letter, or after the indent when it was inside it", () => {
+    expect(indentLines(text, 17, 17, 1).caret).toBe(18); // after "Do", one space added
+    expect(indentLines(text, 14, 14, 1).caret).toBe(16); // at the start of the line: after the new indent
+    expect(indentLines(text, 17, 17, -1).caret).toBe(16);
+  });
+
+  it("keeps a selection across the lines it moved, so Indent can be pressed again", () => {
+    const r = indentLines(text, 17, 29, 1); // from after "Do" to after "Then"
+    expect(r.text.slice(r.caret, r.end)).toBe(" {x}\n    Then");
+    const again = indentLines(r.text, r.caret, r.end, 1);
+    expect(again.text).toBe("For each {x}:\n    Do {x}\n      Then rest\nWrap up");
+  });
+});
 
 const BOOK = ["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "  Read the {chunk} and write its {main idea}", "  Write one {question} it raises", "Join the {main ideas} into {notes}"].join("\n");
 

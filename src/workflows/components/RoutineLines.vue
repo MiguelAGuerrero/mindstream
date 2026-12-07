@@ -8,7 +8,7 @@
 // cursor's line is read as is said under it. The text is kept in the draft as
 // it is typed (keepLines); Save writes it (src/runbook/notation.js).
 import { computed, nextTick, ref, watch } from "vue";
-import { readNotation } from "../../runbook/notation";
+import { indentLines, readNotation } from "../../runbook/notation";
 import { sayQualified } from "../../runbook/editorWords";
 
 const props = defineProps({
@@ -63,31 +63,16 @@ function whereAmI() {
   caretLine.value = t.value.slice(0, t.selectionStart).split("\n").length - 1;
 }
 
-/** Indent (by = 1) or outdent (by = -1) every line the selection touches, two spaces a level. */
+/** Indent (by = 1) or outdent (by = -1) every line the selection touches, snapped to two spaces a level. */
 async function shift(by) {
   const t = textarea();
   if (!t) return;
-  const v = typed.value;
-  const start = v.lastIndexOf("\n", t.selectionStart - 1) + 1;
-  const endAt = v.indexOf("\n", t.selectionEnd);
-  const end = endAt < 0 ? v.length : endAt;
-  const lines = v.slice(start, end).split("\n");
-  let moved = 0;
-  const next = lines.map((l, k) => {
-    if (by > 0) {
-      if (k === 0) moved = 2;
-      return `  ${l}`;
-    }
-    const cut = l.startsWith("  ") ? 2 : l.startsWith(" ") || l.startsWith("\t") ? 1 : 0;
-    if (k === 0) moved = -cut;
-    return l.slice(cut);
-  });
-  const out = v.slice(0, start) + next.join("\n") + v.slice(end);
-  const caret = Math.max(start, t.selectionStart + moved);
+  const { text: out, caret, end } = indentLines(typed.value, t.selectionStart, t.selectionEnd, by);
+  if (out === typed.value) return;
   onInput(out);
   await nextTick();
   t.focus();
-  t.setSelectionRange(caret, caret);
+  t.setSelectionRange(caret, end);
 }
 
 const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:\n  Write its {main idea}\nJoin the {main ideas} into {notes}";
