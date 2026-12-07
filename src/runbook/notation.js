@@ -62,10 +62,23 @@ const GIVES = /^gives\s+(?:the\s+|my\s+)?(.+?)\s*\.?\s*$/i;
 const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
 
-/** Indentation as a level: two spaces (or one tab) a level. */
-function levelOf(line) {
-  const lead = /^[ \t]*/.exec(line)[0];
-  return Math.floor([...lead].reduce((n, c) => n + (c === "\t" ? 2 : 1), 0) / 2);
+/** How far a line is indented: a space counts one, a tab two. */
+const widthOf = (line) => [.../^[ \t]*/.exec(line)[0]].reduce((n, c) => n + (c === "\t" ? 2 : 1), 0);
+
+/**
+ * Indentation as levels, read against the lines above (as a person reads it, not by counting spaces): indented
+ * further than the line above is one level in, whether by one space or four; back at the indent of an earlier line
+ * is that line's level; between two indents is the deeper one.
+ */
+function levelsOf(widths) {
+  const open = [{ width: 0, level: 0 }];
+  return widths.map((w) => {
+    while (open.length > 1 && open[open.length - 1].width > w) open.pop();
+    const top = open[open.length - 1];
+    if (w === top.width) return top.level;
+    open.push({ width: w, level: top.level + 1 });
+    return top.level + 1;
+  });
 }
 
 /**
@@ -83,8 +96,9 @@ export function readNotation(text, { known = [] } = {}) {
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .forEach((l, n) => {
-      if (l.trim()) src.push({ n, text: tidy(l), level: levelOf(l) });
+      if (l.trim()) src.push({ n, text: tidy(l), width: widthOf(l) });
     });
+  levelsOf(src.map((s) => s.width)).forEach((level, k) => (src[k].level = level));
   const problems = [];
   const problem = (n, words, blocking = true) => problems.push({ n, text: words, blocking });
 

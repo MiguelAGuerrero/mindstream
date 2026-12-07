@@ -71,6 +71,21 @@ describe("reading lines", () => {
     expect(readNotation("List the {stories}\neach story\n  Tell {story}").tree[1]).toMatchObject({ item: "story", list: "stories" });
   });
 
+  it("nests a loop inside a loop, going through a list the outer loop's line wrote", () => {
+    const r = readNotation(["Pick a {feature}", "State {expectations}", "For each {expectation}:", "  Run through {expectation} and identify {issues}", "  For each {issue}:", "    Fix it"].join("\n"));
+    expect(r.problems).toEqual([]);
+    expect(r.tree[2]).toMatchObject({ item: "expectation", list: "expectations", children: [{ gives: "issues" }, { kind: "each", item: "issue", list: "issues", children: [{ words: "Fix it" }] }] });
+  });
+
+  it("reads any deeper indent as one level in, one space or four, and a line back at an earlier indent as that level", () => {
+    const lines = (pad1, pad2) => ["State {expectations}", "For each {expectation}:", `${pad1}Run through {expectation} and identify {issues}`, `${pad1}For each {issue}:`, `${pad2}Fix it`, "Wrap up"].join("\n");
+    for (const [a, b] of [[" ", "   "], ["    ", "        "], ["\t", "\t\t"], [" ", "  "]]) {
+      const r = readNotation(lines(a, b));
+      expect(r.problems).toEqual([]);
+      expect(r.lines.map((l) => l.level)).toEqual([0, 0, 1, 1, 2, 0]);
+    }
+  });
+
   it("flags a loop with no list above it, and keeps it from being saved", () => {
     const r = readNotation("For every banana:\n  Peel it");
     expect(r.blocking).toBe(true);
