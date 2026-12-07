@@ -1,13 +1,13 @@
 ---
 title: Focus's outline shows a routine's stored words with braces, not the sentence it was written as
 kind: improvement
-status: inbox
+status: investigated
 captured: 2026-12-07
 where: Focus, a run's outline, phone
-size:
+size: s
 until:
-investigated_at:
-files: []
+investigated_at: b370335
+files: [src/focus/model/runViews.js, src/runbook/notation.js, src/focus/model/runViews.test.js]
 ---
 
 ## Saw
@@ -24,6 +24,10 @@ The outline reads as the routine's lines read: values shown as plain words (Revi
 The same routine started in Focus lists its upcoming steps without braces and with "main ideas" as written; a run started then left halfway still ends from Home.
 
 ## Findings
+- Verified: the outline prints `row.words` (RunOutline.vue:75) from runSteps (runViews.js) ← seeItAll (runView.ts) ← wordsOf (run.ts), the stored text with braces; a loop row is its block's words "For each x in {list}".
+- Verified: Routines prints the line as written (`said.line`, kept on the item) only while it still matches (notation.js printNotation: `kept.words === i.text && kept.out === out`; a loop: `kept.item/list`). `said.line` itself keeps braces and a loop's trailing ":".
+- Fix: in runSteps, a row's words are the kept line when it is current (same check, exported from notation.js), else the stored words; then braces are dropped and a trailing ":" trimmed. Test in runViews.test.js. Lifecycle not involved (display only).
 
 ## Log
 - 2026-12-07 captured
+- 2026-12-07 investigated
