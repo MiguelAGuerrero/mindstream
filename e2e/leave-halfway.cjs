@@ -9,6 +9,9 @@
 //   npm run test:e2e            starts its own dev server
 //   E2E_URL=http://… npm run test:e2e   uses a server that is already running
 //   E2E_ONLY=<regex> npm run test:e2e    runs only the flows whose names match
+//   E2E_DEBUG=1 npm run test:e2e         echoes the page's console
+//
+// (A server left on the port by another checkout is used as it is: its code, not this one's. Pass E2E_URL to be sure.)
 //
 // When you add something a person can start, add its flow here.
 
@@ -1101,6 +1104,53 @@ const FLOWS = {
     check(await page.locator(".srun-v--used", { hasText: "test" }).count(), "the test is not read as a value");
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Revision 102: a routine written inside the breakdown ("To test a {feature}:") and run each round by its words;
+  // a kept routine offered as a line, and the list closed with nothing added; one walked away from halfway.
+  "Break down with a routine written inside it runs that routine each round, and one left halfway leaves the step as it was": async (page) => {
+    await newRoutine(page, "Pack for the trip", ["Passport", "Charger"]);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Test the release");
+    await field.press("Enter");
+    const line = page.getByLabel("A smaller step");
+    const add = async (...texts) => {
+      for (const t of texts) {
+        await line.fill(t);
+        await line.press("Enter");
+      }
+    };
+    // Walked away from halfway through the routine written inside it.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await add("To test a {feature}:", "Open {feature}");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
+    await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
+    // A kept routine offered as a line: the list closed adds nothing.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await add("List the {tests}");
+    await tap(page, page.getByRole("button", { name: "Run a routine here" }));
+    await page.getByRole("dialog", { name: "Run one of your routines" }).getByText("Pack for the trip").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("dialog", { name: "Run one of your routines" }).getByRole("button", { name: "Close" }));
+    check((await line.inputValue()) === "", "closing the list put a line in");
+    // Done: the routine is written, then run each round by its words.
+    await add("", "To test a {feature}:", "Open {feature}", "Note the {result}", "");
+    check(await page.getByPlaceholder("A step of this routine").count() === 0, "still inside the routine after an empty Enter");
+    await add("For every test:", "Test the {test}");
+    check(await page.locator(".srun-v--call", { hasText: "Test the" }).count(), "the line is not read as running the routine");
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.getByLabel("tests 1").fill("login");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await page.locator(".srun-focus", { hasText: "Test a feature" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Step in" }));
+    await page.locator(".srun-focus", { hasText: "Open login" }).waitFor({ state: "visible", timeout: 8000 });
     await endRun(page);
     await assertEveryRowCanBeEnded(page);
   },
@@ -2591,6 +2641,7 @@ async function waitForServer(url, ms = 30000) {
         const page = await context.newPage();
         const consoleErrors = [];
         page.on("pageerror", (e) => consoleErrors.push(e.message));
+        if (process.env.E2E_DEBUG) page.on("console", (m) => console.log(`      [console] ${m.text()}`));
         try {
           await flow(page);
           await assertEveryRowCanBeEnded(page);

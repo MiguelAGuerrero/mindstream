@@ -3692,7 +3692,8 @@ function strandedBy(data: Data, what: { gone: Set<Id>; used: Set<Id> }, row?: { 
   for (const ref of what.used) {
     const target = own(data.routines, ref);
     const t = readRoutine(data, ref);
-    if (!target || !t || !t.named || t.home || t.removedAt || t.ownerRunId || what.gone.has(ref)) continue;
+    // (Revision 102: a routine written inside another's lines, `local`, is that one's own: never given a tile.)
+    if (!target || !t || !t.named || t.home || t.removedAt || t.ownerRunId || (target as { local?: unknown }).local === true || what.gone.has(ref)) continue;
     const stillUsed = Object.keys(data.routines).some((id) => {
       const other = readRoutine(data, id);
       if (!other || other.removedAt || what.gone.has(id)) return false;

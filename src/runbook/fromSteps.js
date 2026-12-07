@@ -14,6 +14,7 @@ import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
 import { writeNotation } from "./notation";
+import { routineList } from "./routineViews";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
 
@@ -65,10 +66,46 @@ export function stepsInto(data, seq, item, steps, env) {
   return { ok: true, data: sub ? markDecisions(r.data, sub, list, env) : r.data, seq: sub };
 }
 
+/**
+ * The person's kept routines as lines can run them (Revision 102): `[{ id, words, takes, gives }]`, each by its name,
+ * what it takes and gives from its signature.
+ */
+export function keptForLines(data) {
+  return routineList(data).map((r) => {
+    const sig = readRoutine(data, r.id)?.sig;
+    return { id: r.id, words: r.words, takes: sig?.takes ?? [], gives: sig?.gives ?? [] };
+  });
+}
+
 /** Whether the lines say more than a list of plain steps: a For every block, or a value written at a step. */
 export function linesHaveShape(read) {
-  const walk = (nodes) => nodes.some((n) => n.kind === "each" || !!n.gives || (n.children && walk(n.children)));
+  const walk = (nodes) => nodes.some((n) => n.kind !== "step" || !!n.gives || (n.children && walk(n.children)));
   return !!read && walk(read.tree);
+}
+
+/**
+ * The routines the lines write ("To test a {feature}:" blocks, Revision 102) made, each a routine of its own kept only
+ * inside `owner` (`ownedBy`, and `local`: never listed in Routines or on Home), and the calls in `tree` pointed at
+ * them. Answers { data, tree } (the tree with each call's `routine` set), or a refusal.
+ */
+function writeLocal(data, owner, tree, apply, env) {
+  const defs = tree.filter((n) => n.kind === "def");
+  if (!defs.length) return { ok: true, data, tree };
+  let d = data;
+  const ids = new Map();
+  for (const def of defs) {
+    const e = env();
+    const id = e.id();
+    ids.set(def.key, id);
+    d = { ...d, routines: { ...d.routines, [id]: { id, words: def.name, named: true, createdAt: e.now, items: [], ownedBy: owner, local: true } } };
+  }
+  const point = (nodes) => nodes.map((n) => (n.kind === "call" && n.def ? { ...n, routine: ids.get(n.def) } : n.children ? { ...n, children: point(n.children) } : n));
+  for (const def of defs) {
+    const w = writeNotation(d, ids.get(def.key), { tree: point(def.children), gives: def.gives, takes: def.takes, blocking: false }, apply);
+    if (!w.ok) return refused(data, w.reason ?? "cannot");
+    d = w.data;
+  }
+  return { ok: true, data: d, tree: point(tree.filter((n) => n.kind !== "def")) };
 }
 
 /**
@@ -91,20 +128,25 @@ export function linesInto(data, seq, item, read, env) {
     } });
     return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
   };
-  // What is written under the step: only the lines' own (no signature for a breakdown).
-  const lines = { ...read, gives: "" };
   const own = readRoutine(data, seq);
-  const first = read.tree[0];
+  const first = read.tree.find((n) => n.kind !== "def");
+  if (!first) return refused(data, "empty");
+  // What is written under the step: only the lines' own (no signature for a breakdown).
+  const write = (d0, at) => {
+    const local = writeLocal(d0, at, read.tree, apply, env);
+    if (!local.ok) return local;
+    return writeNotation(local.data, at, { ...read, tree: local.tree, gives: "" }, apply);
+  };
   const only = own?.task && !own.named && own.items.length === 1 && own.items[0].id === item && !own.items[0].ref && first.kind === "step" ? own.items[0] : null;
   if (only) {
-    const w = writeNotation(data, seq, lines, apply);
+    const w = write(data, seq);
     return w.ok ? { ok: true, data: w.data, seq, said: w.said } : refused(data, w.reason ?? "cannot");
   }
   const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [first.kind === "step" ? first.words : first.line] }, env());
   if (!broken.ok) return refused(data, broken.reason ?? "cannot");
   const sub = readRoutine(broken.data, seq)?.items.find((i) => i.id === item)?.ref;
   if (!sub) return refused(data, "cannot");
-  const w = writeNotation(broken.data, sub, lines, apply);
+  const w = write(broken.data, sub);
   return w.ok ? { ok: true, data: w.data, seq: sub, said: w.said } : refused(data, w.reason ?? "cannot");
 }
 

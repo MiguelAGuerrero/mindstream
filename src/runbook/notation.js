@@ -25,7 +25,7 @@
 // (`said: { line, words, out }`), and printed back while the step still says
 // the same; changed elsewhere (Steps, a rename), it is printed from the words.
 // ---------------------------------------------------------------------------
-import { isRef, isStep, outOf, readRoutine } from "../engine/run";
+import { bindingsOf, isRef, isStep, outOf, readRoutine } from "../engine/run";
 import { isName, nameKey, tidyName } from "../engine/values";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
@@ -61,6 +61,29 @@ const LOOP = /^(for each|for every|for all|each)\s+(?:of\s+)?(?:the\s+|my\s+)?(.
 const GIVES = /^gives\s+(?:the\s+|my\s+)?(.+?)\s*\.?\s*$/i;
 const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
+// "To test a {feature}:": a routine written inside the lines (Revision 102), run where a line says its words.
+const DEF = /^to\s+(.+?)\s*:\s*$/i;
+const ARTICLES = new Set(["a", "an", "the", "my", "its", "their", "your", "this", "that"]);
+/** The names in braces in some words, in order. */
+const bracedIn = (s) => [...String(s ?? "").matchAll(/\{([^{}]*)\}/g)].map((m) => tidy(m[1]));
+/**
+ * What a routine's words and a line that runs it have in common: the words, lower case, a value in braces standing for
+ * any value, without "a", "the" and the like or end punctuation. "To test a {feature}" and "Test the {login}" agree.
+ */
+export function skeleton(words) {
+  return String(words ?? "")
+    .toLowerCase()
+    .replace(/\{[^{}]*\}/g, " {} ")
+    .replace(/[.,!?;:"“”‘’'()]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !ARTICLES.has(w))
+    .join(" ");
+}
+/** A routine's name from its "To …:" words: the values unbraced, the first letter capital ("Test a feature"). */
+const plainWords = (s) => {
+  const t = tidy(String(s ?? "").replace(/\{\s*([^{}]*?)\s*\}/g, "$1"));
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 /** Indentation as a level: two spaces (or one tab) a level. */
 function levelOf(line) {
@@ -77,7 +100,7 @@ function levelOf(line) {
  *   gives    what the routine gives ("" when nothing is written)
  *   problems [{ n, text, blocking }]: blocking ones keep it from being saved
  */
-export function readNotation(text, { known = [] } = {}) {
+export function readNotation(text, { known = [], routines = [], inline = false } = {}) {
   const src = [];
   String(text ?? "")
     .replace(/\r\n?/g, "\n")
@@ -88,26 +111,67 @@ export function readNotation(text, { known = [] } = {}) {
   const problems = [];
   const problem = (n, words, blocking = true) => problems.push({ n, text: words, blocking });
 
-  // Each line's level made sound: one deeper than a "For …:" line at most, never deeper otherwise.
-  const isLoopText = (t) => LOOP.test(t);
+  // Each line's level made sound: one deeper than a "For …:" (or, at the top, a "To …:") line at most, never deeper otherwise.
+  const opens = (s) => LOOP.test(s.text) || (s.level === 0 && DEF.test(s.text));
   for (let k = 0; k < src.length; k++) {
     const prev = src[k - 1];
-    const max = prev ? prev.level + (isLoopText(prev.text) ? 1 : 0) : 0;
+    const max = prev ? prev.level + (opens(prev) ? 1 : 0) : 0;
     if (src[k].level > max) {
-      if (!prev || !isLoopText(prev.text)) problem(src[k].n, "Only a “For every …:” line has lines under it.", false);
+      if (!prev || !opens(prev)) problem(src[k].n, "Only a “For every …:” or “To …:” line has lines under it.", false);
       src[k].level = max;
     }
   }
   // A loop line with no colon still counts when lines are indented under it.
   const loopAt = (k) => LOOP.test(src[k].text) && (/:\s*$/.test(src[k].text) || (src[k + 1] && src[k + 1].level > src[k].level));
 
+  // Routines written inside these lines ("To test a {feature}:" with its lines under it), found first so a line can
+  // run one written further down. Each is read on its own, given what it takes, to know what it gives.
+  const defs = new Map();
+  src.forEach((s, k) => {
+    const d = s.level === 0 && src[k + 1]?.level > 0 && DEF.exec(s.text);
+    if (!d) return;
+    const header = d[1];
+    const takes = bracedIn(header).filter(isName).map(tidyName);
+    const body = [];
+    for (let j = k + 1; j < src.length && src[j].level > 0; j++) body.push(`${"  ".repeat(src[j].level - 1)}${src[j].text}`);
+    const sub = readNotation(body.join("\n"), { known: takes, routines });
+    const key = skeleton(header);
+    if (defs.has(key)) problem(s.n, `A routine is already written as “To ${header}”.`);
+    else defs.set(key, { key, n: s.n, name: plainWords(header), takes, gives: sub.gives });
+    if (!inline) problem(s.n, "A routine written inside a routine (“To …:”) can be written in Focus's Break down for now.");
+  });
+  // Kept routines a line can run by their words; one written in these lines comes first.
+  const kept = new Map();
+  for (const r of Array.isArray(routines) ? routines : []) {
+    const takes = (r?.takes ?? []).filter(isName).map(tidyName);
+    const entry = { id: r?.id, name: tidy(r?.words), takes: [], gives: (r?.gives ?? []).filter(isName).map(tidyName)[0] ?? "" };
+    // Run as named ("Test a feature": what it takes by the same names, or asked), or with what it takes braced where
+    // its words name it ("Test the {login}" for "Test a feature" that takes feature).
+    const plain = skeleton(r?.words);
+    if (plain && !kept.has(plain)) kept.set(plain, entry);
+    let words = tidy(r?.words);
+    const named = [];
+    for (const t of takes) {
+      const m = new RegExp(`(^|[^\\w{])(${esc(t)})(?=$|[^\\w}])`, "i").exec(words);
+      if (!m) continue;
+      words = `${words.slice(0, m.index)}${m[1]}{${m[2]}}${words.slice(m.index + m[0].length)}`;
+      named.push(t);
+    }
+    const braced = skeleton(words);
+    // (In the order the words say them, which is the order a line hands them over.)
+    if (named.length && !kept.has(braced)) kept.set(braced, { ...entry, takes: bracedIn(words).map(tidyName) });
+  }
+
   // Values already in hand where the lines are written (a run's, for Focus's Break down): used, never written again.
-  let scope = (Array.isArray(known) ? known : []).filter(isName).map((name) => ({ name: tidyName(name), key: nameKey(name), level: 0, kind: "known", n: -1 })); // { name, key, level, kind: "known" | "value" | "item" | "collected", n }
+  let scope = (Array.isArray(known) ? known : []).filter(isName).map((name) => ({ name: tidyName(name), key: nameKey(name), level: 0, kind: "known", n: -1 })); // { name, key, level, kind: "known" | "value" | "item" | "collected" | "param", n }
   let gives = "";
   let saidGives = null;
   const lines = [];
   const roots = [];
   const stack = [{ level: -1, children: roots }];
+  // Inside a "To …:" block: its node, and the scope outside it, given back when the block ends.
+  let inDef = null;
+  let outer = null;
 
   const find = (name) => {
     const k = nameKey(name);
@@ -118,10 +182,18 @@ export function readNotation(text, { known = [] } = {}) {
     }
     return null;
   };
-  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : r.how === "known" ? "already in this run" : `from line ${r.e.n + 1}`);
-  const from = (e) => (e.kind === "known" ? "already in this run" : `from line ${e.n + 1}`);
+  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : r.how === "known" ? "already in this run" : r.how === "param" ? "what this routine is given" : `from line ${r.e.n + 1}`);
+  const from = (e) => (e.kind === "known" ? "already in this run" : e.kind === "param" ? "what this routine is given" : `from line ${e.n + 1}`);
+  const endDef = () => {
+    if (!inDef) return;
+    inDef.gives = inDef.saidGives ?? inDef.gives;
+    delete inDef.saidGives;
+    scope = outer;
+    inDef = null;
+  };
 
   src.forEach((s, k) => {
+    if (inDef && s.level === 0) endDef();
     // Leaving a loop: what was written inside it is collected, under the same name, one level out.
     scope = scope.flatMap((e) => (e.level <= s.level ? [e] : e.kind === "value" ? [{ ...e, kind: "collected", level: s.level }] : []));
     while (stack[stack.length - 1].level >= s.level) stack.pop();
@@ -129,16 +201,69 @@ export function readNotation(text, { known = [] } = {}) {
     const parts = [];
     const notes = [];
 
-    const g = s.level === 0 && GIVES.exec(s.text);
+    // A routine written here: its lines run only where a line says its words.
+    const def = s.level === 0 && src[k + 1]?.level > 0 && DEF.exec(s.text) && defs.get(skeleton(DEF.exec(s.text)[1]));
+    if (def && def.n === s.n) {
+      parts.push({ text: "To ", kind: "text" });
+      for (const p of DEF.exec(s.text)[1].split(/(\{[^{}]*\})/).filter(Boolean)) parts.push(/^\{[^{}]*\}$/.test(p) ? { text: unbrace(p), kind: "declared" } : { text: p, kind: "text" });
+      parts.push({ text: ":", kind: "text" });
+      for (const t of def.takes) notes.push({ name: t, kind: "declared", text: "what it is given each time it runs" });
+      notes.push({ name: def.name, kind: "call", text: def.gives ? `a routine of these lines only, giving ${def.gives}` : "a routine of these lines only" });
+      const node = { kind: "def", n: s.n, line: s.text, key: def.key, name: def.name, takes: def.takes, gives: "", children: [] };
+      roots.push(node);
+      stack.push({ level: 0, children: node.children });
+      outer = scope;
+      scope = def.takes.map((t) => ({ name: t, key: nameKey(t), level: 1, kind: "param", n: s.n }));
+      inDef = node;
+      lines.push({ n: s.n, level: 0, kind: "def", parts, notes });
+      return;
+    }
+
+    const g = (s.level === 0 || (inDef && s.level === 1)) && GIVES.exec(s.text);
     if (g) {
       const name = unbrace(g[1]);
       const r = find(name);
       parts.push({ text: "Gives ", kind: "text" }, { text: name, kind: r ? "used" : "problem" });
       if (r) {
-        saidGives = r.e.name;
-        notes.push({ name, kind: "used", text: "what the routine gives" });
+        if (inDef) inDef.saidGives = r.e.name;
+        else saidGives = r.e.name;
+        notes.push({ name, kind: "used", text: inDef ? "what this routine gives" : "what the routine gives" });
       } else problem(s.n, `Nothing above writes “${name}”.`);
-      lines.push({ n: s.n, level: 0, kind: "gives", parts, notes });
+      lines.push({ n: s.n, level: s.level, kind: "gives", parts, notes });
+      return;
+    }
+
+    // A line that says a routine's words runs it: one written in these lines, else one kept.
+    const sk = skeleton(s.text);
+    const target = !loopAt(k) && sk && (defs.get(sk) ?? kept.get(sk));
+    if (target) {
+      const args = [];
+      for (const p of s.text.split(/(\{[^{}]*\})/).filter(Boolean)) {
+        if (!/^\{[^{}]*\}$/.test(p)) {
+          parts.push({ text: p, kind: "call" });
+          continue;
+        }
+        const name = unbrace(p);
+        const r = isName(name) ? find(name) : null;
+        parts.push({ text: name, kind: r ? "used" : "problem" });
+        if (r) {
+          notes.push({ name, kind: "used", text: say(r) });
+          args.push(r.e.name);
+        } else problem(s.n, `Nothing above writes “${name}”.`);
+      }
+      if (args.length > target.takes.length) problem(s.n, target.takes.length ? `“${target.name}” is given ${target.takes.length === 1 ? "one value" : `${target.takes.length} values`}: ${target.takes.join(", ")}.` : `“${target.name}” is given nothing.`);
+      const bound = target.takes.map((input, j) => ({ input, name: args[j] })).filter((b) => b.name && nameKey(b.name) !== nameKey(b.input));
+      for (const t of target.takes.slice(args.length)) if (!find(t)) notes.push({ name: t, kind: "problem", text: "asked for when it runs" });
+      notes.unshift({ name: target.name, kind: "call", text: target.id ? "runs your routine" : `runs the routine written at line ${target.n + 1}` });
+      const out = target.gives || "";
+      if (out) {
+        notes.push({ name: out, kind: "declared", text: "what it gives, from here on" });
+        scope.push({ name: out, key: nameKey(out), level: s.level, kind: "value", n: s.n });
+        if (inDef && s.level === 1) inDef.gives = out;
+        else if (!inDef && s.level === 0) gives = out;
+      }
+      into.push({ kind: "call", line: s.text, words: target.name, ...(target.id ? { routine: target.id } : { def: target.key }), with: bound, ...(out && { gives: out }) });
+      lines.push({ n: s.n, level: s.level, kind: "call", parts, notes });
       return;
     }
 
@@ -228,15 +353,17 @@ export function readNotation(text, { known = [] } = {}) {
         if (!find(arrowed)) scope.push({ name: out, key: nameKey(arrowed), level: s.level, kind: "value", n: s.n });
       }
     }
-    if (out && s.level === 0) gives = out;
+    if (out && inDef && s.level === 1) inDef.gives = out;
+    else if (out && !inDef && s.level === 0) gives = out;
     const stored = tidy(words.join(""));
     if (!stored) problem(s.n, "A line needs words as well as its value.");
     into.push({ kind: "step", line: s.text, words: stored, ...(out && { gives: out }) });
     lines.push({ n: s.n, level: s.level, kind: "step", parts, notes });
   });
 
+  endDef();
   // A loop with nothing under it does nothing.
-  const empty = (nodes) => nodes.forEach((x) => x.kind === "each" && (x.children.length ? empty(x.children) : problem(x.n, `Nothing is written under “${x.line}”: indent the lines it runs.`)));
+  const empty = (nodes) => nodes.forEach((x) => (x.kind === "each" || x.kind === "def") && (x.children.length ? empty(x.children) : problem(x.n, `Nothing is written under “${x.line}”: indent the lines it runs.`)));
   empty(roots);
   if (!gives) {
     const last = [...scope].reverse().find((e) => e.level === 0 && (e.kind === "value" || e.kind === "collected"));
@@ -319,6 +446,13 @@ export function printNotation(data, routineId, said = {}) {
 
 const stepKey = (words, out) => `s|${tidy(words)}|${nameKey(out ?? "")}`;
 const eachKey = (item, list) => `e|${nameKey(item)}|${nameKey(list)}`;
+/** A call by what it runs and the values it is handed by another name. */
+const callKey = (ref, withs) =>
+  `c|${ref}|${(withs ?? [])
+    .filter((b) => b && typeof b.name === "string")
+    .map((b) => `${nameKey(b.input)}=${nameKey(b.name)}`)
+    .sort()
+    .join(",")}`;
 
 /** The pairs of the longest common run of keys: [[i in a, j in b], …] in order. */
 function common(a, b) {
@@ -354,15 +488,18 @@ export function writeNotation(data, routineId, read, apply) {
     d = r.data;
     return r.ids ?? [];
   };
-  const reconcile = (seq, want) => {
+  const reconcile = (seq, wanted) => {
+    // (A "To …:" block is a routine of its own, written before these lines are: never a row here.)
+    const want = wanted.filter((w) => w.kind !== "def");
     const items = readRoutine(d, seq)?.items ?? [];
     const eachOf = (i) => (isRef(i) ? readRoutine(d, i.ref) : undefined);
     const curKey = (i) => {
       if (isStep(i)) return stepKey(i.text, outOf(i));
       const sub = eachOf(i);
+      if (sub?.named) return callKey(i.ref, bindingsOf(i));
       return sub?.each && !sub.named ? eachKey(sub.each.item, sub.each.list) : `x|${i.id}`;
     };
-    const wantKey = (w) => (w.kind === "each" ? eachKey(w.item, w.list) : stepKey(w.words, w.gives));
+    const wantKey = (w) => (w.kind === "each" ? eachKey(w.item, w.list) : w.kind === "call" ? callKey(w.routine, w.with) : stepKey(w.words, w.gives));
     const pairs = common(items.map(curKey), want.map(wantKey));
     const mate = new Array(want.length).fill(null);
     for (const [i, j] of pairs) mate[j] = items[i];
@@ -389,6 +526,14 @@ export function writeNotation(data, routineId, read, apply) {
         const now = outOf(readRoutine(d, seq)?.items.find((i) => i.id === id));
         if (nameKey(now ?? "") !== nameKey(w.gives ?? "")) run(seq, { kind: "gives", item: id, ...(w.gives && { name: w.gives }) });
         said[id] = { line: w.line, words: w.words, out: w.gives ?? "" };
+      } else if (w.kind === "call") {
+        if (!w.routine) throw Object.assign(new Error("gone"), { reason: "gone" });
+        if (m) id = m.id;
+        else {
+          id = run(seq, { kind: "addCall", routine: w.routine, after: prev })[0];
+          for (const b of w.with ?? []) run(seq, { kind: "bind", item: id, input: b.input, to: { name: b.name } });
+        }
+        said[id] = { line: w.line };
       } else {
         let sub;
         if (m) {
@@ -409,7 +554,8 @@ export function writeNotation(data, routineId, read, apply) {
     reconcile(routineId, read.tree);
     const r = readRoutine(d, routineId);
     const gives = read.gives ? [read.gives] : [];
-    if (r?.named && JSON.stringify(r.sig ?? null) !== JSON.stringify({ takes: [], gives })) run(routineId, { kind: "signature", takes: [], gives });
+    const takes = Array.isArray(read.takes) ? read.takes : [];
+    if (r?.named && JSON.stringify(r.sig ?? null) !== JSON.stringify({ takes, gives })) run(routineId, { kind: "signature", takes, gives });
   } catch (e) {
     return { ok: false, data, reason: e.reason ?? "cannot" };
   }

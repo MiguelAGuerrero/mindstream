@@ -14,7 +14,7 @@ import { useFocusUi } from "./composables/useFocusUi";
 import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
 import { readNotation } from "../runbook/notation";
-import { linesHaveShape } from "../runbook/fromSteps";
+import { keptForLines, linesHaveShape } from "../runbook/fromSteps";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
 import { WANTS } from "../handoff/toolRegistry.js";
@@ -175,13 +175,15 @@ function confirmComposer() {
 // Decompose opens in the card (Revision 56); the lines typed there become the step's own steps.
 const decomposing = ref(false);
 watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
+/** The person's kept routines, as a line of a breakdown can run them (Revision 102). */
+const keptRoutines = computed(() => (decomposing.value ? keptForLines(rb.data) : []));
 // Lines with a shape ("For every test:" with lines under it, a {value} written at a step) are a routine written in
 // place (Revision 100's lines); plain lines stay plain steps, list markers and all.
 function handleDecomposeSubmit({ text, known }) {
   const c = card.value;
   if (!c) return;
   const at = { seq: c.step.seq, item: c.step.itemId };
-  const r = linesHaveShape(readNotation(text, { known })) ? rb.decomposeLines({ ...at, text, known }) : rb.decompose({ ...at, steps: stepsFromText(text) });
+  const r = linesHaveShape(readNotation(text, { known, routines: keptRoutines.value, inline: true })) ? rb.decomposeLines({ ...at, text, known }) : rb.decompose({ ...at, steps: stepsFromText(text) });
   if (!said(r).ok) return;
   decomposing.value = false;
 }
@@ -199,6 +201,7 @@ const cardProps = computed(() => ({
   backTo: backTo.value?.name ?? "",
   canAsk: handoff.askOptions.value.length > 0,
   decomposing: decomposing.value,
+  kept: keptRoutines.value,
   stepSources: { pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value },
 }));
 const cardOn = {

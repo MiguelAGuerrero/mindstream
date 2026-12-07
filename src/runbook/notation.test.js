@@ -80,7 +80,7 @@ describe("reading lines", () => {
   it("flags a line indented under a plain step, without blocking", () => {
     const r = readNotation("Write a {plan}\n  Then rest");
     expect(r.blocking).toBe(false);
-    expect(r.problems[0].text).toMatch(/Only a “For every …:” line/);
+    expect(r.problems[0].text).toMatch(/Only a “For every …:” or “To …:” line/);
     expect(r.tree.map((x) => x.words)).toEqual(["Write a plan", "Then rest"]);
   });
 
@@ -111,6 +111,46 @@ describe("reading lines where values are already in hand (Focus's Break down)", 
 
   it("a known value is never what the lines give", () => {
     expect(readNotation("Read {notes}", { known: ["notes"] }).gives).toBe("");
+  });
+});
+
+describe("routines written inside the lines, and lines that run one (Revision 102)", () => {
+  const LINES = "To test a {feature}:\n  Open {feature}\n  Note the {result}\nList the {tests}\nFor every test:\n  Test the {test}\nSum up the {results} into a {verdict}";
+
+  it("a “To …:” block is a routine of the lines; a line saying its words runs it, handed its value", () => {
+    const r = readNotation(LINES, { inline: true });
+    expect(r.blocking).toBe(false);
+    expect(r.tree[0]).toMatchObject({ kind: "def", key: "test {}", name: "Test a feature", takes: ["feature"], gives: "result" });
+    expect(r.tree[0].children.map((c) => c.words)).toEqual(["Open {feature}", "Note the result"]);
+    const loop = r.tree.find((n) => n.kind === "each");
+    expect(loop.children[0]).toMatchObject({ kind: "call", def: "test {}", words: "Test a feature", with: [{ input: "feature", name: "test" }], gives: "result" });
+    // What it gives each round is collected after the loop, as any value written inside it.
+    expect(r.tree.at(-1)).toMatchObject({ kind: "step", words: "Sum up the {result} into a verdict", gives: "verdict" });
+    expect(r.gives).toBe("verdict");
+    expect(r.lines.find((l) => l.kind === "call").notes[0]).toMatchObject({ kind: "call", text: "runs the routine written at line 1" });
+  });
+
+  it("a routine can be written after the line that runs it; one given its own name needs no handing over", () => {
+    const r = readNotation("List the {features}\nFor every feature:\n  Test {feature}\nTo test {feature}:\n  Try {feature}", { inline: true });
+    expect(r.blocking).toBe(false);
+    expect(r.tree[1].children[0]).toMatchObject({ kind: "call", with: [] });
+  });
+
+  it("a kept routine is run by its words; one written in the lines comes first", () => {
+    const routines = [{ id: "r1", words: "Pack for the trip", takes: [], gives: ["bag"] }, { id: "r2", words: "Test a feature", takes: ["feature"], gives: [] }];
+    const r = readNotation("Pack for a trip\nWear the {bag}", { routines });
+    expect(r.tree[0]).toMatchObject({ kind: "call", routine: "r1", gives: "bag" });
+    expect(r.lines[1].parts.find((p) => p.text === "bag").kind).toBe("used");
+    // Written in the lines, "Test the {test}" runs that one, not the kept "Test a feature".
+    expect(readNotation(LINES, { inline: true, routines }).tree[2].children[0].def).toBe("test {}");
+    // Kept, and what it takes is braced where its words name it.
+    const kept = readNotation("List the {logins}\nFor every login:\n  Test the {login}", { routines });
+    expect(kept.tree[1].children[0]).toMatchObject({ kind: "call", routine: "r2", with: [{ input: "feature", name: "login" }] });
+  });
+
+  it("says what is wrong: a value nothing writes, and a block where blocks can't be written yet", () => {
+    expect(readNotation("To test {feature}:\n  Try {feature}\nTest {nothing}", { inline: true }).problems.map((p) => p.text)).toContain("Nothing above writes “nothing”.");
+    expect(readNotation("To warm up:\n  Stretch\nWarm up").problems[0].text).toMatch(/Focus's Break down/);
   });
 });
 

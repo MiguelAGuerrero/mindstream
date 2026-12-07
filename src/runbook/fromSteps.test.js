@@ -5,6 +5,7 @@ import { emptyData } from "../engine/types";
 import { runnerView } from "../engine/runView";
 import { linesHaveShape, linesInto, routineFromSteps, stepsInto } from "./fromSteps";
 import { readNotation } from "./notation";
+import { routineList } from "./routineViews";
 
 function counterEnv() {
   let n = 0;
@@ -96,6 +97,38 @@ describe("lines into a step (Break down written as a routine)", () => {
     const sub = readRoutine(r.data, r.seq);
     expect(sub.items).toHaveLength(1);
     expect(readRoutine(r.data, sub.items[0].ref).each).toMatchObject({ item: "page", list: "pages" });
+  });
+
+  it("a routine written in the lines is made a routine of the breakdown's own, run each round with that round's item", () => {
+    const { env, runId, seq, data, item } = start("Test the release");
+    const read = readNotation("To test a {feature}:\n  Open {feature}\n  Note the {result}\nList the {tests}\nFor every test:\n  Test the {test}\nSum up the {results}", { inline: true });
+    const r = linesInto(data, seq, item, read, env);
+    expect(r.ok).toBe(true);
+    const local = Object.values(r.data.routines).filter((x) => x.local);
+    expect(local).toHaveLength(1);
+    expect(local[0]).toMatchObject({ words: "Test a feature", named: true, ownedBy: seq });
+    expect(readRoutine(r.data, local[0].id).items.map((i) => i.text)).toEqual(["Open {feature}", "Note the result"]);
+    expect(readRoutine(r.data, local[0].id).sig).toEqual({ takes: ["feature"], gives: ["result"] });
+    // Never listed with the person's routines, and not given a tile on Home when nothing runs it any more.
+    expect(routineList(r.data).some((x) => x.id === local[0].id)).toBe(false);
+    const loop = readRoutine(r.data, seq).items.find((i) => i.ref);
+    const call = readRoutine(r.data, loop.ref).items[0];
+    const gone = editRoutine(r.data, loop.ref, { kind: "remove", item: call.id }, env());
+    expect(gone.ok).toBe(true);
+    expect(gone.data.routines[local[0].id].home).toBeFalsy();
+
+    let v = runnerView(r.data, runId);
+    expect(v.step.words).toBe("List the tests");
+    let d = runVerb(r.data, { kind: "value", runId, name: "tests", text: "", items: ["login", "export"], item: v.step.itemId }, env());
+    // Into the first round, and into the routine it runs: its first step, on that round's test.
+    for (let k = 0; k < 4 && !/^Open/.test(runnerView(d.data, runId).step.words); k++) {
+      const moves = runnerView(d.data, runId).moves;
+      d = runVerb(d.data, { kind: moves.stepIn ? "stepIn" : "next", runId }, env());
+      expect(d.ok).toBe(true);
+    }
+    v = runnerView(d.data, runId);
+    expect(v.step.words).toBe("Open {feature}");
+    expect(v.values.find((x) => x.name === "feature")).toMatchObject({ text: "login" });
   });
 
   it("refuses lines with a problem, and nothing", () => {

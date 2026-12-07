@@ -18,6 +18,7 @@
 // opens; anything else is words). What other steps were given is in the values
 // row. A run another tool asked for has one tap back to it.
 import { computed, ref, watch, nextTick } from "vue";
+import { VBottomSheet } from "vuetify/components";
 import ListField from "./ListField.vue";
 import { readNotation } from "../../runbook/notation";
 import { linesHaveShape } from "../../runbook/fromSteps";
@@ -38,6 +39,8 @@ const props = defineProps({
   decomposing: { type: Boolean, default: false },
   /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
+  /** The person's kept routines a line can run (Revision 102): [{ id, words, takes, gives }]. */
+  kept: { type: Array, default: () => [] },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
 });
@@ -98,7 +101,7 @@ watch(() => props.decomposing, (on) => {
 /** What the run already has where this step stands: a line may use it, or go through it. */
 const known = computed(() => [...new Set([...c.value.values.map((v) => v.name), ...c.value.fields.map((f) => f.name)])]);
 const asText = (list) => list.map((p) => `${"  ".repeat(p.level)}${p.text}`).join("\n");
-const read = computed(() => readNotation(asText(parts.value), { known: known.value }));
+const read = computed(() => readNotation(asText(parts.value), { known: known.value, routines: props.kept, inline: true }));
 const shaped = computed(() => linesHaveShape(read.value));
 const rows = computed(() => {
   const problems = new Map();
@@ -110,7 +113,9 @@ const rows = computed(() => {
   }
   return parts.value.map((p, i) => ({ ...p, parts: read.value.lines[i]?.parts ?? [{ text: p.text, kind: "text" }], problems: problems.get(i) ?? [] }));
 });
-const isLoop = (text) => readNotation(`${text}\n  x`).lines[0]?.kind === "each";
+/** A line the next lines go under: a For every, or (at the top) a "To …:" routine written here. */
+const opens = (text, at) => ["each", ...(at === 0 ? ["def"] : [])].includes(readNotation(`${text}\n  x`, { inline: true }).lines[0]?.kind);
+const isLoop = (text, at = 1) => opens(text, at);
 function addPart() {
   const raw = draft.value.split("\n");
   const lines = raw.filter((l) => l.trim());
@@ -126,7 +131,7 @@ function addPart() {
     const extra = Math.floor((/^[ \t]*/.exec(l)[0].replace(/\t/g, "  ").length - lead) / 2);
     const text = l.trim();
     parts.value.push({ text, level: base + extra });
-    level.value = base + extra + (isLoop(text) ? 1 : 0);
+    level.value = base + extra + (isLoop(text, base + extra) ? 1 : 0);
   }
   draft.value = "";
   nextTick(() => partField.value?.focus());
@@ -138,9 +143,39 @@ function outdent() {
 function removePart(i) {
   parts.value.splice(i, 1);
   const last = parts.value[parts.value.length - 1];
-  level.value = last ? last.level + (isLoop(last.text) ? 1 : 0) : 0;
+  level.value = last ? last.level + (isLoop(last.text, last.level) ? 1 : 0) : 0;
 }
+
+// A kept routine as a line (Revision 102): its words, with what it takes braced where they name it, put in the box to
+// finish (the value it is handed is the person's to say). Closing the list adds nothing.
+const picking = ref(false);
+const findRoutine = ref("");
+const fold = (s) => String(s ?? "").toLowerCase();
+const keptFound = computed(() => props.kept.filter((r) => !findRoutine.value.trim() || fold(r.words).includes(fold(findRoutine.value.trim()))));
+function lineFor(r) {
+  let words = r.words;
+  for (const t of r.takes ?? []) {
+    const m = new RegExp(`(^|[^\\w{])(${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=$|[^\\w}])`, "i").exec(words);
+    if (m) words = `${words.slice(0, m.index)}${m[1]}{${m[2]}}${words.slice(m.index + m[0].length)}`;
+  }
+  return words;
+}
+function pickRoutine(r) {
+  picking.value = false;
+  draft.value = lineFor(r);
+  nextTick(() => partField.value?.focus());
+}
+watch(picking, (open) => { if (open) findRoutine.value = ""; });
 const blocked = computed(() => shaped.value && read.value.blocking);
+/** What the box is for: the first step, a step of the For every or the "To …:" routine it stands under, or nothing. */
+const placeholder = computed(() => {
+  if (!parts.value.length) return "A smaller step";
+  if (!level.value) return "";
+  const k = parts.value.map((p) => p.level).lastIndexOf(level.value - 1);
+  const under = read.value.lines[k];
+  if (under?.kind === "def") return "A step of this routine";
+  return `A step for each ${under?.notes[0]?.name ?? "one"}`;
+});
 function submitParts() {
   addPart();
   if (parts.value.length && !blocked.value) emit("decompose-submit", { text: asText(parts.value), known: known.value });
@@ -213,12 +248,13 @@ function submitParts() {
               v-model="draft"
               rows="1"
               class="srun-part-new__field"
-              :placeholder="parts.length ? (level ? `A step for each ${read.lines.filter((l) => l.kind === 'each').pop()?.notes[0]?.name ?? 'one'}` : '') : 'A smaller step'"
+              :placeholder="placeholder"
               aria-label="A smaller step"
               @keydown.enter.exact.prevent="addPart"
               @paste="$nextTick(() => draft.includes('\n') && addPart())"
             />
             <v-btn v-if="level > 0" icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Out of the For every" title="Out of the For every" @mousedown.prevent @click="outdent" />
+            <v-btn v-if="kept.length && (parts.length || draft)" icon="mdi-play-box-outline" size="small" variant="text" aria-label="Run a routine here" title="Run one of your routines here" @mousedown.prevent @click="picking = true" />
             <span v-if="!parts.length && !draft" class="srun-part-new__sources">
               <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @click="emit('decompose-source', 'pick')" />
               <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
@@ -228,6 +264,21 @@ function submitParts() {
             <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel break down" @click="emit('decompose-cancel')" />
             <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="(!parts.length && !draft.trim()) || blocked" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
           </div>
+          <VBottomSheet v-model="picking" inset>
+            <v-card class="srun-kept" flat role="dialog" aria-label="Run one of your routines">
+              <div class="srun-kept__head">
+                <span class="srun-kept__heading">Run one of your routines</span>
+                <v-btn variant="text" color="primary" @click="picking = false">Close</v-btn>
+              </div>
+              <input v-model="findRoutine" class="srun-kept__find" type="search" placeholder="Find a routine" aria-label="Find a routine" />
+              <ul class="srun-kept__list" aria-label="Your routines">
+                <li v-for="r in keptFound" :key="r.id">
+                  <button type="button" class="srun-kept__row" @click="pickRoutine(r)">{{ r.words }}</button>
+                </li>
+              </ul>
+              <p v-if="!keptFound.length" class="srun-kept__none">No routine by that name.</p>
+            </v-card>
+          </VBottomSheet>
         </div>
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
@@ -358,6 +409,9 @@ function submitParts() {
 
 .srun-parts-new {
   display: grid;
+  /* (One column no wider than the card: an indented line and its buttons never push Start off the edge.) */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 2px;
   margin: 8px 0 4px 6px;
   padding-left: 12px;
@@ -387,6 +441,15 @@ function submitParts() {
 .srun-v--declared { color: rgb(var(--v-theme-primary)); border: 1px solid rgb(var(--v-theme-primary)); }
 .srun-v--used { border: 1px solid rgba(var(--v-theme-on-surface), 0.45); border-radius: 999px; padding: 0 7px; }
 .srun-v--problem { color: rgb(var(--v-theme-warning)); border: 1px dashed rgb(var(--v-theme-warning)); }
+/* A line that runs a routine (Revision 102): its words in the accent, underlined, no box. */
+.srun-v--call { color: rgb(var(--v-theme-primary)); border-radius: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.srun-kept { display: grid; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
+.srun-kept__head { display: flex; align-items: center; justify-content: space-between; }
+.srun-kept__heading { font-weight: 600; }
+.srun-kept__find { min-height: 44px; padding: 8px 12px; border: 1px solid var(--ms-border); border-radius: 8px; font: inherit; color: inherit; background: transparent; }
+.srun-kept__list { display: grid; gap: 4px; max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.srun-kept__row { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; font: inherit; color: inherit; text-align: left; background: rgba(var(--v-theme-on-surface), 0.04); cursor: pointer; }
+.srun-kept__none { margin: 0; font-size: 0.875rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .srun-part-new__field {
   flex: 1;
   min-width: 0;

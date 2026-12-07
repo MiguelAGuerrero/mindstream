@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, linesHaveShape, linesInto, routineFromSteps, stepsInto } from "../fromSteps";
+import { callInto as engineCallInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -483,7 +483,7 @@ export const useRunbookStore = defineStore("runbook", () => {
    */
   function decomposeLines({ seq, item, text, known = [] } = {}) {
     if (!ready.value) return LOADING;
-    const read = readNotation(text, { known });
+    const read = readNotation(text, { known, routines: keptForLines(data.value), inline: true });
     if (!linesHaveShape(read)) return decompose({ seq, item, steps: String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean) });
     if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
     const before = data.value;
