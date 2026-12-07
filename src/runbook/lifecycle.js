@@ -31,8 +31,9 @@ export default {
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
     { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
-    // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways.
-    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
+    // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways. So is a step
+// broken down into lines with values and For every blocks (decomposeLines).
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },

@@ -66,10 +66,23 @@ const TAKES = /^takes(?:\s+(\{[^{}]+\}(?:\s*(?:,|and)\s*\{[^{}]+\})*))?\s*\.?\s*
 const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
 
-/** Indentation as a level: two spaces (or one tab) a level. */
-function levelOf(line) {
-  const lead = /^[ \t]*/.exec(line)[0];
-  return Math.floor([...lead].reduce((n, c) => n + (c === "\t" ? 2 : 1), 0) / 2);
+/** How far a line is indented: a space counts one, a tab two. */
+const widthOf = (line) => [.../^[ \t]*/.exec(line)[0]].reduce((n, c) => n + (c === "\t" ? 2 : 1), 0);
+
+/**
+ * Indentation as levels, read against the lines above (as a person reads it, not by counting spaces): indented
+ * further than the line above is one level in, whether by one space or four; back at the indent of an earlier line
+ * is that line's level; between two indents is the deeper one.
+ */
+function levelsOf(widths) {
+  const open = [{ width: 0, level: 0 }];
+  return widths.map((w) => {
+    while (open.length > 1 && open[open.length - 1].width > w) open.pop();
+    const top = open[open.length - 1];
+    if (w === top.width) return top.level;
+    open.push({ width: w, level: top.level + 1 });
+    return top.level + 1;
+  });
 }
 
 /**
@@ -81,14 +94,15 @@ function levelOf(line) {
  *   gives    what the routine gives ("" when nothing is written)
  *   problems [{ n, text, blocking }]: blocking ones keep it from being saved
  */
-export function readNotation(text) {
+export function readNotation(text, { known = [] } = {}) {
   const src = [];
   String(text ?? "")
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .forEach((l, n) => {
-      if (l.trim()) src.push({ n, text: tidy(l), level: levelOf(l) });
+      if (l.trim()) src.push({ n, text: tidy(l), width: widthOf(l) });
     });
+  levelsOf(src.map((s) => s.width)).forEach((level, k) => (src[k].level = level));
   const problems = [];
   const problem = (n, words, blocking = true) => problems.push({ n, text: words, blocking });
 
@@ -105,7 +119,8 @@ export function readNotation(text) {
   // A loop line with no colon still counts when lines are indented under it.
   const loopAt = (k) => LOOP.test(src[k].text) && (/:\s*$/.test(src[k].text) || (src[k + 1] && src[k + 1].level > src[k].level));
 
-  let scope = []; // { name, key, level, kind: "value" | "item" | "collected", n }
+  // Values already in hand where the lines are written (a run's, for Focus's Break down): used, never written again.
+  let scope = (Array.isArray(known) ? known : []).filter(isName).map((name) => ({ name: tidyName(name), key: nameKey(name), level: 0, kind: "known", n: -1 })); // { name, key, level, kind: "known" | "value" | "item" | "collected", n }
   const takes = [];
   let gives = "";
   let saidGives = null;
@@ -122,7 +137,8 @@ export function readNotation(text) {
     }
     return null;
   };
-  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : `from line ${r.e.n + 1}`);
+  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : r.how === "known" ? "already in this run" : `from line ${r.e.n + 1}`);
+  const from = (e) => (e.kind === "known" ? "already in this run" : `from line ${e.n + 1}`);
 
   src.forEach((s, k) => {
     // Leaving a loop: what was written inside it is collected, under the same name, one level out.
@@ -146,7 +162,8 @@ export function readNotation(text) {
         if (!ok) return;
         takes.push(tidyName(name));
         notes.push({ name, kind: "declared", text: "taken: given when the routine runs" });
-        scope.push({ name: tidyName(name), key: nameKey(name), level: 0, kind: "value", n: s.n });
+        // ("taken", not "value": used like one, but never what the routine gives by default.)
+        scope.push({ name: tidyName(name), key: nameKey(name), level: 0, kind: "taken", n: s.n });
       });
       lines.push({ n: s.n, level: 0, kind: "takes", parts, notes });
       return;
@@ -190,7 +207,7 @@ export function readNotation(text) {
       if (named) parts.push({ text: " in ", kind: "text" }, { text: named, kind: list ? "used" : "problem" });
       parts.push({ text: ":", kind: "text" });
       if (ok) {
-        notes.push({ name: tidyName(item), kind: "used", text: `each of ${list.name}, from line ${list.n + 1}` });
+        notes.push({ name: tidyName(item), kind: "used", text: `each of ${list.name}, ${from(list)}` });
         scope.push({ name: tidyName(item), key: nameKey(item), level: s.level + 1, kind: "item", of: list.name, n: s.n });
       } else problem(s.n, `No list of these above. Write {${pluralsOf(word)[0] ?? word}} in an earlier line.`);
       const node = { kind: "each", n: s.n, line: s.text, item: ok ? tidyName(item) : tidyName(word), list: list ? list.name : "", children: [] };
@@ -293,6 +310,24 @@ const KIND = { choice: "a choice between options", wait: "a wait", call: "anothe
  * cannot: [words] }`; `cannot` names what the lines can't say yet (those rows are printed as a note and the lines
  * are not offered for writing).
  */
+/**
+ * The line `item` was written as (`kept`: its `said`), while it still says what the item does: a step's words and what
+ * it gives unchanged, a For each's item and list unchanged. Undefined otherwise (edited since, or never written as lines).
+ */
+function keptLine(data, item, kept) {
+  if (!kept || typeof kept.line !== "string") return undefined;
+  if (isStep(item)) return kept.words === item.text && (kept.out ?? "") === (outOf(item) ?? "") ? kept.line : undefined;
+  const sub = isRef(item) ? readRoutine(data, item.ref) : undefined;
+  return sub?.each && kept.item === sub.each.item && kept.list === sub.each.list ? kept.line : undefined;
+}
+
+/** A step or For each row of `seq` as it was written in Lines, when that is still what it does (see `keptLine`). */
+export function lineAsWritten(data, seq, itemId) {
+  const i = readRoutine(data, seq)?.items.find((x) => x.id === itemId);
+  const raw = i && rawItem(data, seq, itemId);
+  return i && raw ? keptLine(data, i, raw.said) : undefined;
+}
+
 export function printNotation(data, routineId, said = {}) {
   const out = [];
   const cannot = new Set();
@@ -307,13 +342,11 @@ export function printNotation(data, routineId, said = {}) {
       if (isStep(i) && !raw.slot) {
         const o = outOf(i);
         if (raw.expects === "decide" || raw.expects === "call") cannot.add(KIND.choice);
-        const same = kept && typeof kept.line === "string" && kept.words === i.text && (kept.out ?? "") === (o ?? "");
-        out.push(pad + (same ? kept.line : stepLine(i.text, o)));
+        out.push(pad + (keptLine(data, i, kept) ?? stepLine(i.text, o)));
       } else if (isRef(i)) {
         const sub = readRoutine(data, i.ref);
         if (sub?.each && !sub.each.own && !sub.named) {
-          const same = kept && typeof kept.line === "string" && kept.item === sub.each.item && kept.list === sub.each.list;
-          out.push(pad + (same ? kept.line : loopLine(sub.each)));
+          out.push(pad + (keptLine(data, i, kept) ?? loopLine(sub.each)));
           walk(sub.id, level + 1);
         } else {
           const kind = sub?.named ? KIND.call : sub?.any ? KIND.any : sub?.each ? KIND.own : KIND.broken;

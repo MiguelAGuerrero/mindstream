@@ -16,6 +16,14 @@ const props = defineProps({
 });
 const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end"]);
 
+// Revision 103: a focus broken down is the one step its smaller steps are under, in the run's own words. The heading
+// already says it, so its row is not shown again (Revision 60) and its steps stand one level up; the card still opens
+// there, under the heading, when the run comes back to it ("Done with <focus>").
+const focusRow = computed(() => {
+  const top = props.rows.filter((r) => r.depth === 0);
+  return top.length === 1 && top[0].kind === "routine" && top[0].words === props.name ? top[0] : null;
+});
+const shown = computed(() => (focusRow.value ? props.rows.filter((r) => r !== focusRow.value || r.here).map((r) => (r === focusRow.value ? r : { ...r, depth: r.depth - 1 })) : props.rows));
 // Steps you do (not the headings of a step broken down).
 const steps = computed(() => props.rows.filter((r) => r.kind !== "routine"));
 const doneCount = computed(() => steps.value.filter((r) => r.done).length);
@@ -50,7 +58,7 @@ watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
 
     <ol class="run-outline__list">
       <li
-        v-for="row in rows"
+        v-for="row in shown"
         :key="row.key"
         class="run-outline__row"
         :class="{ 'run-outline__here': row.here, 'run-outline__row--done': row.done, 'run-outline__row--group': row.kind === 'routine' }"

@@ -13,6 +13,8 @@ import { useRunbook } from "../runbook/useRunbook";
 import { useFocusUi } from "./composables/useFocusUi";
 import { useFocusHandoff } from "./composables/useFocusHandoff";
 import { stepsFromText } from "./model/decomposeHandoff.js";
+import { readNotation } from "../runbook/notation";
+import { linesHaveShape } from "../runbook/fromSteps";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
 import { WANTS } from "../handoff/toolRegistry.js";
@@ -61,6 +63,7 @@ const REFUSED = {
   asking: "It has no step to stand on yet: add one in its routine.",
   planning: "It is in Plan: resume it first.",
   empty: "Nothing to add.",
+  lines: "A line needs fixing first: it says how under it.",
   ended: "That run has ended.",
   gone: "That is gone.",
   "no-steps": "It has no steps yet.",
@@ -172,9 +175,14 @@ function confirmComposer() {
 // Decompose opens in the card (Revision 56); the lines typed there become the step's own steps.
 const decomposing = ref(false);
 watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
-function handleDecomposeSubmit(text) {
+// Lines with a shape ("For every test:" with lines under it, a {value} written at a step) are a routine written in
+// place (Revision 100's lines); plain lines stay plain steps, list markers and all.
+function handleDecomposeSubmit({ text, known }) {
   const c = card.value;
-  if (c) said(rb.decompose({ seq: c.step.seq, item: c.step.itemId, steps: stepsFromText(text) }));
+  if (!c) return;
+  const at = { seq: c.step.seq, item: c.step.itemId };
+  const r = linesHaveShape(readNotation(text, { known })) ? rb.decomposeLines({ ...at, text, known }) : rb.decompose({ ...at, steps: stepsFromText(text) });
+  if (!said(r).ok) return;
   decomposing.value = false;
 }
 function handleDecomposeSource(kind) {

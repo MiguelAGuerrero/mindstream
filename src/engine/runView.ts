@@ -749,6 +749,11 @@ export interface RunnerView {
   /** P-96: pressing it ends the whole run (`nextStep` then answers `home: true`). */
   ends: boolean;
   /**
+   * Revision 103: the run came back to this step broken down after its last smaller step (Next lands here, not past
+   * it): its smaller steps are behind it, and the filled button is "Done with <step>". Absent otherwise.
+   */
+  returned?: true;
+  /**
    * P-96 (ruling 7): the pull-up panel's "Finish <name> now" — `doneLevel(runId)` leaves the level the run
    * is in (`name`); `ends`: that ends the whole run (then home). Absent for an ended run.
    */
@@ -858,6 +863,7 @@ export function runnerView(data: Data, runId: Id): RunnerView | undefined {
     next: !item ? 'edge' : choose?.take ? 'take' : ends ? 'done' : isWait(item) ? 'itsHappened' : 'next',
     ...(choose && { choose }),
     ends,
+    ...(!!item && !run.endedAt && frames[frames.length - 1].back === item.id && { returned: true as const }),
     ...(!run.endedAt && { finish: { name: levelWords(seq), ends: wouldEnd(data, { kind: 'done', runId }) } }),
     ...(waiting && { waiting }),
     // P-98: past the depth it can go, Step in is still there — and says, in words, why it goes no deeper.
@@ -914,7 +920,7 @@ export function panelView(data: Data, runId: Id): PanelView | undefined {
   const { item, seq, frame, frames } = at;
   const index = item ? seq.items.findIndex((i) => i.id === item.id) : -1;
   const looping = seq.repeatFrom !== undefined && index >= seq.repeatFrom;
-  const next = item && !run.endedAt ? advance(data, run, frames) : undefined;
+  const next = item && !run.endedAt ? advance(data, run, frames, { land: true }) : undefined;
   const to = next && !next.ended && !next.asking && !next.waiting ? place(data, { ...run, frames: next.frames }) : undefined;
   const back = previous(data, run);
   const up = back ? undefined : backUp(data, run);

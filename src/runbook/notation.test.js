@@ -71,6 +71,21 @@ describe("reading lines", () => {
     expect(readNotation("List the {stories}\neach story\n  Tell {story}").tree[1]).toMatchObject({ item: "story", list: "stories" });
   });
 
+  it("nests a loop inside a loop, going through a list the outer loop's line wrote", () => {
+    const r = readNotation(["Pick a {feature}", "State {expectations}", "For each {expectation}:", "  Run through {expectation} and identify {issues}", "  For each {issue}:", "    Fix it"].join("\n"));
+    expect(r.problems).toEqual([]);
+    expect(r.tree[2]).toMatchObject({ item: "expectation", list: "expectations", children: [{ gives: "issues" }, { kind: "each", item: "issue", list: "issues", children: [{ words: "Fix it" }] }] });
+  });
+
+  it("reads any deeper indent as one level in, one space or four, and a line back at an earlier indent as that level", () => {
+    const lines = (pad1, pad2) => ["State {expectations}", "For each {expectation}:", `${pad1}Run through {expectation} and identify {issues}`, `${pad1}For each {issue}:`, `${pad2}Fix it`, "Wrap up"].join("\n");
+    for (const [a, b] of [[" ", "   "], ["    ", "        "], ["\t", "\t\t"], [" ", "  "]]) {
+      const r = readNotation(lines(a, b));
+      expect(r.problems).toEqual([]);
+      expect(r.lines.map((l) => l.level)).toEqual([0, 0, 1, 1, 2, 0]);
+    }
+  });
+
   it("flags a loop with no list above it, and keeps it from being saved", () => {
     const r = readNotation("For every banana:\n  Peel it");
     expect(r.blocking).toBe(true);
@@ -102,8 +117,10 @@ describe("reading lines", () => {
     expect(r.lines[1].parts.find((p) => p.text === "aim").kind).toBe("used");
     expect(readNotation("Takes {aim} and {question}\nWrite {notes} on {aim} and {question}").takes).toEqual(["aim", "question"]);
     expect(readNotation("Takes {aim}, {question} and {criterion}\nWrite {notes}").takes).toEqual(["aim", "question", "criterion"]);
-    // Nothing taken: none.
+    // Nothing taken: none. What it takes is never what it gives by default.
     expect(readNotation(BOOK).takes).toEqual([]);
+    expect(readNotation("Takes {aim}").gives).toBe("");
+    expect(readNotation("Takes {aim}\nUse {aim}").gives).toBe("");
   });
 
   it("flags a Takes line that is not the first, or names nothing", () => {
@@ -115,6 +132,23 @@ describe("reading lines", () => {
     expect(readNotation("Pick a {book}\nWrite {notes}\nGives {book}").gives).toBe("book");
     expect(readNotation("Gives {nothing}").blocking).toBe(true);
     expect(readNotation("Choose one → {pick}").tree[0]).toMatchObject({ words: "Choose one", gives: "pick" });
+  });
+});
+
+describe("reading lines where values are already in hand (Focus's Break down)", () => {
+  it("a known value is used, not written again; a For every can go over a known list", () => {
+    const r = readNotation("For every test:\n  Run {test} against {build}\n  Note what {broke}", { known: ["tests", "build"] });
+    expect(r.blocking).toBe(false);
+    expect(r.tree[0]).toMatchObject({ kind: "each", item: "test", list: "tests" });
+    const run = r.tree[0].children[0];
+    expect(run).toMatchObject({ words: "Run {test} against {build}" });
+    expect(run.gives).toBeUndefined();
+    expect(r.lines[1].notes.find((n) => n.name === "build")).toMatchObject({ kind: "used", text: "already in this run" });
+    expect(r.lines[0].notes[0].text).toBe("each of tests, already in this run");
+  });
+
+  it("a known value is never what the lines give", () => {
+    expect(readNotation("Read {notes}", { known: ["notes"] }).gives).toBe("");
   });
 });
 

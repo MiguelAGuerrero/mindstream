@@ -1071,6 +1071,84 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 103: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
+  "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
+    await newFocus(page, "Paint the fence");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    for (const w of ["Sand it", "Paint it"]) {
+      await page.getByLabel("A smaller step").fill(w);
+      await page.getByLabel("A smaller step").press("Enter");
+    }
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    const button = page.locator(".srun-resolve");
+    await page.locator(".srun-focus", { hasText: "Sand it" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, button);
+    await page.locator(".srun-focus", { hasText: "Paint it" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/^\s*Next\s*$/.test(await button.first().innerText()), `the last smaller step says ${await button.first().innerText()}, not Next`);
+    await shot(page, "last-smaller-step");
+    await tap(page, button);
+    await page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }).waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "done-with-focus");
+    check((await page.locator('[aria-label="End run"]').count()) > 0, "the run ended on its last smaller step");
+    // Walked away and reloaded: still listed, and back on the focus with Done with it.
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Paint the fence/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await tap(page, page.locator(".home-loops__row", { hasText: "Paint the fence" }));
+    await tap(page, page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }));
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /Paint the fence/.test(r)), "Done with the focus did not end the run");
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Break down written as a routine (Revision 100's lines in Focus): a For every in place, done, and one walked away from.
+  "Break down written with a For every runs each item, and one walked away from leaves the step as it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Test the release");
+    await field.press("Enter");
+    // Started, then walked away from halfway through a For every.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    const line = page.getByLabel("A smaller step");
+    await line.fill("List the {tests}");
+    await line.press("Enter");
+    await line.fill("For every test:");
+    await line.press("Enter");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
+    await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
+    // Done: the lines become a list step and a For every over it.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await line.fill("List the {tests}");
+    await line.press("Enter");
+    await line.fill("For every test:");
+    await line.press("Enter");
+    check(await page.getByRole("button", { name: "Out of the For every" }).count(), "no way out of the For every");
+    await line.fill("Run {test}");
+    await line.press("Enter");
+    check(await page.locator(".srun-v--used", { hasText: "test" }).count(), "the test is not read as a value");
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Queue 20261207-focus-expand-in-menu: Expand and Collapse sit in the card's corner, one tap each, not behind ⋯.
+  "the step card expands and collapses from its corner, and expanded the run can still be ended": async (page) => {
+    await newFocus(page, "Fix the gate");
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await page.getByRole("button", { name: "Collapse step" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".run-outline").count()), "the outline is still shown when expanded");
+    await tap(page, page.getByRole("button", { name: "Collapse step" }));
+    await page.locator(".run-outline").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Fix the gate/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked ThinkPad for steps stops waiting when its context is ended": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();
@@ -1078,6 +1156,17 @@ const FLOWS = {
     await field.fill("Plan the move");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Break down" }));
+    // (Queue 20261207-think-it-through-no-redirect: pressing a source keeps the box focused, so on a phone the keyboard
+    // does not close under the tap and move the button away: one tap goes to ThinkPad.)
+    for (const source of [".composer-sources__think", ".composer-sources__pick"]) {
+      const box = await page.locator(source).first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      const kept = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      check(kept === "A smaller step", `pressing ${source} took focus from the box (${kept})`);
+    }
     await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });
     await page.waitForTimeout(1200);

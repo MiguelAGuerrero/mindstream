@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../fromSteps";
+import { callInto as engineCallInto, linesHaveShape, linesInto, routineFromSteps, stepsInto } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -468,6 +468,27 @@ export const useRunbookStore = defineStore("runbook", () => {
     const before = data.value;
     const what = whatChanged(before, { kind: "editRoutine", routineId: seq, edit: { kind: "breakDown", item, steps: [] } });
     const r = stepsInto(before, seq, item, steps, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason };
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    say(what, true);
+    return { ok: true, seq: r.seq };
+  }
+
+  /**
+   * Decompose written as a routine (Revision 100's lines in Focus): the step `item` of `seq` broken down into `text`,
+   * read with the values the run already has (`known`): "For every �:" blocks and values in braces. Lines that are only
+   * plain steps go as Decompose does. Refused `lines` (with the problems) while a problem keeps them from being written.
+   * One write, one Undo ("Broke down �").
+   */
+  function decomposeLines({ seq, item, text, known = [] } = {}) {
+    if (!ready.value) return LOADING;
+    const read = readNotation(text, { known });
+    if (!linesHaveShape(read)) return decompose({ seq, item, steps: String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean) });
+    if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
+    const before = data.value;
+    const what = whatChanged(before, { kind: "editRoutine", routineId: seq, edit: { kind: "breakDown", item, steps: [] } });
+    const r = linesInto(before, seq, item, read, makeEnv);
     if (!r.ok) return { ok: false, reason: r.reason };
     commit(r.data);
     undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
@@ -1250,6 +1271,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     addTask,
     focusOn,
     decompose,
+    decomposeLines,
     startFromSteps,
     callInto,
     keepSteps,

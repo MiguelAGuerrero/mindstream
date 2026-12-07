@@ -9,6 +9,7 @@ import { partsText, runnerView, seeItAll, sinceWords } from "../../engine/runVie
 import { shownPlace } from "../../engine/places";
 import { givenOf } from "../../runbook/asks";
 import { getTool } from "../../handoff/toolRegistry.js";
+import { lineAsWritten } from "../../runbook/notation";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const focusOf = (data, runId) => {
@@ -90,19 +91,25 @@ export function runSteps(data, runId) {
   // A step before the one the run is on, in a level it is in, is behind it ("done" as the trail marks it).
   const here = all.rows.find((r) => r.here);
   const behind = new Set();
+  // Revision 103: back on a step broken down after its last smaller step, its smaller steps are behind it too.
+  const returned = !!runnerView(data, runId)?.returned;
   if (here) {
     for (const r of all.rows) {
       if (r === here) break;
       const sameWay = here.path.slice(0, r.depth).every((id, i) => r.path[i] === id);
       if (sameWay && !r.within) behind.add(r.path.join("/"));
     }
+    if (returned) for (const r of all.rows) if (r.path.length > here.path.length && here.path.every((id, i) => r.path[i] === id)) behind.add(r.path.join("/"));
   }
   return {
     name: all.name,
     levels: all.levels,
-    rows: all.rows.map((r) => ({ ...r, key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
+    rows: all.rows.map((r) => ({ ...r, words: plainWords(lineAsWritten(data, r.seq, r.itemId) ?? r.words), key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
   };
 }
+
+/** A row's words as a person reads them (queue 20261207-focus-shows-braces): no braces, no line-ending ":" of a For every. */
+const plainWords = (words) => String(words ?? "").replace(/\{([^{}]*)\}/g, "$1").replace(/:\s*$/, "").trim();
 
 /** The item record of the step a run is on (for what the engine does not read: a decision's options). */
 function stepRecord(data, v) {

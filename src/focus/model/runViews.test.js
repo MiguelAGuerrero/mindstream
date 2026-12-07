@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { editRoutine, readRoutine, runVerb } from "../../engine/run";
 import { beginDraft, draftEdit } from "../../engine/draft";
 import { emptyData } from "../../engine/types";
+import { readNotation, writeNotation } from "../../runbook/notation";
 import { boardColumns, levelCards, queueList, routineEditor, routineList, runCard, runningRunId, runSteps } from "./runViews";
 
 function world() {
@@ -57,6 +58,54 @@ describe("Focus's views of the runbook", () => {
       ["Choose", 1, false, false],
       ["Book the time", 0, false, false],
     ]);
+  });
+
+  it("Revision 103: after the last smaller step, the card is back on the step broken down, its smaller steps done", () => {
+    const { data, env, run } = world();
+    let d = runVerb(data, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ step: { words: "Choose" }, next: "next", ends: false });
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ step: { words: "Pick three things" }, returned: true, depth: 1 });
+    expect(runSteps(d, run).rows.map((r) => [r.words, r.here, r.done])).toEqual([
+      ["Clear the inbox", false, true],
+      ["Pick three things", true, false],
+      ["List them", false, true],
+      ["Choose", false, true],
+      ["Book the time", false, false],
+    ]);
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run).step.words).toBe("Book the time");
+    expect(runCard(d, run).returned).toBeUndefined();
+  });
+
+  // Queue 20261207-focus-shows-braces: the outline reads as the routine was written — no braces, each line as typed.
+  it("the outline lists a routine written as lines as they were written, without braces", () => {
+    let n = 0;
+    const env = () => ({ now: "2026-12-07T09:00:00.000Z", id: () => `w${++n}` });
+    const made = runVerb(emptyData(), { kind: "new", words: "Read a book" }, env());
+    const apply = (data, seq, edit) => {
+      const ids = [];
+      const r = editRoutine(data, seq, edit, { now: env().now, id: () => (ids.push(`w${++n}`), ids[ids.length - 1]) });
+      return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
+    };
+    const lines = ["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "  Read the {chunk} and write its {main idea}", "Join the {main ideas} into {notes}"].join("\n");
+    const w = writeNotation(made.data, made.routineId, readNotation(lines), apply);
+    expect(w.ok).toBe(true);
+    // Save keeps each line beside its step (routineMeta's `said`).
+    const routines = Object.fromEntries(Object.entries(w.data.routines).map(([id, r]) => [id, { ...r, items: r.items.map((i) => (w.said[i.id] ? { ...i, said: w.said[i.id] } : i)) }]));
+    const d = runVerb({ ...w.data, routines }, { kind: "start", routineId: made.routineId }, env());
+    expect(runSteps(d.data, d.runId).rows.map((r) => r.words)).toEqual([
+      "Pick a book",
+      "Break book into chunks",
+      "For every chunk",
+      "Read the chunk and write its main idea",
+      "Join the main ideas into notes",
+    ]);
+    // A routine with no lines kept (made in Steps, or before Revision 100): its own words, braces dropped.
+    const plain = runVerb(emptyData(), { kind: "new", words: "Plain" }, env());
+    let p = editRoutine(plain.data, plain.routineId, { kind: "addStep", text: "Ask about {topic}" }, env()).data;
+    const run = runVerb(p, { kind: "start", routineId: plain.routineId }, env());
+    expect(runSteps(run.data, run.runId).rows.map((r) => r.words)).toEqual(["Ask about topic"]);
   });
 
   it("a decision step's options are read from its step", () => {
