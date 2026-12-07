@@ -1178,6 +1178,14 @@ const FLOWS = {
     await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
     // No qualifiers on screen (Revision 98): its names ("question · sub") are said plainly, in Lines and in Steps.
     check(!/·/.test(await page.locator("main").innerText()), `Lines shows a qualifier: ${await page.locator("main").innerText()}`);
+    // What it takes is its first line, and no line is flagged for using it.
+    const lines = page.locator('section[aria-label="Lines"]');
+    check(/^Takes aim/.test((await lines.innerText()).trim()), `Lines does not say what it takes: ${await lines.innerText()}`);
+    check(!(await lines.locator(".nl-problem-line").count()), `Lines flags a line: ${await lines.innerText()}`);
+    // Edit, then Cancel: nothing changes, nothing is left open.
+    await tap(page, page.getByRole("button", { name: "Edit", exact: true }));
+    await tap(page, page.getByRole("button", { name: "Cancel", exact: true }));
+    await page.waitForTimeout(300);
     await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
     await page.waitForTimeout(300);
     // (Steps uses " · " between a row's notes; the qualified name itself must not show.)

@@ -5,7 +5,8 @@
 // `chunks` (matched by its plural), and the lines indented under it run once
 // per chunk. After the loop, "the {main ideas}" reads every main idea it wrote.
 // The routine gives the last value written at the top, or what a last line
-// "Gives {x}" names.
+// "Gives {x}" names. What it takes is named by a first line "Takes {x}" (and
+// "Takes {x} and {y}"): given when it runs, in scope from the top.
 //
 // Three pure parts:
 //   readNotation(text)              the lines as read: each line's pieces and
@@ -59,6 +60,9 @@ export function singularsOf(name) {
 
 const LOOP = /^(for each|for every|for all|each)\s+(?:of\s+)?(?:the\s+|my\s+)?(.+?)(?:\s+in\s+(?:the\s+|my\s+)?(.+?))?\s*(:?)\s*$/i;
 const GIVES = /^gives\s+(?:the\s+|my\s+)?(.+?)\s*\.?\s*$/i;
+// "Takes {aim}", "Takes {aim} and {question}", "Takes {a}, {b} and {c}"; a bare "Takes" too (flagged). Braces only, so a
+// step that starts with the word ("Takes a walk") stays a step.
+const TAKES = /^takes(?:\s+(\{[^{}]+\}(?:\s*(?:,|and)\s*\{[^{}]+\})*))?\s*\.?\s*$/i;
 const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
 
@@ -102,6 +106,7 @@ export function readNotation(text) {
   const loopAt = (k) => LOOP.test(src[k].text) && (/:\s*$/.test(src[k].text) || (src[k + 1] && src[k + 1].level > src[k].level));
 
   let scope = []; // { name, key, level, kind: "value" | "item" | "collected", n }
+  const takes = [];
   let gives = "";
   let saidGives = null;
   const lines = [];
@@ -126,6 +131,26 @@ export function readNotation(text) {
     const into = stack[stack.length - 1].children;
     const parts = [];
     const notes = [];
+
+    // What the routine takes: given when it is run (or called), in scope from the top; the first line only.
+    const t = TAKES.exec(s.text);
+    if (t) {
+      parts.push({ text: "Takes ", kind: "text" });
+      const names = [...String(t[1] ?? "").matchAll(/\{([^{}]+)\}/g)].map((x) => tidy(x[1]));
+      if (k !== 0) problem(s.n, "Takes goes on the first line.");
+      else if (!names.length) problem(s.n, "Name what it takes in braces: Takes {aim}.");
+      names.forEach((name, i) => {
+        if (i) parts.push({ text: i === names.length - 1 ? " and " : ", ", kind: "text" });
+        const ok = k === 0 && isName(name) && !takes.some((x) => nameKey(x) === nameKey(name));
+        parts.push({ text: name, kind: ok ? "declared" : "problem" });
+        if (!ok) return;
+        takes.push(tidyName(name));
+        notes.push({ name, kind: "declared", text: "taken: given when the routine runs" });
+        scope.push({ name: tidyName(name), key: nameKey(name), level: 0, kind: "value", n: s.n });
+      });
+      lines.push({ n: s.n, level: 0, kind: "takes", parts, notes });
+      return;
+    }
 
     const g = s.level === 0 && GIVES.exec(s.text);
     if (g) {
@@ -240,7 +265,7 @@ export function readNotation(text) {
     const last = [...scope].reverse().find((e) => e.level === 0 && (e.kind === "value" || e.kind === "collected"));
     if (last) gives = last.name;
   }
-  return { lines, tree: roots, gives: saidGives ?? gives, saidGives: !!saidGives, problems, blocking: problems.some((p) => p.blocking) };
+  return { lines, tree: roots, takes, gives: saidGives ?? gives, saidGives: !!saidGives, problems, blocking: problems.some((p) => p.blocking) };
 }
 
 // ── printing a routine as lines ──
@@ -302,8 +327,14 @@ export function printNotation(data, routineId, said = {}) {
     }
   };
   walk(routineId, 0);
-  // What it gives, when it is not the last value written at the top.
   const r = readRoutine(data, routineId);
+  // What it takes, first: "Takes {aim}", "Takes {aim} and {question}", "Takes {a}, {b} and {c}".
+  const sigTakes = r?.sig?.takes ?? [];
+  if (sigTakes.length) {
+    const braced = sigTakes.map((n) => `{${n}}`);
+    out.unshift(`Takes ${braced.length > 1 ? `${braced.slice(0, -1).join(", ")} and ${braced.at(-1)}` : braced[0]}`);
+  }
+  // What it gives, when it is not the last value written at the top.
   const sigGives = r?.sig?.gives ?? [];
   const text = out.join("\n");
   if (sigGives.length === 1 && !cannot.size) {
@@ -407,7 +438,9 @@ export function writeNotation(data, routineId, read, apply) {
     reconcile(routineId, read.tree);
     const r = readRoutine(d, routineId);
     const gives = read.gives ? [read.gives] : [];
-    if (r?.named && JSON.stringify(r.sig ?? null) !== JSON.stringify({ takes: [], gives })) run(routineId, { kind: "signature", takes: [], gives });
+    // (What a Takes line names; none, it takes nothing: the first use of a name is then written at that step.)
+    const takes = [...(read.takes ?? [])];
+    if (r?.named && JSON.stringify(r.sig ?? null) !== JSON.stringify({ takes, gives })) run(routineId, { kind: "signature", takes, gives });
   } catch (e) {
     return { ok: false, data, reason: e.reason ?? "cannot" };
   }
