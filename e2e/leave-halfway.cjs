@@ -1142,6 +1142,17 @@ const FLOWS = {
     await field.fill("Plan the move");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Break down" }));
+    // (Queue 20261207-think-it-through-no-redirect: pressing a source keeps the box focused, so on a phone the keyboard
+    // does not close under the tap and move the button away: one tap goes to ThinkPad.)
+    for (const source of [".composer-sources__think", ".composer-sources__pick"]) {
+      const box = await page.locator(source).first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      const kept = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      check(kept === "A smaller step", `pressing ${source} took focus from the box (${kept})`);
+    }
     await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });
     await page.waitForTimeout(1200);

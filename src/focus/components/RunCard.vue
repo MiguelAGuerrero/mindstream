@@ -222,8 +222,8 @@ function submitParts() {
             />
             <v-btn v-if="level > 0" icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Out of the For every" title="Out of the For every" @mousedown.prevent @click="outdent" />
             <span v-if="!parts.length && !draft" class="srun-part-new__sources">
-              <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @click="emit('decompose-source', 'pick')" />
-              <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
+              <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @mousedown.prevent @click="emit('decompose-source', 'pick')" />
+              <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @mousedown.prevent @click="emit('decompose-source', 'decompose')" />
             </span>
           </div>
           <div class="srun-parts-new__foot">
