@@ -35,6 +35,7 @@
 import { computed, nextTick, reactive, ref } from "vue";
 import { isName, itemNameFor } from "../../engine/values";
 import { nameFor, say, suggestions, unbraced, wordParts, written } from "../../runbook/editorWords";
+import RoutineLines from "./RoutineLines.vue";
 
 const props = defineProps({
   /** routineViews.routineEditor. */
@@ -42,9 +43,13 @@ const props = defineProps({
   canWriteOut: { type: Boolean, default: false },
   /** How many entries its log holds (Revision 94); none: no way to the log is shown. */
   logCount: { type: Number, default: 0 },
+  /** Revision 100: "lines" (the routine as sentences, the main view) or "steps" (this editor's rows). */
+  mode: { type: String, default: "steps" },
+  /** The routine as lines: { text, cannot } (src/runbook/notation.js). */
+  asLines: { type: Object, default: null },
 });
 
-const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out", "log"]);
+const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out", "log", "mode", "lines"]);
 
 const e = computed(() => props.editor);
 const change = (seq, edit) => emit("change", { seq, edit });
@@ -340,8 +345,13 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
       <p v-if="e.gap" class="rt-editor__gap">{{ e.gap }}</p>
       <!-- Its log (Revision 94): what its finished runs gave, once there is any. -->
       <v-btn v-if="logCount && !e.editing" variant="text" size="small" prepend-icon="mdi-format-list-text" class="rt-editor__log" @click="emit('log')">Log · {{ logCount }} {{ logCount === 1 ? "entry" : "entries" }}</v-btn>
+      <!-- Revision 100: the routine as lines, or as its steps one by one. -->
+      <v-btn-toggle v-if="asLines" :model-value="mode" mandatory density="compact" variant="outlined" divided class="rt-mode" aria-label="Show as" @update:model-value="(m) => emit('mode', m)">
+        <v-btn value="lines">Lines</v-btn>
+        <v-btn value="steps">Steps</v-btn>
+      </v-btn-toggle>
       <!-- What it takes, in plain chips; tapped in Edit to change or remove. -->
-      <div class="rt-io" role="group" aria-label="Takes">
+      <div v-if="mode === 'steps'" class="rt-io" role="group" aria-label="Takes">
         <span class="rt-io__label">Takes</span>
         <template v-for="c in e.takes" :key="`t-${c.name}`">
           <v-menu v-if="e.editing" location="bottom start">
@@ -360,6 +370,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
       </div>
     </header>
 
+    <RoutineLines v-if="mode === 'lines' && asLines" :key="`${e.editing}`" :text="asLines.text" :editing="e.editing" :cannot="asLines.cannot" @input="(t) => emit('lines', t)" @steps="emit('mode', 'steps')" />
+    <template v-else>
     <ol class="rt-editor__rows">
       <template v-for="row in e.rows" :key="row.key">
         <li v-if="row.divider" class="rt-row rt-row--divider" :style="{ paddingInlineStart: `${row.depth * 16}px` }">
@@ -518,6 +530,8 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
       </ul>
     </section>
 
+    </template>
+
     <footer class="rt-editor__actions">
       <template v-if="e.editing">
         <v-menu location="top start">
@@ -636,6 +650,9 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
+.rt-mode {
+  margin: 8px 0 4px;
+}
 .rt-editor__name {
   margin: 0;
   font-size: 1.35rem;

@@ -1,0 +1,176 @@
+// A routine written as sentences (Revision 100): read, written into the engine, printed back.
+import { describe, expect, it } from "vitest";
+import { editRoutine, readRoutine, runVerb, outOf, isRef } from "../engine/run";
+import { namesIn } from "../engine/values";
+import { emptyData } from "../engine/types";
+import { library } from "../engine/library";
+import { pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
+
+const BOOK = ["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "  Read the {chunk} and write its {main idea}", "  Write one {question} it raises", "Join the {main ideas} into {notes}"].join("\n");
+
+function world() {
+  let n = 0;
+  const env = () => ({ now: "2026-12-07T09:00:00.000Z", id: () => `x${++n}` });
+  const d = emptyData();
+  const made = runVerb(d, { kind: "new", words: "Read a book" }, env());
+  const apply = (data, seq, edit) => {
+    const ids = [];
+    const e = env();
+    const r = editRoutine(data, seq, edit, { now: e.now, id: () => (ids.push(e.id()), ids[ids.length - 1]) });
+    return { ...r, ids };
+  };
+  return { data: made.data, id: made.routineId, apply };
+}
+
+const shape = (data, seq) =>
+  readRoutine(data, seq).items.map((i) => {
+    if (!isRef(i)) return [i.text, outOf(i) ?? null];
+    const sub = readRoutine(data, i.ref);
+    return [`each ${sub.each.item} in ${sub.each.list}`, shape(data, sub.id)];
+  });
+
+describe("plurals", () => {
+  it("are matched both ways, for words and names of several words", () => {
+    expect(pluralsOf("chunk")).toContain("chunks");
+    expect(pluralsOf("story")).toContain("stories");
+    expect(pluralsOf("main idea")).toContain("main ideas");
+    expect(pluralsOf("criterion")).toContain("criteria");
+    expect(singularsOf("chunks")).toContain("chunk");
+    expect(singularsOf("stories")).toContain("story");
+  });
+});
+
+describe("reading lines", () => {
+  it("declares a value where it first appears, uses it after, and finds the list a loop goes through by its plural", () => {
+    const r = readNotation(BOOK);
+    expect(r.problems).toEqual([]);
+    expect(r.tree).toEqual([
+      { kind: "step", line: "Pick a {book}", words: "Pick a book", gives: "book" },
+      { kind: "step", line: "Break {book} into {chunks}", words: "Break {book} into chunks", gives: "chunks" },
+      {
+        kind: "each",
+        n: 2,
+        line: "For every chunk:",
+        item: "chunk",
+        list: "chunks",
+        children: [
+          { kind: "step", line: "Read the {chunk} and write its {main idea}", words: "Read the {chunk} and write its main idea", gives: "main idea" },
+          { kind: "step", line: "Write one {question} it raises", words: "Write one question it raises", gives: "question" },
+        ],
+      },
+      { kind: "step", line: "Join the {main ideas} into {notes}", words: "Join the {main idea} into notes", gives: "notes" },
+    ]);
+    expect(r.gives).toBe("notes");
+    expect(r.lines[1].parts.map((p) => p.kind)).toEqual(["text", "used", "text", "declared"]);
+    expect(r.lines[5].notes[0]).toEqual({ name: "main ideas", kind: "used", text: "every main idea the loop wrote" });
+  });
+
+  it("reads the other ways of writing a loop", () => {
+    expect(readNotation("List the {chapters}\nFor each of the chapters:\n  Read {chapter}").tree[1]).toMatchObject({ item: "chapter", list: "chapters" });
+    expect(readNotation("List the {parts}\nFor each piece in {parts}:\n  Sand the {piece}").tree[1]).toMatchObject({ item: "piece", list: "parts" });
+    expect(readNotation("List the {stories}\neach story\n  Tell {story}").tree[1]).toMatchObject({ item: "story", list: "stories" });
+  });
+
+  it("flags a loop with no list above it, and keeps it from being saved", () => {
+    const r = readNotation("For every banana:\n  Peel it");
+    expect(r.blocking).toBe(true);
+    expect(r.problems[0].text).toMatch(/No list of these above/);
+  });
+
+  it("flags a line indented under a plain step, without blocking", () => {
+    const r = readNotation("Write a {plan}\n  Then rest");
+    expect(r.blocking).toBe(false);
+    expect(r.problems[0].text).toMatch(/Only a “For every …:” line/);
+    expect(r.tree.map((x) => x.words)).toEqual(["Write a plan", "Then rest"]);
+  });
+
+  it("writes one new value a line, and says the second is asked for", () => {
+    const r = readNotation("Compare {pros} and {cons}");
+    expect(r.tree[0]).toMatchObject({ words: "Compare pros and {cons}", gives: "pros" });
+    expect(r.problems[0]).toMatchObject({ blocking: false });
+  });
+
+  it("takes what it gives from a Gives line, or an arrow", () => {
+    expect(readNotation("Pick a {book}\nWrite {notes}\nGives {book}").gives).toBe("book");
+    expect(readNotation("Gives {nothing}").blocking).toBe(true);
+    expect(readNotation("Choose one → {pick}").tree[0]).toMatchObject({ words: "Choose one", gives: "pick" });
+  });
+});
+
+describe("writing lines into a routine", () => {
+  it("makes the routine say them: values on their steps, the loop as a For each, what it gives declared", () => {
+    const { data, id, apply } = world();
+    const w = writeNotation(data, id, readNotation(BOOK), apply);
+    expect(w.ok).toBe(true);
+    expect(shape(w.data, id)).toEqual([
+      ["Pick a book", "book"],
+      ["Break {book} into chunks", "chunks"],
+      ["each chunk in chunks", [["Read the {chunk} and write its main idea", "main idea"], ["Write one question it raises", "question"]]],
+      ["Join the {main idea} into notes", "notes"],
+    ]);
+    // A step that writes a value does not ask for it.
+    expect(namesIn(readRoutine(w.data, id).items[0].text)).toEqual([]);
+    expect(readRoutine(w.data, id).sig).toEqual({ takes: [], gives: ["notes"] });
+    expect(printNotation(w.data, id, w.said).text).toBe(BOOK);
+  });
+
+  it("keeps the steps whose words did not change, rewords one in place, and adds and removes the rest", () => {
+    const { data, id, apply } = world();
+    const first = writeNotation(data, id, readNotation(BOOK), apply);
+    const before = readRoutine(first.data, id).items.map((i) => i.id);
+    const changed = BOOK.replace("Pick a {book}", "Choose a {book}").replace("Join the {main ideas} into {notes}", "Join the {main ideas} into {notes}\nName one {next step}");
+    const w = writeNotation(first.data, id, readNotation(changed), apply);
+    expect(w.ok).toBe(true);
+    const after = readRoutine(w.data, id).items.map((i) => i.id);
+    expect(after.slice(0, 4)).toEqual(before);
+    expect(readRoutine(w.data, id).items[0].text).toBe("Choose a book");
+    expect(after).toHaveLength(5);
+    expect(readRoutine(w.data, id).sig.gives).toEqual(["next step"]);
+    const back = writeNotation(w.data, id, readNotation("Pick a {book}"), apply);
+    expect(shape(back.data, id)).toEqual([["Pick a book", "book"]]);
+  });
+
+  it("writes nothing while a problem blocks it", () => {
+    const { data, id, apply } = world();
+    expect(writeNotation(data, id, readNotation("For every banana:\n  Peel it"), apply)).toMatchObject({ ok: false, data });
+  });
+});
+
+describe("printing a routine", () => {
+  it("braces the value a step writes where its words say it, else after an arrow", () => {
+    const { data, id, apply } = world();
+    let d = data;
+    const step = (text, name) => {
+      d = apply(d, id, { kind: "addStep", text }).data;
+      const item = readRoutine(d, id).items.at(-1).id;
+      if (name) d = apply(d, id, { kind: "gives", item, name }).data;
+    };
+    step("List the chapters", "chapters");
+    step("Choose one", "pick");
+    step("Read {pick}");
+    expect(printNotation(d, id).text).toBe("List the {chapters}\nChoose one → {pick}\nRead {pick}");
+  });
+
+  it("names what the lines can't say yet", () => {
+    const { data, id, apply } = world();
+    const d = apply(data, id, { kind: "addWait", wait: "the reply" }).data;
+    expect(printNotation(d, id).cannot).toEqual(["a wait"]);
+  });
+
+  it("reads every shipped routine it can print back as the same steps", () => {
+    const lib = library().data;
+    let checked = 0;
+    for (const r of Object.values(lib.routines)) {
+      if (!r.named || r.removedAt) continue;
+      const p = printNotation(lib, r.id);
+      if (p.cannot.length) continue;
+      const read = readNotation(p.text);
+      if (read.blocking) continue;
+      const flat = (nodes) => nodes.flatMap((x) => (x.kind === "each" ? [`each ${x.item} in ${x.list}`, ...flat(x.children)] : [[x.words, x.gives ?? null]]));
+      const want = (seq) => shape(lib, seq).flatMap(([a, b]) => (Array.isArray(b) ? [a, ...b.flatMap((x) => (Array.isArray(x[1]) ? [x[0], ...x[1]] : [x]))] : [[a, b]]));
+      expect(flat(read.tree), r.words).toEqual(want(r.id));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(5);
+  });
+});

@@ -8,7 +8,7 @@
 // Start puts the run on and opens it in Focus. Copy and Remove (with Undo) are
 // on the routine. The old workflows were brought in as routines once (useRunbook).
 import { say } from "../runbook/editorWords";
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { routineEditor, routineList } from "../runbook/routineViews";
@@ -18,6 +18,9 @@ import RoutineLibrary from "./components/RoutineLibrary.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import RoutinePicker from "./components/RoutinePicker.vue";
 import { logOf } from "../runbook/log";
+import { draftData } from "../engine/draft";
+import { draftMeta } from "../runbook/routineMeta";
+import { printNotation } from "../runbook/notation";
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +39,26 @@ const editingId = computed(() => (typeof route.query.id === "string" ? route.que
 const editor = computed(() => (editingId.value && loaded.value ? routineEditor(rb.data, editingId.value) : null));
 const editorLog = computed(() => (editor.value ? logOf(rb.data, editor.value.routineId) : null));
 
+// Revision 100: a routine is shown as lines (sentences) first; Steps is its rows one by one.
+const linesOf = computed(() => {
+  if (!editor.value) return null;
+  const id = editor.value.routineId;
+  const meta = draftMeta(rb.data, id);
+  const said = Object.fromEntries(Object.entries(meta.items ?? {}).filter(([, v]) => v?.said).map(([k, v]) => [k, v.said]));
+  const printed = printNotation(editor.value.editing ? draftData(rb.data, id) : rb.data, id, said);
+  return { text: typeof meta.lines === "string" ? meta.lines : printed.text, cannot: printed.cannot };
+});
+const chosenMode = ref(null);
+watch(editingId, () => (chosenMode.value = null));
+const mode = computed(() => chosenMode.value ?? (linesOf.value?.cannot.length ? "steps" : "lines"));
+/** To Steps while lines are typed: they are written into the draft first (refused while a problem blocks them). */
+function setMode(m) {
+  if (m === "steps" && editor.value?.editing && typeof draftMeta(rb.data, editor.value.routineId).lines === "string") {
+    if (!said(rb.writeLines({ routineId: editor.value.routineId, text: draftMeta(rb.data, editor.value.routineId).lines })).ok) return;
+  }
+  chosenMode.value = m;
+}
+
 
 /** A refusal said in words, on the notice line. */
 const REFUSED = {
@@ -50,6 +73,7 @@ const REFUSED = {
   "no-draft": "Press Edit first.",
   locked: "It was edited by a newer version of the app; it can't be changed here.",
   cannot: "That can't be done here.",
+  lines: "Fix the lines marked first.",
 };
 const refusal = ref("");
 function said(r) {
@@ -142,6 +166,10 @@ function remove() {
           :editor="editor"
           :can-write-out="handoff.canWriteOut(editor.routineId)"
           :log-count="editorLog?.entries.length ?? 0"
+          :mode="mode"
+          :as-lines="linesOf"
+          @mode="setMode"
+          @lines="(text) => rb.keepLines({ routineId: editor.routineId, text })"
           @log="openLog(editor.routineId)"
           @close="backToLibrary"
           @edit="said(rb.beginEdit({ routineId: editor.routineId }))"

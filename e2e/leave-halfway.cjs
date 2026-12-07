@@ -138,6 +138,64 @@ const padTile = (page, title) => page.locator(".thinkpad-doc-tile", { hasText: t
 const menuItem = (page, name) => page.locator(".v-overlay--active .v-list-item", { hasText: name });
 
 const FLOWS = {
+  // Revision 100: a routine written as sentences. Typed lines are kept in the draft through leaving (its row on Home
+  // ends it by Cancel), Save makes the steps (a value written where it first appears, a loop found by its plural), and
+  // it runs; an edit backed out of by Cancel leaves the saved lines as they were.
+  "a routine written as lines: kept when left halfway, ended from Home, saved as steps that run, and an edit cancelled leaves it as it was": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Read a book");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "Write its {main idea}", "Join the {main ideas} into {notes}"].join("\n"));
+    // The fourth line indented by the bar, the cursor on it.
+    await box.evaluate((t) => {
+      const at = t.value.indexOf("Write its");
+      t.focus();
+      t.setSelectionRange(at + 2, at + 2);
+    });
+    await tap(page, page.getByRole("button", { name: "Indent" }));
+    check((await box.inputValue()).includes("\n  Write its {main idea}"), "Indent did not indent the line the cursor is on");
+    const read = page.locator(".nl-lines");
+    check((await read.locator(".nl-words .nl-declared").allInnerTexts()).join("|") === "book|chunks|main idea|notes", "the values written are not marked where they first appear");
+    check(!(await page.locator(".nl-problem-line").count()), "the lines show a problem");
+    await page.waitForTimeout(400);
+
+    // Walked away from: the draft is on Home with its own ending; coming back, the lines are as typed.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a book/.test(t) && /Editing/.test(t)), "the routine being written is not on Home");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Read a book").first());
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check((await box.inputValue()).includes("  Write its {main idea}"), "the typed lines were lost on leaving");
+
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+    check(!(await box.count()), "Save did not end the edit");
+    check((await read.locator(".nl-words").first().innerText()).trim() === "Pick a book", "the saved routine does not read as its first line");
+    check((await read.locator(".nl-line--in").count()) === 1, "the loop's line is not shown under it");
+    await assertEveryRowCanBeEnded(page);
+
+    // An edit backed out of.
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Read a book").first());
+    await tap(page, page.getByRole("button", { name: "Edit" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill("Something else entirely");
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    await page.waitForTimeout(300);
+    check((await read.locator(".nl-words").first().innerText()).trim() === "Pick a book", "Cancel did not leave the saved lines as they were");
+
+    // It runs.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+    check(await page.getByText("Pick a book").first().isVisible(), "the run is not on the first line");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);
@@ -2360,6 +2418,8 @@ async function newRoutine(page, name, steps) {
   await tap(page, page.getByRole("button", { name: "New", exact: true }));
   await page.getByLabel("What is it called?").fill(name);
   await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+  // (Revision 100: a routine opens as lines; these flows add their steps one by one, in Steps.)
+  await tap(page, page.locator(".rt-mode").getByRole("button", { name: "Steps" }));
   for (const s of steps) {
     const add = page.getByLabel("New step: what to do");
     await add.fill(s);
