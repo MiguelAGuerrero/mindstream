@@ -19,6 +19,8 @@
 // row. A run another tool asked for has one tap back to it.
 import { computed, ref, watch, nextTick } from "vue";
 import ListField from "./ListField.vue";
+import { readNotation } from "../../runbook/notation";
+import { linesHaveShape } from "../../runbook/fromSteps";
 
 const props = defineProps({
   /** The card (runViews.runCard): the engine's runnerView plus Focus's own lines. */
@@ -80,25 +82,68 @@ const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.
 const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
 const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
-// Decompose in the card: each line typed becomes one of this step's own steps.
-const parts = ref([]);
+// Decompose in the card: each line typed becomes one of this step's own steps. The lines are read as a routine
+// (Revision 100's lines): "For every test:" goes through the run's tests, or a list a line above writes ({tests}), and
+// the lines after it are indented under it until an empty Enter or Outdent steps back out.
+const parts = ref([]); // { text, level }
 const draft = ref("");
+const level = ref(0);
 const partField = ref(null);
 watch(() => props.decomposing, (on) => {
   parts.value = [];
   draft.value = "";
+  level.value = 0;
   if (on) nextTick(() => partField.value?.focus());
 });
+/** What the run already has where this step stands: a line may use it, or go through it. */
+const known = computed(() => [...new Set([...c.value.values.map((v) => v.name), ...c.value.fields.map((f) => f.name)])]);
+const asText = (list) => list.map((p) => `${"  ".repeat(p.level)}${p.text}`).join("\n");
+const read = computed(() => readNotation(asText(parts.value), { known: known.value }));
+const shaped = computed(() => linesHaveShape(read.value));
+const rows = computed(() => {
+  const problems = new Map();
+  const last = parts.value.length - 1;
+  for (const p of read.value.problems) {
+    // A For every just typed has nothing under it yet: the next line goes there, so that is not a problem yet.
+    if (p.n === last && level.value > parts.value[last].level && /^Nothing is written under/.test(p.text)) continue;
+    problems.set(p.n, [...(problems.get(p.n) ?? []), p.text]);
+  }
+  return parts.value.map((p, i) => ({ ...p, parts: read.value.lines[i]?.parts ?? [{ text: p.text, kind: "text" }], problems: problems.get(i) ?? [] }));
+});
+const isLoop = (text) => readNotation(`${text}\n  x`).lines[0]?.kind === "each";
 function addPart() {
-  const lines = draft.value.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return;
-  parts.value.push(...lines);
+  const raw = draft.value.split("\n");
+  const lines = raw.filter((l) => l.trim());
+  if (!lines.length) {
+    // An empty Enter steps out of a For every.
+    if (level.value > 0) level.value--;
+    return;
+  }
+  // A pasted outline keeps its indentation, under where the cursor stands.
+  const base = level.value;
+  const lead = Math.min(...lines.map((l) => /^[ \t]*/.exec(l)[0].replace(/\t/g, "  ").length));
+  for (const l of lines) {
+    const extra = Math.floor((/^[ \t]*/.exec(l)[0].replace(/\t/g, "  ").length - lead) / 2);
+    const text = l.trim();
+    parts.value.push({ text, level: base + extra });
+    level.value = base + extra + (isLoop(text) ? 1 : 0);
+  }
   draft.value = "";
   nextTick(() => partField.value?.focus());
 }
+function outdent() {
+  if (level.value > 0) level.value--;
+  nextTick(() => partField.value?.focus());
+}
+function removePart(i) {
+  parts.value.splice(i, 1);
+  const last = parts.value[parts.value.length - 1];
+  level.value = last ? last.level + (isLoop(last.text) ? 1 : 0) : 0;
+}
+const blocked = computed(() => shaped.value && read.value.blocking);
 function submitParts() {
   addPart();
-  if (parts.value.length) emit("decompose-submit", parts.value.join("\n"));
+  if (parts.value.length && !blocked.value) emit("decompose-submit", { text: asText(parts.value), known: known.value });
 }
 </script>
 
@@ -153,23 +198,27 @@ function submitParts() {
         <h2 class="srun-focus">{{ c.shown }}</h2>
         <!-- Decompose, in the card: the smaller steps grow under this one. -->
         <div v-if="decomposing" class="srun-parts-new" role="group" aria-label="Smaller steps">
-          <div v-for="(p, i) in parts" :key="i" class="srun-part-new">
-            <span class="srun-part-new__dot" aria-hidden="true" />
-            <span class="srun-part-new__words">{{ p }}</span>
-            <v-btn icon="mdi-close" size="small" variant="text" :aria-label="`Remove ${p}`" @click="parts.splice(i, 1)" />
+          <div v-for="(p, i) in rows" :key="i" class="srun-part-new-row" :style="{ paddingLeft: `${p.level * 20}px` }">
+            <div class="srun-part-new">
+              <span class="srun-part-new__dot" aria-hidden="true" />
+              <span class="srun-part-new__words"><template v-for="(x, k) in p.parts" :key="k"><span v-if="x.kind === 'text'">{{ x.text }}</span><span v-else :class="`srun-v srun-v--${x.kind}`">{{ x.text }}</span></template></span>
+              <v-btn icon="mdi-close" size="small" variant="text" :aria-label="`Remove ${p.text}`" @click="removePart(i)" />
+            </div>
+            <p v-for="(msg, k) in p.problems" :key="k" class="srun-part-new__problem">{{ msg }}</p>
           </div>
-          <div class="srun-part-new">
+          <div class="srun-part-new" :style="{ paddingLeft: `${level * 20}px` }">
             <span class="srun-part-new__dot" aria-hidden="true" />
             <textarea
               ref="partField"
               v-model="draft"
               rows="1"
               class="srun-part-new__field"
-              :placeholder="parts.length ? '' : 'A smaller step'"
+              :placeholder="parts.length ? (level ? `A step for each ${read.lines.filter((l) => l.kind === 'each').pop()?.notes[0]?.name ?? 'one'}` : '') : 'A smaller step'"
               aria-label="A smaller step"
               @keydown.enter.exact.prevent="addPart"
               @paste="$nextTick(() => draft.includes('\n') && addPart())"
             />
+            <v-btn v-if="level > 0" icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Out of the For every" title="Out of the For every" @mousedown.prevent @click="outdent" />
             <span v-if="!parts.length && !draft" class="srun-part-new__sources">
               <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @click="emit('decompose-source', 'pick')" />
               <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
@@ -177,7 +226,7 @@ function submitParts() {
           </div>
           <div class="srun-parts-new__foot">
             <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel break down" @click="emit('decompose-cancel')" />
-            <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="!parts.length && !draft.trim()" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
+            <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="(!parts.length && !draft.trim()) || blocked" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
           </div>
         </div>
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
@@ -327,7 +376,17 @@ function submitParts() {
   border: 2px solid rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   border-radius: 50%;
 }
-.srun-part-new__words { flex: 1; min-width: 0; }
+.srun-part-new__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.srun-part-new__problem {
+  margin: 0 0 4px 17px;
+  font-size: 0.875rem;
+  color: rgb(var(--v-theme-warning));
+}
+/* A value in a line, as Routines' lines mark it: written here (accent), used (plain outline), a problem (dashed). */
+.srun-v { border-radius: 6px; padding: 0 5px; }
+.srun-v--declared { color: rgb(var(--v-theme-primary)); border: 1px solid rgb(var(--v-theme-primary)); }
+.srun-v--used { border: 1px solid rgba(var(--v-theme-on-surface), 0.45); border-radius: 999px; padding: 0 7px; }
+.srun-v--problem { color: rgb(var(--v-theme-warning)); border: 1px dashed rgb(var(--v-theme-warning)); }
 .srun-part-new__field {
   flex: 1;
   min-width: 0;
