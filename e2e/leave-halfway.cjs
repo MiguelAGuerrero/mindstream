@@ -28,6 +28,9 @@ function check(condition, message) {
 // the page view, and a tap is what a phone does anyway.
 async function tap(page, locator, { at = "center" } = {}) {
   await locator.first().waitFor({ state: "visible", timeout: 8000 });
+  // A page that is still swiping in takes no taps (the browser holds input
+  // during a view transition); a person waits for it to arrive, so do we.
+  await page.waitForFunction(() => !document.documentElement.dataset.swipe, null, { timeout: 3000 });
   let box = await locator.first().boundingBox();
   check(box, `nothing to tap: ${locator}`);
   // Below the fold: scroll to it first, as a person would.
