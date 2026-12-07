@@ -4,7 +4,7 @@
 // bar does on phones: ✕ on the left ends it, the action is on the right.
 defineProps({
   label: { type: String, required: true },
-  /** [{ key, label, icon?, disabled?, primary?, aria? }] */
+  /** [{ key, label, icon?, disabled?, primary?, text?, aria? }] (text: a labelled button that is not the primary one) */
   actions: { type: Array, default: () => [] },
   closeLabel: { type: String, default: "Stop selecting" },
 });
@@ -21,6 +21,14 @@ const emit = defineEmits(["close", "action"]);
         color="primary"
         variant="flat"
         rounded="xl"
+        :prepend-icon="a.icon"
+        :disabled="a.disabled"
+        @click="emit('action', a.key)"
+      >{{ a.label }}</v-btn>
+      <v-btn
+        v-else-if="a.text"
+        variant="text"
+        color="primary"
         :prepend-icon="a.icon"
         :disabled="a.disabled"
         @click="emit('action', a.key)"

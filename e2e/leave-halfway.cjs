@@ -846,7 +846,7 @@ const FLOWS = {
   // Revision 82: Synthesize selects paragraphs in the document itself. ✕ makes nothing.
   "selecting paragraphs in place ends by ✕ and leaves nothing waiting": async (page) => {
     await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
-    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
     await page.locator(".thinkpad-sel__circle").first().waitFor({ state: "visible", timeout: 8000 });
     check(await page.locator(".thinkpad-sel__circle").count() === 3, "not every paragraph has a circle to select it");
     const wider = await page.evaluate(() => [...document.querySelectorAll(".ProseMirror, .ProseMirror p")]
@@ -872,9 +872,10 @@ const FLOWS = {
   "a synthesis left half-written stays in progress in place, Next Draft asks about it, and Set aside ends it": async (page) => {
     await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth.", "Bad knee.", "Eat more protein."]);
     const select = async (...words) => {
-      await tap(page, page.getByText("Synthesize").first());
+      await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
       for (const w of words) await tap(page, page.locator(".ProseMirror p", { hasText: w }));
       await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+      await tap(page, page.locator(".selbar").getByRole("button", { name: "Synthesize" }));
       await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
     };
     await select("Overload", "Volume");
@@ -891,7 +892,7 @@ const FLOWS = {
     check(await page.locator(".ProseMirror p", { hasText: "Overload" }).isHidden(), "the picks still show beside the synthesis in progress");
     // A second synthesis, inserted: Next Draft now asks about the open one.
     // Sleep sits between the picks: it follows the group, so it cannot be picked again.
-    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
     check(await page.locator("p.thinkpad-sel--busy", { hasText: "Sleep" }).count() === 1, "a paragraph inside a synthesis in progress can be picked again");
     await tap(page, page.getByRole("button", { name: "Stop selecting" }));
     await select("Bad knee", "protein");
@@ -919,14 +920,69 @@ const FLOWS = {
     check((await pickUp(page)).length === 0, "something is left on Home");
   },
 
+  // Queue 20261206-connect-as-insertion: Connect is chosen after selecting, inserts one paragraph after the first pick
+  // without moving any, waits for the next draft with Undo, then marks the picks ↔. Backed out of, nothing is made.
+  "Connect writes one paragraph after the first pick, moves nothing, and backed out of makes nothing": async (page) => {
+    await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
+    const paras = async () => (await page.locator(".ProseMirror p:visible").allInnerTexts()).map((t) => t.trim());
+    const before = await paras();
+    // Backing out: choose, then ✕ back to selecting, ✕ again: nothing made.
+    await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Volume" }));
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await tap(page, page.getByRole("button", { name: "Back to selecting" }));
+    await page.getByRole("button", { name: "Next", exact: true }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Stop selecting" }));
+    check(!(await page.locator(".selbar").count()), "selecting did not end");
+    // Connect: the box stands after the first pick; the picks stay in view.
+    await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
+    await tap(page, page.locator(".ProseMirror p", { hasText: "Volume" }));
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await tap(page, page.locator(".selbar").getByRole("button", { name: "Connect" }));
+    const box = page.locator(".thinkpad-synth__input");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".ProseMirror p", { hasText: "Volume" }).isVisible(), "Connect hid a pick");
+    const order = await page.evaluate(() => {
+      const first = [...document.querySelectorAll(".ProseMirror p")].find((p) => p.textContent.includes("Overload"));
+      const b = document.querySelector(".thinkpad-synth--compose");
+      return !!(first && b && first.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    check(order, "the connection is not written after the first pick");
+    await page.keyboard.type("Both assume I recover.");
+    await page.waitForTimeout(600);
+    await tap(page, page.getByRole("button", { name: "Insert" }));
+    await page.locator(".thinkpad-synth--staged").waitFor({ state: "visible", timeout: 8000 });
+    // Undo takes it back to writing; Insert again.
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Insert" }));
+    await page.locator(".thinkpad-synth--staged").waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "connect-staged");
+    // The next draft takes it in: one new paragraph after the first pick, the rest as they were, each pick marked ↔.
+    await tap(page, page.locator(".phase-pill__reveal"));
+    await page.getByRole("button", { name: "Connects 2 paragraphs. Show them" }).waitFor({ state: "visible", timeout: 8000 });
+    const after = (await paras()).map((t) => t.replace(/^↔ \d+\s*/, ""));
+    check(JSON.stringify(after) === JSON.stringify([before[0], "Both assume I recover.", ...before.slice(1)]), `the draft reads ${JSON.stringify(after)}`);
+    check(await page.locator("p.thinkpad-linked").count() === 2, "the picks are not marked ↔");
+    await shot(page, "connect-marks");
+    await tap(page, page.getByRole("button", { name: "Connects 2 paragraphs. Show them" }));
+    await page.locator(".thinkpad-link__picks").waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "connect-landed");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, "something is left on Home");
+  },
+
   // Revision 81: a synthesis gathers its evidence under the idea, folded in Reflect.
   // Ending it: Ungroup (Undo puts it back); an edit while writing keeps the group.
   "a synthesis keeps its evidence folded under the idea, and Ungroup with Undo ends and restores it": async (page) => {
     await padInReflect(page, ["Overload matters most.", "Sleep eight hours.", "Volume drives growth."]);
-    await tap(page, page.getByText("Synthesize").first());
+    await tap(page, page.getByRole("button", { name: "Select paragraphs" }));
     await tap(page, page.locator(".ProseMirror p", { hasText: "Overload" }));
     await tap(page, page.locator(".ProseMirror p", { hasText: "Volume" }));
     await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await tap(page, page.locator(".selbar").getByRole("button", { name: "Synthesize" }));
     await page.locator(".thinkpad-synth__input").waitFor({ state: "visible", timeout: 8000 });
     await page.keyboard.type("Train volume up.");
     await page.waitForTimeout(600);

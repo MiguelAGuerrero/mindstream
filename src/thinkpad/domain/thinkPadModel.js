@@ -740,8 +740,9 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now, makeId 
   } else if (annotate) {
     // Insert the insight as its own block right after the anchor; keep the anchor.
     const after = text.slice(anchorEnd);
-    const lead = "\n";
-    const trail = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
+    // (A connection is a paragraph of its own: a blank line on either side.)
+    const lead = ann.connect === true ? "\n\n" : "\n";
+    const trail = after.length > 0 && !after.startsWith("\n") ? lead : "";
     const insertion = lead + output + trail;
     newText = text.slice(0, anchorEnd) + insertion + after;
     outStart = anchorEnd + lead.length;
@@ -1826,7 +1827,7 @@ export function synthesisBusyIdeaIds(pad, padLocator = null) {
 }
 
 /** Start a synthesis on picked paragraphs of a level in Reflect: { pad, frame }. */
-export function startSynthesis(pad, { padLocator = null, ideaIds = [] } = {}, { now, makeId } = {}) {
+export function startSynthesis(pad, { padLocator = null, ideaIds = [], connect = false } = {}, { now, makeId } = {}) {
   const noop = { pad, frame: null };
   if (!pad) return noop;
   const doc = padForThread(pad, padLocator);
@@ -1845,18 +1846,22 @@ export function startSynthesis(pad, { padLocator = null, ideaIds = [] } = {}, { 
   const first = picks[0];
   const lastUnit = units[units.length - 1];
   const last = byId.get((lastUnit.under.at(-1) ?? lastUnit).id);
+  // A connection (queue 20261206-connect-as-insertion) is anchored on the first pick only and written after it: the
+  // picks are not replaced, moved or folded.
+  const end = connect ? byId.get(units[0].id).end : last.end;
   const d = drillIntoSpan(pad, {
-    parentThreadId: padLocator, title: "Synthesis",
-    selectionStart: first.start, selectionEnd: last.end, selectedText: text.slice(first.start, last.end),
+    parentThreadId: padLocator, title: connect ? "Connection" : "Synthesis",
+    selectionStart: first.start, selectionEnd: end, selectedText: text.slice(first.start, end),
   }, { now, makeId });
   if (!d.frame) return noop;
-  let next = withThreads(d.pad, patchThreadById(d.pad.threads, d.frame.id, (t) => ({ ...t, synthesis: true })), { now });
+  let next = withThreads(d.pad, patchThreadById(d.pad.threads, d.frame.id, (t) => ({ ...t, synthesis: true, ...(connect && { connect: true }) })), { now });
   const parentDoc = padForThread(next, padLocator);
   next = withPad(next, padLocator, {
     ...parentDoc,
     annotations: parentDoc.annotations.map((a) => (a.id === d.annotationId
       ? {
         ...a, synthesis: true,
+        ...(connect && { connect: true, writeBack: "annotate" }),
         picks: units.map((u) => ({
           ideaId: u.id, text: u.text,
           ...(u.under.length ? { under: u.under.map((e) => ({ ideaId: e.id, text: e.text })) } : {}),
@@ -1906,7 +1911,9 @@ export function pendingSyntheses(pad, padLocator = null) {
         annotationId: a.id,
         threadId: thread.id,
         picks: a.picks,
-        coveredIds: a.picks.flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean),
+        // A connection hides nothing: it is shown after its first pick (`after`).
+        ...(a.connect === true && { connect: true, after: a.picks[0]?.ideaId ?? null }),
+        coveredIds: a.connect === true ? [] : a.picks.flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean),
         staged: !!st,
         idea: st ? (st.text ?? "") : "",
         draft: thread.doc?.text ?? "",
@@ -1948,7 +1955,11 @@ function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }
     ideas = ideas.map((i, k) => (k === ideaIdx ? { ...i, id: makeId("idea") } : i));
   }
   let groups = doc.groups ?? {};
-  if (picks && ideaIdx !== -1) {
+  let connections = doc.connections;
+  if (synth?.connect === true) {
+    // A connection: the new paragraph keeps the picks as they read when linked; nothing is gathered under it.
+    if (picks && ideaIdx !== -1) connections = { ...(connections ?? {}), [ideas[ideaIdx].id]: picks.map((p) => ({ ideaId: p.ideaId, text: p.text })) };
+  } else if (picks && ideaIdx !== -1) {
     const used = new Set();
     const evidence = picks.map((p) => {
       const hit = ideas.find((i, k) => k > ideaIdx && !used.has(i.id) && (i.id === p.ideaId || i.text === p.text));
@@ -1961,7 +1972,19 @@ function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }
   const frozen = doc.phase === "cultivate"
     ? { frozenText: text, frozenIdeas: ideas.map((i) => ({ ...i })) }
     : {};
-  return withPad(pad, padLocator, { ...doc, annotations, ideas, groups, ...frozen }, { now });
+  return withPad(pad, padLocator, { ...doc, annotations, ideas, groups, ...(connections && { connections }), ...frozen }, { now });
+}
+
+/**
+ * The connections of a level whose paragraph is still there: [{ ideaId, picks: [{ ideaId, text }] }], in text order.
+ * `picks` are the paragraphs as they read when linked; each still there carries a ↔ mark (queue 20261206-connect-as-insertion).
+ */
+export function connectionsOf(pad, padLocator = null) {
+  const doc = padForThread(pad, padLocator);
+  const all = doc?.connections;
+  if (!all) return [];
+  const ideas = (doc.phase === "cultivate" ? doc.frozenIdeas : null) ?? doc.ideas ?? [];
+  return ideas.filter((i) => Array.isArray(all[i.id]) && all[i.id].length).map((i) => ({ ideaId: i.id, picks: all[i.id] }));
 }
 
 /** Set (or, with no evidence, end) the evidence gathered under an idea (Revision 81). */

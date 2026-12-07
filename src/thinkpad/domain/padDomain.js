@@ -70,6 +70,7 @@ export {
   textWithLinks,
   startSynthesis,
   pendingSyntheses,
+  connectionsOf,
   findThreadById,
   synthesisPicks,
   synthesisBusyIdeaIds,

@@ -45,6 +45,7 @@ import {
   synthesisPicks as synthesisPicksOnPad,
   synthesisBusyIdeaIds as synthesisBusyIdeaIdsOnPad,
   pendingSyntheses as pendingSynthesesOnPad,
+  connectionsOf as connectionsOnPad,
   moveUnits as moveUnitsOnPad,
   findThreadById as findThreadByIdOnPad,
   setIdeaGroup as setIdeaGroupOnPad,
@@ -245,6 +246,12 @@ export const usePadStore = defineStore("pad", {
     pendingSynthesesHere() {
       if (!this.currentPad || this.isDraftHistoryView) return [];
       return pendingSynthesesOnPad(this.currentPad, this.surfaceHead);
+    },
+
+    /** The connections in the level in view (queue 20261206-connect-as-insertion): [{ ideaId, picks }]. */
+    connectionsHere() {
+      if (!this.currentPad || this.isDraftHistoryView) return [];
+      return connectionsOnPad(this.currentPad, this.surfaceHead);
     },
 
     /** Top-level paragraphs of the level in view, for selecting in place: [{ id, under, busy }] (Revision 82). */
@@ -629,9 +636,10 @@ export const usePadStore = defineStore("pad", {
      * in place (Revision 82): the surface stays; `enter` goes into its thread.
      * Returns the synthesis thread's id, or null.
      */
-    startSynthesis({ ideaIds = [], enter = false } = {}) {
+    startSynthesis({ ideaIds = [], enter = false, connect = false } = {}) {
       if (!this.currentPad) return null;
-      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead, ideaIds }, { now: nowIso(), makeId });
+      // (`connect`: a connection, written after the first pick without moving any; queue 20261206-connect-as-insertion.)
+      const { pad, frame } = startSynthesisOnPad(this.currentPad, { padLocator: this.surfaceHead, ideaIds, connect }, { now: nowIso(), makeId });
       if (!frame) return null;
       if (pad !== this.currentPad) this._replaceCurrent(pad);
       if (enter) this.navigateToThread(frame.id);

@@ -79,7 +79,10 @@ const focusHandoff = useFocusHandoff({ surface, currentContext });
 // next draft. While writing, picked paragraphs move up and down together.
 // ✕ ends selecting with nothing made. A synthesis left half-written stays where
 // it is, in progress, and is an open item (no Home row).
-const selectMode = ref(null); // { purpose: "synth" | "move", picked: [ids] }
+// After Next, the operation is chosen (queue 20261206-connect-as-insertion, Miguel: "any aggregate operation … should be
+// in the same view"): Synthesize (the picks gathered under a broader idea) or Connect (a paragraph after the first pick
+// that ties them, nothing moved). `choosing` is that step; ✕ there goes back to selecting.
+const selectMode = ref(null); // { purpose: "synth" | "move", picked: [ids], choosing? }
 const composingId = ref(null);
 const inPlaceUndo = ref(null); // { text, undo }
 const selectableUnits = computed(() => (selectMode.value ? padStore.unitsHere : []));
@@ -98,7 +101,7 @@ function toggleUnit(id) {
   const picked = m.picked.includes(id) ? m.picked.filter((x) => x !== id) : [...m.picked, id];
   // Picks keep document order.
   const order = new Map(padStore.unitsHere.map((u, i) => [u.id, i]));
-  selectMode.value = { ...m, picked: picked.sort((a, b) => order.get(a) - order.get(b)) };
+  selectMode.value = { ...m, choosing: false, picked: picked.sort((a, b) => order.get(a) - order.get(b)) };
 }
 function stopSelecting() { selectMode.value = null; }
 // Leaving the level or the mode ends selecting; nothing was made.
@@ -120,9 +123,14 @@ function flushDraft() {
 }
 const composeText = computed(() => (draftPending.value?.threadId === composingId.value ? draftPending.value.text : composing.value?.draft ?? ""));
 function nextAfterSelect() {
+  const m = selectMode.value;
+  if ((m?.picked ?? []).length < 2) return;
+  selectMode.value = { ...m, choosing: true };
+}
+function startAggregate(connect) {
   const picked = selectMode.value?.picked ?? [];
   if (picked.length < 2) return;
-  const id = padStore.startSynthesis({ ideaIds: picked });
+  const id = padStore.startSynthesis({ ideaIds: picked, connect });
   selectMode.value = null;
   if (id) composingId.value = id;
 }
@@ -135,7 +143,7 @@ function insertComposed() {
   composingId.value = null;
   inPlaceUndo.value = {
     waitingFor: id,
-    text: `Synthesized ${s.picks.length} paragraphs. It goes in with the next draft.`,
+    text: `${s.connect ? "Connected" : "Synthesized"} ${s.picks.length} paragraphs. It goes in with the next draft.`,
     undo: () => { padStore.unstageSynthesis({ threadId: id }); composingId.value = id; },
   };
 }
@@ -175,7 +183,7 @@ function moveSelected(dir) {
 const selectionBar = computed(() => {
   if (composingId.value && composing.value) {
     return {
-      label: "Synthesis", close: "Close; a written idea stays in progress",
+      label: composing.value.connect ? "Connection" : "Synthesis", close: `Close; what is written stays in progress`,
       actions: [{ key: "insert", label: "Insert", primary: true, disabled: !(composeText.value ?? "").trim() }],
     };
   }
@@ -195,15 +203,26 @@ const selectionBar = computed(() => {
       ],
     };
   }
+  if (m.choosing) {
+    return {
+      label: `${n} selected`, close: "Back to selecting",
+      actions: [
+        { key: "connect", label: "Connect", icon: "mdi-link-variant", text: true },
+        { key: "synthesize", label: "Synthesize", primary: true },
+      ],
+    };
+  }
   return { label, close: "Stop selecting", actions: [{ key: "next", label: "Next", primary: true, disabled: n < 2 }] };
 });
 function onBarAction(key) {
   if (key === "next") nextAfterSelect();
+  else if (key === "synthesize" || key === "connect") startAggregate(key === "connect");
   else if (key === "insert") insertComposed();
   else if (key === "up" || key === "down") moveSelected(key);
 }
 function onBarClose() {
   if (composingId.value) closeComposer();
+  else if (selectMode.value?.choosing) selectMode.value = { ...selectMode.value, choosing: false };
   else stopSelecting();
 }
 // Ungroup an idea's evidence (Revision 81): the paragraphs stay; Undo puts the group back.
@@ -817,6 +836,7 @@ function saveRename() {
                     @routine-span="onRoutineSpan"
                     :selecting="selecting"
                     :pending-syntheses="padStore.pendingSynthesesHere"
+                    :connections="padStore.connectionsHere"
                     :composing="composingId"
 
                     @update:text="surface.handleThinkPadTextUpdate"
@@ -869,17 +889,19 @@ function saveRename() {
                         <v-icon icon="mdi-comment-text-multiple-outline" size="14" />
                         <span>{{ openMoveCount ? `${openMoveCount} open` : "Moves" }}</span>
                       </button>
-                      <!-- Synthesize (Revisions 80-82): select paragraphs in place, write the idea where the first one is. -->
+                      <!-- Select (Revisions 80-82; queue 20261206-connect-as-insertion): select paragraphs in place, then
+                           Synthesize (the idea where the first one is) or Connect (a paragraph after it, nothing moved). -->
                       <button
                         v-if="isDraftFrozen && !padStore.isDraftHistoryView && !padStore.isSynthesisSurface"
                         type="button"
                         class="thinkpad-bar-action"
-                        title="Synthesize — select paragraphs, then write the broader idea they share"
+                        aria-label="Select paragraphs"
+                        title="Select paragraphs, then Synthesize or Connect them"
                         :disabled="padStore.unitsHere.filter((u) => !u.busy).length < 2"
                         @click="enterSelect('synth')"
                       >
                         <v-icon icon="mdi-set-merge" size="14" />
-                        <span>Synthesize</span>
+                        <span>Select</span>
                       </button>
                       <!-- While writing, select paragraphs to move them together (Revision 82). -->
                       <button

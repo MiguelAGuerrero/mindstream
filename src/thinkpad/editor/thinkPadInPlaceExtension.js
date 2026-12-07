@@ -11,6 +11,11 @@
 // being written here (a box to write the idea in), started and left (a row
 // that opens the box again), or inserted and waiting for the next draft (the
 // idea, its picks folded under it). The text is untouched throughout.
+//
+// A connection (queue 20261206-connect-as-insertion) hides nothing: its block
+// stands after its first pick. Once in the text, every pick of a connection
+// carries a ↔ mark in the margin, and the connection's paragraph a "↔ N" that
+// shows the picks as they read when linked (`links`).
 // ---------------------------------------------------------------------------
 
 import { Extension } from "@tiptap/core";
@@ -19,7 +24,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const thinkPadInPlaceKey = new PluginKey("thinkPadInPlace");
 
-const EMPTY = Object.freeze({ select: null, pending: [], composing: null, open: new Set(), inserts: [] });
+const EMPTY = Object.freeze({ select: null, pending: [], composing: null, open: new Set(), inserts: [], links: [] });
 
 /**
  * Which paragraph ids each kind of mark goes on, from the page's state.
@@ -66,18 +71,26 @@ function action(label, kind, threadId, onAction, extra = "") {
   return b;
 }
 
+/** The words a block uses: a synthesis writes the broader idea; a connection, what ties its picks. */
+const WORDS = {
+  synth: { write: "The broader idea", placeholder: "What do these paragraphs say together?", list: "Evidence", name: "Synthesis", empty: "No idea written yet. Tap to write it." },
+  connect: { write: "The connection", placeholder: "What ties these paragraphs together?", list: "Connects", name: "Connection", empty: "Nothing written yet. Tap to write it." },
+};
+const wordsFor = (s) => WORDS[s.connect ? "connect" : "synth"];
+
 function composer(s, { onDraft, onAction }) {
-  const box = el("section", { class: "thinkpad-synth thinkpad-synth--compose", contenteditable: "false", "aria-label": "Write the broader idea" });
-  box.appendChild(el("div", { class: "thinkpad-synth__label" }, "The broader idea"));
+  const w = wordsFor(s);
+  const box = el("section", { class: "thinkpad-synth thinkpad-synth--compose", contenteditable: "false", "aria-label": `Write ${w.write.toLowerCase()}` });
+  box.appendChild(el("div", { class: "thinkpad-synth__label" }, w.write));
   const ta = el("textarea", {
-    class: "thinkpad-synth__input", rows: "3", "aria-label": "The broader idea",
-    placeholder: "What do these paragraphs say together?",
+    class: "thinkpad-synth__input", rows: "3", "aria-label": w.write,
+    placeholder: w.placeholder,
   });
   ta.value = s.draft ?? "";
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight}px`; };
   ta.addEventListener("input", () => { grow(); onDraft?.(s.threadId, ta.value); });
   box.appendChild(ta);
-  box.appendChild(el("div", { class: "thinkpad-synth__count" }, `Evidence · ${s.picks.length}`));
+  box.appendChild(el("div", { class: "thinkpad-synth__count" }, `${w.list} · ${s.picks.length}`));
   box.appendChild(evidenceList(s.picks));
   const foot = el("div", { class: "thinkpad-synth__foot" });
   foot.appendChild(action("Set aside", "aside", s.threadId, onAction));
@@ -88,26 +101,29 @@ function composer(s, { onDraft, onAction }) {
 }
 
 function inProgress(s, { onAction }) {
+  const w = wordsFor(s);
   const btn = el("button", {
     type: "button", class: "thinkpad-synth thinkpad-synth--open", contenteditable: "false",
-    "aria-label": `Synthesis in progress over ${s.picks.length} paragraphs. Continue writing it`,
+    "aria-label": `${w.name} in progress over ${s.picks.length} paragraphs. Continue writing it`,
   });
-  const head = el("span", { class: "thinkpad-synth__label" }, `Synthesis in progress · ${s.picks.length} paragraphs`);
+  const head = el("span", { class: "thinkpad-synth__label" }, `${w.name} in progress · ${s.picks.length} paragraphs`);
   btn.appendChild(head);
   const draft = (s.draft ?? "").trim();
-  btn.appendChild(el("span", { class: "thinkpad-synth__draft" }, draft || "No idea written yet. Tap to write it."));
+  btn.appendChild(el("span", { class: "thinkpad-synth__draft" }, draft || w.empty));
   btn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); onAction?.("compose", s.threadId); });
   return btn;
 }
 
 function staged(s, isOpen, { onAction, onToggle }) {
-  const box = el("section", { class: "thinkpad-synth thinkpad-synth--staged", contenteditable: "false", "aria-label": "Synthesis waiting for the next draft" });
+  const w = wordsFor(s);
+  const box = el("section", { class: "thinkpad-synth thinkpad-synth--staged", contenteditable: "false", "aria-label": `${w.name} waiting for the next draft` });
   const p = el("p", { class: "thinkpad-synth__idea" });
+  const what = s.connect ? "what it connects" : "the evidence";
   const fold = el("button", {
     type: "button", class: `thinkpad-fold${isOpen ? " thinkpad-fold--open" : ""}`,
     "aria-expanded": isOpen ? "true" : "false",
-    "aria-label": isOpen ? "Fold the evidence" : `Show the evidence (${s.picks.length})`,
-  }, isOpen ? "▾" : `▸ ${s.picks.length}`);
+    "aria-label": isOpen ? `Fold ${what}` : `Show ${what} (${s.picks.length})`,
+  }, isOpen ? "▾" : `${s.connect ? "↔" : "▸"} ${s.picks.length}`);
   fold.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); onToggle?.(`synth:${s.threadId}`); });
   p.appendChild(fold);
   p.appendChild(document.createTextNode(s.idea));
@@ -134,9 +150,34 @@ function insertRow(r, { onAction }) {
   return btn;
 }
 
+// A connection in the text: "↔ N" at the start of its paragraph; open, the picks as they read when linked (`linkList`,
+// a block of its own after the paragraph).
+function linkMark(c, isOpen, { onToggle }) {
+  const wrap = el("span", { class: "thinkpad-link", contenteditable: "false" });
+  const btn = el("button", {
+    type: "button", class: `thinkpad-link__count${isOpen ? " thinkpad-link__count--open" : ""}`,
+    "aria-expanded": isOpen ? "true" : "false",
+    "aria-label": isOpen ? "Hide what this connects" : `Connects ${c.picks.length} paragraphs. Show them`,
+  }, `↔ ${c.picks.length}`);
+  btn.addEventListener("mousedown", (ev) => ev.preventDefault());
+  btn.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); onToggle?.(`link:${c.ideaId}`); });
+  wrap.appendChild(btn);
+  return wrap;
+}
+
+function linkList(c) {
+  const box = el("div", { class: "thinkpad-link__picks", contenteditable: "false", "aria-label": "What it connects, as they read when linked" });
+  box.appendChild(evidenceList(c.picks));
+  return box;
+}
+
 function build(doc, state, handlers) {
   const { select, pending, composing, open, inserts } = state;
-  if (!select && !pending?.length && !inserts?.length) return DecorationSet.empty;
+  const links = state.links ?? [];
+  if (!select && !pending?.length && !inserts?.length && !links.length) return DecorationSet.empty;
+  const linkOf = new Map(links.map((c) => [c.ideaId, c]));
+  const linked = new Set(links.flatMap((c) => c.picks.map((p) => p.ideaId)).filter(Boolean));
+  const afterPos = new Map(); // a connection's first pick → where its block stands
   const { circles, under, hidden } = inPlaceMarks(state);
   const firstPos = new Map(); // threadId → pos of its first covered paragraph
   const owner = new Map();
@@ -155,6 +196,14 @@ function build(doc, state, handlers) {
       decos.push(Decoration.widget(pos + node.nodeSize, () => insertRow(r, handlers), { side: 1, key: `insert-${r.threadId}-${r.aside ? "a" : "o"}`, stopEvent: () => true, ignoreSelection: true }));
     }
     const classes = [];
+    if (linked.has(id)) classes.push("thinkpad-linked");
+    const conn = linkOf.get(id);
+    if (conn) {
+      const isOpen = !!open?.has(`link:${id}`);
+      decos.push(Decoration.widget(pos + 1, () => linkMark(conn, isOpen, handlers), { side: -1, key: `link-${id}-${conn.picks.length}-${isOpen ? "o" : "c"}`, stopEvent: () => true, ignoreSelection: true }));
+      if (isOpen) decos.push(Decoration.widget(pos + node.nodeSize, () => linkList(conn), { side: -1, key: `link-list-${id}`, stopEvent: () => true, ignoreSelection: true }));
+    }
+    afterPos.set(id, pos + node.nodeSize);
     if (hidden.has(id)) {
       classes.push("thinkpad-synth-hidden");
       const s = owner.get(id);
@@ -174,7 +223,7 @@ function build(doc, state, handlers) {
     return false;
   });
   for (const s of pending ?? []) {
-    const at = firstPos.get(s.threadId);
+    const at = s.connect ? afterPos.get(s.after) : firstPos.get(s.threadId);
     if (at === undefined) continue;
     let make; let key;
     if (s.staged) {
@@ -188,7 +237,7 @@ function build(doc, state, handlers) {
       make = () => inProgress(s, handlers);
       key = `synth-open-${s.threadId}-${s.draft}`;
     }
-    decos.push(Decoration.widget(at, make, { side: -1, key, stopEvent: () => true, ignoreSelection: true }));
+    decos.push(Decoration.widget(at, make, { side: s.connect ? 1 : -1, key, stopEvent: () => true, ignoreSelection: true }));
   }
   return DecorationSet.create(doc, decos);
 }
