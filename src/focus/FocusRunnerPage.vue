@@ -17,6 +17,8 @@ import { readNotation } from "../runbook/notation";
 import { keptForLines, linesHaveShape } from "../runbook/fromSteps";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
+import { documentOf } from "../runbook/document";
+import { readRunView, writeRunView } from "./persistence/focusUiStorage.js";
 import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
@@ -54,6 +56,13 @@ const isStackView = computed(() => focusUi.viewMode === "stack");
 const trailCards = computed(() => (runningId.value ? levelCards(data.value, runningId.value) : []));
 const trailSteps = computed(() => (runningId.value ? runSteps(data.value, runningId.value) : null));
 const showCard = computed(() => !!card.value);
+// Revision 109: the run as its steps or as its document (a preference, kept across reloads).
+const runView = ref(readRunView());
+function setRunView(v) {
+  runView.value = v === "document" ? "document" : "steps";
+  writeRunView(runView.value);
+}
+const docBlocks = computed(() => (runningId.value && runView.value === "document" ? documentOf(data.value, runningId.value)?.blocks ?? [] : []));
 // The run is shown as one outline with the card inside it (Revision 60); expanded, the card alone.
 const showOutline = computed(() => !focusUi.expanded && !!trailSteps.value?.rows.length);
 
@@ -467,6 +476,9 @@ function handleUndo() {
             :rows="trailSteps.rows"
             :can-save="handoff.canSaveSteps.value"
             :can-edit="!!card?.editable"
+            :view="runView"
+            :blocks="docBlocks"
+            @view="setRunView"
             @jump="handleJump"
             @restart="handleRestart"
             @edit="openRoutine(card.routineId)"

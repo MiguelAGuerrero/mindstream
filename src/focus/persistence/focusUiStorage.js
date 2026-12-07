@@ -62,3 +62,26 @@ export function clearViewMode() {
     // Ignore.
   }
 }
+
+// A run shown as its steps or as its document (Revision 109). Same blob rules: a preference, reset on any problem.
+const RUN_VIEW_KEY = "mindstream.focusRunView.v1";
+export const RUN_VIEWS = Object.freeze(["steps", "document"]);
+
+export function readRunView() {
+  if (!storageAvailable()) return "steps";
+  try {
+    const v = localStorage.getItem(RUN_VIEW_KEY);
+    return RUN_VIEWS.includes(v) ? v : "steps";
+  } catch {
+    return "steps";
+  }
+}
+
+export function writeRunView(view) {
+  if (!storageAvailable() || !RUN_VIEWS.includes(view)) return;
+  try {
+    localStorage.setItem(RUN_VIEW_KEY, view);
+  } catch {
+    // A preference; losing it is fine.
+  }
+}

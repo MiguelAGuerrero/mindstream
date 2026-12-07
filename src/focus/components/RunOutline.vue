@@ -5,6 +5,7 @@
 // as the card (the slot). Tapping another step jumps there (with Undo). Start
 // over, Edit routine and Keep as a routine sit under the heading's ⋯.
 import { computed, nextTick, onMounted, ref, watch } from "vue";
+import RunDocument from "./RunDocument.vue";
 
 const props = defineProps({
   /** The run's name (runSteps().name). */
@@ -13,8 +14,12 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   canSave: { type: Boolean, default: false },
   canEdit: { type: Boolean, default: false },
+  /** Revision 109: "steps" (the outline) or "document" (what was given, in the run's shape, the card below it). */
+  view: { type: String, default: "steps" },
+  /** documentOf().blocks, shown in the document view. */
+  blocks: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end"]);
+const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end", "view"]);
 
 // Revision 103: a focus broken down is the one step its smaller steps are under, in the run's own words. The heading
 // already says it, so its row is not shown again (Revision 60) and its steps stand one level up; the card still opens
@@ -56,7 +61,26 @@ watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
       <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
     </header>
 
-    <ol class="run-outline__list">
+    <v-btn-toggle
+      :model-value="view"
+      class="run-outline__views"
+      density="compact"
+      variant="outlined"
+      divided
+      mandatory
+      aria-label="Show the run as"
+      @update:model-value="(v) => emit('view', v)"
+    >
+      <v-btn value="steps" size="small" prepend-icon="mdi-format-list-checks">Steps</v-btn>
+      <v-btn value="document" size="small" prepend-icon="mdi-text-box-outline">Document</v-btn>
+    </v-btn-toggle>
+
+    <div v-if="view === 'document'" class="run-outline__document">
+      <RunDocument :blocks="blocks" />
+      <div class="run-outline__here"><slot name="here" /></div>
+    </div>
+
+    <ol v-else class="run-outline__list">
       <li
         v-for="row in shown"
         :key="row.key"
@@ -110,6 +134,8 @@ watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
   font-variant-numeric: tabular-nums;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
+.run-outline__views { margin: 0 4px 10px; }
+.run-outline__document { min-width: 0; }
 .run-outline__list {
   list-style: none;
   margin: 0;

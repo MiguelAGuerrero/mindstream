@@ -141,6 +141,50 @@ const padTile = (page, title) => page.locator(".thinkpad-doc-tile", { hasText: t
 const menuItem = (page, name) => page.locator(".v-overlay--active .v-list-item", { hasText: name });
 
 const FLOWS = {
+  // Revision 109: a run's document. Switched to from the outline, it grows as values are given (the card below it),
+  // stays the chosen view across a reload, and the run it belongs to is still ended as before.
+  "a run shown as its document grows as values are given, survives a reload, and the run is still ended from Home": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Read a book");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Pick a {book}", "Say its {claim}"].join("\n"));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+
+    await tap(page, page.getByRole("button", { name: "Document", exact: true }));
+    const doc = page.locator('[aria-label="Document"]');
+    await doc.waitFor({ state: "visible", timeout: 8000 });
+    check(/Nothing given yet/.test(await doc.innerText()), "the empty document does not say so");
+    await page.getByLabel("book", { exact: true }).fill("Thinking in Systems");
+    await page.waitForTimeout(300);
+    check(/Thinking in Systems/.test(await doc.innerText()), "the document did not grow as the value was given");
+    await tap(page, page.getByRole("button", { name: "Next" }));
+    await page.getByLabel("claim", { exact: true }).fill("Structure makes behaviour");
+    await page.waitForTimeout(300);
+    const text = await doc.innerText();
+    check(text.indexOf("Thinking in Systems") < text.indexOf("Structure makes behaviour"), "the document is not in the routine's order");
+
+    // Walked away from and reloaded: the run is on Home with its ending; the document view and its words are kept.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a book/.test(t)), "the run is not on Home");
+    await page.goto(`${BASE}/focus`);
+    await page.reload();
+    await doc.waitFor({ state: "visible", timeout: 8000 });
+    check(/Structure makes behaviour/.test(await doc.innerText()), "the document lost what was given across a reload");
+
+    // Back to the steps; the run is ended as before.
+    await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
+    check(!(await doc.count()), "Steps did not leave the document");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 100: a routine written as sentences. Typed lines are kept in the draft through leaving (its row on Home
   // ends it by Cancel), Save makes the steps (a value written where it first appears, a loop found by its plural), and
   // it runs; an edit backed out of by Cancel leaves the saved lines as they were.
@@ -2695,7 +2739,7 @@ async function newRoutine(page, name, steps) {
   await page.getByLabel("What is it called?").fill(name);
   await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
   // (Revision 100: a routine opens as lines; these flows add their steps one by one, in Steps.)
-  await tap(page, page.locator(".rt-mode").getByRole("button", { name: "Steps" }));
+  await tap(page, page.locator(".rt-mode").getByRole("button", { name: "Steps", exact: true }));
   for (const s of steps) {
     const add = page.getByLabel("New step: what to do");
     await add.fill(s);
