@@ -1098,6 +1098,9 @@ const FLOWS = {
     await tap(page, page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }));
     await goHome(page);
     check(!(await pickUp(page)).some((r) => /Paint the fence/.test(r)), "Done with the focus did not end the run");
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Break down written as a routine (Revision 100's lines in Focus): a For every in place, done, and one walked away from.
   "Break down written with a For every runs each item, and one walked away from leaves the step as it was": async (page) => {
     await page.goto(`${BASE}/focus`);
