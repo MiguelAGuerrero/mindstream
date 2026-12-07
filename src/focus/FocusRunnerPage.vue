@@ -18,7 +18,7 @@ import { keptForLines, linesHaveShape } from "../runbook/fromSteps";
 import { boardColumns, givenList, levelCards, queueList, routineList, runCard, runningRunId, runSteps } from "./model/runViews.js";
 import { asksOf } from "../runbook/asks";
 import { documentOf } from "../runbook/document";
-import { readRunView, writeRunView } from "./persistence/focusUiStorage.js";
+import { readFlow, readRunView, writeFlow, writeRunView } from "./persistence/focusUiStorage.js";
 import { WANTS } from "../handoff/toolRegistry.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
@@ -63,6 +63,12 @@ function setRunView(v) {
   runView.value = v === "document" ? "document" : "steps";
   writeRunView(runView.value);
 }
+// Write straight through (Revision 111): a preference of this device, off by default.
+const flow = ref(readFlow());
+function setFlow(on) {
+  flow.value = !!on;
+  writeFlow(flow.value);
+}
 // At the run's last step, Next opens the review: every answer in one outline; Confirm ends the run.
 const reviewing = ref(false);
 watch(runningId, () => { reviewing.value = false; });
@@ -86,6 +92,7 @@ const inlineOn = {
   card: () => { focusUi.expanded = true; },
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
+  flow: (on) => setFlow(on),
 };
 function confirmReview() {
   reviewing.value = false;
@@ -519,7 +526,7 @@ function handleUndo() {
             @end="ending = true"
           >
             <template #here>
-              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :autofocus="typedOn" v-on="inlineOn" />
+              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :autofocus="typedOn" v-on="inlineOn" />
               <RunCard v-else :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>
@@ -612,7 +619,7 @@ function handleUndo() {
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
     <AskSheet :open="asking" :step="card?.step.words ?? ''" :options="handoff.askOptions.value" @ask="handleAsk" @close="asking = false" />
     <GiveSheet :open="giving" :step="card?.step.words ?? ''" @give="handleGive" @close="giving = false" />
-    <FocusSettings :open="settingsOpen" :time="rb.settings.time" @time="(on) => said(rb.setRecordTime({ on }))" @close="settingsOpen = false" />
+    <FocusSettings :open="settingsOpen" :time="rb.settings.time" :flow="flow" @time="(on) => said(rb.setRecordTime({ on }))" @flow="setFlow" @close="settingsOpen = false" />
   </div>
 </template>
 

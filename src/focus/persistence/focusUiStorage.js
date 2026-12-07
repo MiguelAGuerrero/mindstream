@@ -85,3 +85,24 @@ export function writeRunView(view) {
     // A preference; losing it is fine.
   }
 }
+
+// Write straight through (Revision 111): Enter goes on in the Document view. Off by default; a preference of this device.
+const FLOW_KEY = "mindstream.focusFlow.v1";
+
+export function readFlow() {
+  if (!storageAvailable()) return false;
+  try {
+    return localStorage.getItem(FLOW_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function writeFlow(on) {
+  if (!storageAvailable()) return;
+  try {
+    localStorage.setItem(FLOW_KEY, on ? "on" : "off");
+  } catch {
+    // A preference; losing it is fine.
+  }
+}

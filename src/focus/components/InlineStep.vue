@@ -12,10 +12,12 @@ const props = defineProps({
   /** The card (runViews.runCard). */
   card: { type: Object, required: true },
   canAsk: { type: Boolean, default: false },
+  /** Write straight through (Revision 111): Enter goes on, Backspace in an empty answer goes back. */
+  flow: { type: Boolean, default: false },
   /** Put the caret in the first field when shown (after a move made here, never on opening the page). */
   autofocus: { type: Boolean, default: false },
 });
-const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out"]);
+const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow"]);
 
 const c = computed(() => props.card);
 /** A decision's own field is its choices. */
@@ -23,7 +25,8 @@ const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.o
 const drafts = reactive(Object.fromEntries(c.value.fields.map((f) => [f.name, isListField(f) && f.items?.length ? f.items.join("\n") : f.text ?? ""])));
 const boxes = ref([]);
 
-const on = computed(() => goesOn(c.value));
+// Where Enter would go on (shown as ↵ on Next): only with write straight through on.
+const on = computed(() => (props.flow ? goesOn(c.value) : "none"));
 const nextLabel = computed(() =>
   c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Review" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
 );
@@ -49,6 +52,7 @@ function next() {
 function keydown(f, i, e) {
   const el = e.target;
   const did = keyAt(c.value, {
+    flow: props.flow,
     key: e.key,
     shift: e.shiftKey,
     repeat: e.repeat,
@@ -101,7 +105,7 @@ onMounted(() => {
         :value="drafts[f.name]"
         :aria-label="f.name"
         :placeholder="isListField(f) ? 'One a line' : 'Write here'"
-        :enterkeyhint="isListField(f) ? 'enter' : i < fields.length - 1 ? 'next' : on === 'none' ? 'enter' : 'next'"
+        :enterkeyhint="!flow || isListField(f) ? 'enter' : i < fields.length - 1 || on !== 'none' ? 'next' : 'enter'"
         rows="1"
         spellcheck="true"
         @input="input(f, $event)"
@@ -140,6 +144,7 @@ onMounted(() => {
           <v-list-item v-if="canAsk && plainStep" title="Ask another tool…" @click="emit('ask')" />
           <v-list-item title="Pause" @click="emit('pause')" />
           <v-list-item title="Open as a card" @click="emit('card')" />
+          <v-list-item :title="flow ? 'Stop writing straight through' : 'Write straight through'" :subtitle="flow ? 'Enter goes on' : 'Enter makes a new line'" @click="emit('flow', !flow)" />
         </v-list>
       </v-menu>
     </div>

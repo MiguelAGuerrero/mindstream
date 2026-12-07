@@ -144,6 +144,7 @@ const FLOWS = {
   // Revision 109: a run's document. The step is written at its place in the document (no input boxes): Enter goes on,
   // Backspace in an empty answer goes back, the view and what was typed survive a reload, and at the last step Next
   // opens the review, where Keep writing backs out and Confirm ends the run.
+  // Revision 111: write straight through is a switch, off by default, turned on from the step's ⋯ and kept.
   "a run written as a document: Enter goes on, Backspace goes back, a reload keeps it, and the review ends it": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));
@@ -165,6 +166,15 @@ const FLOWS = {
     check(await write("book").evaluate((el) => el.tagName === "TEXTAREA" && getComputedStyle(el).borderTopStyle === "none"), "the answer is not written as plain text");
     await tap(page, write("book"));
     await page.keyboard.type("Thinking in Systems");
+    // Write straight through is off by default: Enter is a new line, and the step stays.
+    await page.keyboard.press("Enter");
+    check(!(await write("chapters").count()) && (await write("book").inputValue()).includes("\n"), "with write straight through off, Enter went on");
+    await page.keyboard.press("Backspace");
+    // Turned on from the step's ⋯; then Enter goes on.
+    await tap(page, doc.getByRole("button", { name: "More for this step" }));
+    await tap(page, menuItem(page, "Write straight through"));
+    await tap(page, write("book"));
+    await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await write("chapters").waitFor({ state: "visible", timeout: 8000 });
     check(/Thinking in Systems/.test(await doc.innerText()), "the answer did not stay in the document");
@@ -193,6 +203,10 @@ const FLOWS = {
     await page.reload();
     await write("takeaway").waitFor({ state: "visible", timeout: 8000 });
     check((await write("takeaway").inputValue()) === "Look for the loop first", "what was typed was lost across a reload");
+    // The switch is kept on this device, and shown in Focus's settings.
+    await tap(page, page.getByRole("button", { name: "Focus settings" }));
+    check(await page.getByRole("switch", { name: "Write straight through" }).or(page.getByLabel("Write straight through")).first().isChecked(), "the switch was not kept across a reload");
+    await tap(page, page.getByRole("button", { name: "Close" }));
 
     // The review: Keep writing backs out of it; Confirm ends the run.
     await tap(page, page.getByRole("button", { name: "Review", exact: true }));

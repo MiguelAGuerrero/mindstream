@@ -87,3 +87,14 @@ describe("which fields are read one a line", () => {
     expect(isListField({ name: "takeaway" })).toBe(false);
   });
 });
+
+describe("with write straight through off", () => {
+  it("Enter and Backspace are only typing: a new line, a deleted character; only Next goes on", () => {
+    const off = (over) => keyAt(step(), { flow: false, ...over });
+    expect(off({ key: "Enter", field: text, text: "Thinking in Systems", atEnd: true })).toBe("type");
+    expect(off({ key: "Enter", field: list, text: "Stocks?\n", atEnd: true })).toBe("type");
+    expect(off({ key: "Backspace", field: text, text: "", atStart: true })).toBe("type");
+    expect(off({ key: "Enter", field: text, text: "41", index: 0, count: 2 })).toBe("type");
+  });
+});
+

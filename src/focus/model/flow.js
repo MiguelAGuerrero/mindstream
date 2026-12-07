@@ -1,4 +1,5 @@
-// Writing straight through a run in Focus's Document view (Revision 109, Miguel: "I can just write as normal").
+// Writing straight through a run in Focus's Document view (Revision 109, Miguel: "I can just write as normal"). A
+// switch (Revision 111, off by default): off, Enter and Backspace are only typing and Next is pressed to go on.
 // What a key press at the step the run is on does, read from the step (runViews.runCard) and the field being typed in.
 // Pure: the page does what this says. Enter goes on where going on needs nothing but writing; it never passes a
 // decision, a wait, a part to pick, a step broken down being closed ("Done with …"), or a step that asks for more
@@ -45,13 +46,13 @@ export function goesOn(card) {
 }
 
 /**
- * A key press in a field at the step: `{ key, shift, repeat, composing }`, the field (`{ list }`), its place among the
+ * A key press in a field at the step, with write straight through on (`flow`, default true): `{ key, shift, repeat, composing }`, the field (`{ list }`), its place among the
  * step's fields (`index`, `count`), what it holds (`text`) and where the caret is (`atStart`, `atEnd`).
  * Says "next", "review", "back", "field" (on to the step's next field), "none" (swallow the key) or "type" (the key
  * does what it does in any text).
  */
-export function keyAt(card, { key, shift = false, repeat = false, composing = false, field = {}, index = 0, count = 1, text = "", atStart = false, atEnd = false } = {}) {
-  if (composing) return "type";
+export function keyAt(card, { flow = true, key, shift = false, repeat = false, composing = false, field = {}, index = 0, count = 1, text = "", atStart = false, atEnd = false } = {}) {
+  if (!flow || composing) return "type";
   if (key === "Backspace") {
     return !repeat && text === "" && atStart && index === 0 && card?.canBack ? "back" : "type";
   }

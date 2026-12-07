@@ -5,8 +5,10 @@
 defineProps({
   open: { type: Boolean, default: false },
   time: { type: Boolean, default: false },
+  /** Write straight through (Revision 111): Enter goes on in the Document view. */
+  flow: { type: Boolean, default: false },
 });
-const emit = defineEmits(["time", "close"]);
+const emit = defineEmits(["time", "flow", "close"]);
 </script>
 
 <template>
@@ -25,6 +27,19 @@ const emit = defineEmits(["time", "close"]);
         />
         <p class="focus-settings__hint">
           Never shown while you work; the minutes go with the run's reply.
+        </p>
+        <v-switch
+          class="mt-4"
+          :model-value="flow"
+          color="primary"
+          inset
+          hide-details
+          label="Write straight through"
+          aria-label="Write straight through"
+          @update:model-value="(v) => emit('flow', !!v)"
+        />
+        <p class="focus-settings__hint">
+          In a run's document, Enter goes on to the next step, an empty line ends a list, and Backspace in an empty answer goes back. Never past a choice or a wait. On this device.
         </p>
       </v-card-text>
       <v-card-actions class="px-6 pb-5">
