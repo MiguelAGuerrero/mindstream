@@ -13,6 +13,12 @@ import { chipLabel } from "../goals/phrases";
 /** A value as the editor says it. */
 export const say = (name) => chipLabel(name);
 
+/**
+ * Lines (Revision 100) shows a name as the person wrote it; only a name with a qualifier (a library routine's "source ·
+ * this", Revision 98: no qualifiers on screen) is said by its plain words. Display only: the stored name is unchanged.
+ */
+export const sayQualified = (name) => (String(name ?? "").includes(" · ") ? say(name) : name);
+
 const bare = (s) => nameKey(tidyName(String(s ?? "")).replace(/^(my|the) /i, ""));
 
 /**

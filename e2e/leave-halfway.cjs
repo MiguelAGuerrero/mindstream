@@ -1263,6 +1263,82 @@ const FLOWS = {
 
   // Revision 94: a routine's log. Each finished run adds an entry of what the routine gives; an entry left halfway
   // is a run in Focus, ended from Home, and keeps what was given.
+  // Routines' Library view: the routines that ship with the app, previewed and copied. A preview backed out of (Close, a
+  // tap outside, a reload) copies nothing; Copy makes the routine the person's, with Undo; one already theirs offers
+  // Open yours. Nothing here is listed on Home.
+  "the library's routines are previewed and copied from Routines; a preview backed out of copies nothing": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    const lib = page.locator('section[aria-label="Library"]');
+    await tap(page, page.getByRole("button", { name: "Library", exact: true }));
+    await lib.waitFor({ state: "visible", timeout: 8000 });
+    check(/view=library/.test(page.url()), `the Library view is not in the address: ${page.url()}`);
+    const row = lib.locator(".sh-lib__row", { hasText: "Find the real question" });
+    const sheet = page.locator(".lib-sheet");
+    const mine = async () => {
+      await page.goto(`${BASE}/workflows`);
+      await page.locator('section[aria-label="Routines"]').waitFor({ state: "visible", timeout: 8000 });
+      return page.locator(".rt-lib__row", { hasText: "Find the real question" }).count();
+    };
+    // Backed out of: Close, then a tap outside, then a reload with it open. Nothing is copied.
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    check(/Name the one of/.test(await sheet.innerText()), `the preview does not show its steps: ${await sheet.innerText()}`);
+    check(!/[{}]/.test(await sheet.innerText()), `the preview shows braces: ${await sheet.innerText()}`);
+    await shot(page, "library-preview");
+    await tap(page, sheet.getByRole("button", { name: "Close" }));
+    await sheet.waitFor({ state: "hidden", timeout: 8000 });
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await page.touchscreen.tap(195, 60);
+    await sheet.waitFor({ state: "hidden", timeout: 8000 });
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await page.reload();
+    await lib.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await sheet.count()) || !(await sheet.isVisible()), "the preview came back after a reload");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `a preview left rows on Home: ${JSON.stringify(await pickUp(page))}`);
+    check(!(await mine()), "a preview backed out of copied the routine");
+    // Do the thing: Copy opens the copy, with Undo; Undo takes it back.
+    await page.goto(`${BASE}/workflows?view=library`);
+    await tap(page, row);
+    await tap(page, sheet.getByRole("button", { name: "Copy to my routines" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/id=/.test(page.url()), `Copy did not open the copy: ${page.url()}`);
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.waitForTimeout(400);
+    check(!(await mine()), "Undo did not take the copy back");
+    // Copied again and kept: its row says so, and offers Open yours instead of Copy.
+    await page.goto(`${BASE}/workflows?view=library`);
+    await tap(page, row);
+    await tap(page, sheet.getByRole("button", { name: "Copy to my routines" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(400);
+    check(await mine(), "the copy is not in Routines");
+    await page.goto(`${BASE}/workflows?view=library`);
+    check(/yours/.test(await row.innerText()), `the copied routine's row does not say it is yours: ${await row.innerText()}`);
+    await tap(page, row);
+    check(!(await sheet.getByRole("button", { name: "Copy to my routines" }).count()), "a routine already theirs offers Copy");
+    await tap(page, sheet.getByRole("button", { name: "Open yours" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    // No qualifiers on screen (Revision 98): its names ("question · sub") are said plainly, in Lines and in Steps.
+    check(!/·/.test(await page.locator("main").innerText()), `Lines shows a qualifier: ${await page.locator("main").innerText()}`);
+    // What it takes is its first line, and no line is flagged for using it.
+    const lines = page.locator('section[aria-label="Lines"]');
+    check(/^Takes aim/.test((await lines.innerText()).trim()), `Lines does not say what it takes: ${await lines.innerText()}`);
+    check(!(await lines.locator(".nl-problem-line").count()), `Lines flags a line: ${await lines.innerText()}`);
+    // Edit, then Cancel: nothing changes, nothing is left open.
+    await tap(page, page.getByRole("button", { name: "Edit", exact: true }));
+    await tap(page, page.getByRole("button", { name: "Cancel", exact: true }));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
+    await page.waitForTimeout(300);
+    // (Steps uses " · " between a row's notes; the qualified name itself must not show.)
+    check(!/question · sub/.test(await page.locator("main").innerText()), `Steps shows a qualifier: ${await page.locator("main").innerText()}`);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a routine's log gains an entry per finished run; an entry left halfway is a run ended from Home, and keeps what was given": async (page) => {
     await newRoutine(page, "What I noticed", []);
     const what = page.getByLabel("New step: what to do");

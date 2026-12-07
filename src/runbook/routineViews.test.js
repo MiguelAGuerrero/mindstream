@@ -199,6 +199,20 @@ describe("the editor's one vocabulary (Revision 92)", () => {
     expect(ed.needed).toEqual(["frame", "criterion"]);
   });
 
+  it("a For each row says its item as a value in plain words, never with a qualifier (Revision 98)", () => {
+    const { data, env, photos } = world();
+    expect(routineEditor(data, photos).rows.find((r) => r.each).parts).toEqual([
+      { kind: "text", text: "For each " },
+      { kind: "name", name: "photo", text: "photo" },
+      { kind: "text", text: " in " },
+      { kind: "name", name: "photos", text: "photos" },
+    ]);
+    // A library routine's item carries a qualifier: said by its plain words.
+    const d = editRoutine(data, photos, { kind: "addEach", item: "source · this", list: "photos" }, env()).data;
+    const row = routineEditor(d, photos).rows.filter((r) => r.each).at(-1);
+    expect(row.parts.map((p) => p.text).join("")).not.toContain("·");
+  });
+
   it("a value given that nothing uses is marked on its row until the routine gives it back", () => {
     const { data, env, photos } = world();
     let d = beginDraft(data, photos, env()).data;

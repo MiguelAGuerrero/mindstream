@@ -43,4 +43,4 @@ Select three paragraphs with Connect, write a line, Insert: one new paragraph ap
 - 2026-12-06 captured
 - 2026-12-06 entry answered: aggregate operations share Synthesize's selection view
 - 2026-12-06 answered: waiting results can't be picked; picks get a ↔ margin mark
-- 2026-12-07 done (Revision 104): Select → Next → Connect or Synthesize; connection kept as `doc.connections`; ↔ marks
+- 2026-12-07 done (Revision 106): Select → Next → Connect or Synthesize; connection kept as `doc.connections`; ↔ marks
