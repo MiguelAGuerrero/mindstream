@@ -93,7 +93,7 @@ Implement in the main thread by default. If the context is getting long, hand si
 ### 5. Verify and record
 
 - After the batch, run `npm test`, `npm run test:e2e` and `npm run build`. For items that change the UI, perform each one's exit test in the running app at phone size (390 by 844, touch) and take a screenshot.
-- Push the branch. Do not merge to `master` or open a pull request unless asked. Offer it instead: pushing `master` publishes the app.
+- Push the branch, then merge it into `master` and push once the fixes are ready for manual testing (tests and the browser flows they touch pass): Miguel's standing instruction (Revision 101). Pushing `master` publishes the app. No pull request unless asked.
 - Bring the roadmap up to date through the `product` skill's Record stage. Defects fixed go in the defect table.
 - Report in this shape:
 

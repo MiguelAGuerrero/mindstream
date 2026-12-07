@@ -82,7 +82,7 @@ Purpose: turn a roadmap item into the smallest slice worth building.
 
 Purpose: implement the slice so that it can be trusted.
 
-- Work on a branch. Never commit to `master` directly.
+- Work on the session branch, then merge it into `master` and push as soon as the slice is ready for manual testing (Miguel's standing instruction, Revision 101): `npm test`, the build and the browser flows the slice touches pass. Pushing `master` publishes the app, which is how Miguel tests it.
 - Test first. Write the failing test that expresses the behaviour, then the code. The domain here is pure functions, which makes this cheap.
 - Follow the code conventions in the digest: pure reducers that return the same reference when nothing changes, clock and ids passed in, additive persistence filled in by the normaliser.
 - Keep to the slice. If you find an unrelated defect, note it for the roadmap's defect table; do not fix it in passing unless it blocks you.
@@ -114,7 +114,7 @@ Purpose: keep the documents true, because the next session starts from them.
 Proceed without asking through research, planning inside settled ground, code and tests on a branch, and documentation updates. Stop and ask before:
 
 - A product decision, as defined above.
-- Anything landing on `master`, except a finished phase: Miguel's standing instruction is that every phase lands on `master` once its exit test passes. Anything else on `master` (a partial phase, a hotfix) needs approval each time.
+- Nothing about `master` for finished work: Miguel's standing instruction (Revision 101) is that product work lands on `master` as soon as it is ready for manual testing, without asking. Ask only before landing something that is not ready to be tried by hand (failing tests, a half-built screen).
 - Starting more than a handful of parallel agents. It spends the user's budget in a burst.
 - Anything hard to reverse or outward-facing: deleting data or branches, opening a pull request, changing environment or network settings.
 
