@@ -16,7 +16,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end"]);
 
-// Revision 102: a focus broken down is the one step its smaller steps are under, in the run's own words. The heading
+// Revision 103: a focus broken down is the one step its smaller steps are under, in the run's own words. The heading
 // already says it, so its row is not shown again (Revision 60) and its steps stand one level up; the card still opens
 // there, under the heading, when the run comes back to it ("Done with <focus>").
 const focusRow = computed(() => {

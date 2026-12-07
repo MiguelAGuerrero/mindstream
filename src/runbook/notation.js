@@ -77,7 +77,7 @@ function levelOf(line) {
  *   gives    what the routine gives ("" when nothing is written)
  *   problems [{ n, text, blocking }]: blocking ones keep it from being saved
  */
-export function readNotation(text) {
+export function readNotation(text, { known = [] } = {}) {
   const src = [];
   String(text ?? "")
     .replace(/\r\n?/g, "\n")
@@ -101,7 +101,8 @@ export function readNotation(text) {
   // A loop line with no colon still counts when lines are indented under it.
   const loopAt = (k) => LOOP.test(src[k].text) && (/:\s*$/.test(src[k].text) || (src[k + 1] && src[k + 1].level > src[k].level));
 
-  let scope = []; // { name, key, level, kind: "value" | "item" | "collected", n }
+  // Values already in hand where the lines are written (a run's, for Focus's Break down): used, never written again.
+  let scope = (Array.isArray(known) ? known : []).filter(isName).map((name) => ({ name: tidyName(name), key: nameKey(name), level: 0, kind: "known", n: -1 })); // { name, key, level, kind: "known" | "value" | "item" | "collected", n }
   let gives = "";
   let saidGives = null;
   const lines = [];
@@ -117,7 +118,8 @@ export function readNotation(text) {
     }
     return null;
   };
-  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : `from line ${r.e.n + 1}`);
+  const say = (r) => (r.how === "item" ? `each of ${r.e.of}` : r.how === "collected" ? `every ${r.e.name} the loop wrote` : r.how === "known" ? "already in this run" : `from line ${r.e.n + 1}`);
+  const from = (e) => (e.kind === "known" ? "already in this run" : `from line ${e.n + 1}`);
 
   src.forEach((s, k) => {
     // Leaving a loop: what was written inside it is collected, under the same name, one level out.
@@ -165,7 +167,7 @@ export function readNotation(text) {
       if (named) parts.push({ text: " in ", kind: "text" }, { text: named, kind: list ? "used" : "problem" });
       parts.push({ text: ":", kind: "text" });
       if (ok) {
-        notes.push({ name: tidyName(item), kind: "used", text: `each of ${list.name}, from line ${list.n + 1}` });
+        notes.push({ name: tidyName(item), kind: "used", text: `each of ${list.name}, ${from(list)}` });
         scope.push({ name: tidyName(item), key: nameKey(item), level: s.level + 1, kind: "item", of: list.name, n: s.n });
       } else problem(s.n, `No list of these above. Write {${pluralsOf(word)[0] ?? word}} in an earlier line.`);
       const node = { kind: "each", n: s.n, line: s.text, item: ok ? tidyName(item) : tidyName(word), list: list ? list.name : "", children: [] };

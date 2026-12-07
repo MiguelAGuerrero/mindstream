@@ -749,7 +749,7 @@ export interface RunnerView {
   /** P-96: pressing it ends the whole run (`nextStep` then answers `home: true`). */
   ends: boolean;
   /**
-   * Revision 102: the run came back to this step broken down after its last smaller step (Next lands here, not past
+   * Revision 103: the run came back to this step broken down after its last smaller step (Next lands here, not past
    * it): its smaller steps are behind it, and the filled button is "Done with <step>". Absent otherwise.
    */
   returned?: true;

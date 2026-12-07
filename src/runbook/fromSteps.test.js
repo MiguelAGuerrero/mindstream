@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { editRoutine, readRoutine, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
 import { runnerView } from "../engine/runView";
-import { routineFromSteps, stepsInto } from "./fromSteps";
+import { linesHaveShape, linesInto, routineFromSteps, stepsInto } from "./fromSteps";
+import { readNotation } from "./notation";
 
 function counterEnv() {
   let n = 0;
@@ -13,7 +14,7 @@ function counterEnv() {
 describe("steps into a step (Decompose)", () => {
   // Revision 60 (Miguel): a focus broken down becomes its steps, one level — the
   // run's name is not repeated as a step above them.
-  it("a focus broken down keeps itself as the step its smaller steps are under (Revision 102); a decision gives a value with its options", () => {
+  it("a focus broken down keeps itself as the step its smaller steps are under (Revision 103); a decision gives a value with its options", () => {
     const env = counterEnv();
     let d = runVerb(emptyData(), { kind: "task", words: "Plan the move" }, env());
     const runId = d.runId;
@@ -57,6 +58,58 @@ describe("steps into a step (Decompose)", () => {
     const d = runVerb(emptyData(), { kind: "task", words: "x" }, env());
     expect(stepsInto(d.data, d.routineId, readRoutine(d.data, d.routineId).items[0].id, ["", "  "], env)).toMatchObject({ ok: false, reason: "empty" });
     expect(stepsInto(d.data, d.routineId, "nope", ["a"], env).ok).toBe(false);
+  });
+});
+
+describe("lines into a step (Break down written as a routine)", () => {
+  const start = (words) => {
+    const env = counterEnv();
+    let d = runVerb(emptyData(), { kind: "task", words }, env());
+    const runId = d.runId;
+    const seq = d.routineId;
+    d = runVerb(d.data, { kind: "resume", runId }, env());
+    return { env, runId, seq, data: d.data, item: readRoutine(d.data, seq).items[0].id };
+  };
+
+  it("tells plain lines from lines with a shape", () => {
+    expect(linesHaveShape(readNotation("Find a van\nPack"))).toBe(false);
+    expect(linesHaveShape(readNotation("List the {tests}\nFor every test:\n  Run it"))).toBe(true);
+    expect(linesHaveShape(readNotation("Pick a {day}"))).toBe(true);
+  });
+
+  it("a focus broken down into a For every: the list is asked, and each item is gone through", () => {
+    const { env, runId, seq, data, item } = start("Test the release");
+    const r = linesInto(data, seq, item, readNotation("List the {tests}\nFor every test:\n  Run {test}\n  Note what {broke}"), env);
+    expect(r.ok).toBe(true);
+    // (Revision 103: the focus keeps itself as the step its lines are under.)
+    expect(r.seq).not.toBe(seq);
+    expect(readRoutine(r.data, seq).items).toEqual([{ id: item, ref: r.seq }]);
+    let v = runnerView(r.data, runId);
+    expect(v.depth).toBe(2);
+    expect(v.step.words).toBe("List the tests");
+    let d = runVerb(r.data, { kind: "value", runId, name: "tests", text: "", items: ["login", "export"], item: v.step.itemId }, env());
+    d = runVerb(d.data, { kind: "next", runId }, env());
+    v = runnerView(d.data, runId);
+    expect(v.step.words).toContain("Run");
+    expect(v.values.find((x) => x.each)).toMatchObject({ name: "test", text: "login" });
+  });
+
+  it("a focus whose lines open on a For every is broken down one level, over a list the run already has", () => {
+    const { env, runId, seq, data, item } = start("Check every page");
+    const read = readNotation("For every page:\n  Open {page}", { known: ["pages"] });
+    expect(read.blocking).toBe(false);
+    const r = linesInto(data, seq, item, read, env);
+    expect(r.ok).toBe(true);
+    expect(r.seq).not.toBe(seq);
+    const sub = readRoutine(r.data, r.seq);
+    expect(sub.items).toHaveLength(1);
+    expect(readRoutine(r.data, sub.items[0].ref).each).toMatchObject({ item: "page", list: "pages" });
+  });
+
+  it("refuses lines with a problem, and nothing", () => {
+    const { env, seq, data, item } = start("x");
+    expect(linesInto(data, seq, item, readNotation("For every test:\n  Run it"), env)).toMatchObject({ ok: false, reason: "lines" });
+    expect(linesInto(data, seq, item, readNotation(""), env)).toMatchObject({ ok: false, reason: "empty" });
   });
 });
 

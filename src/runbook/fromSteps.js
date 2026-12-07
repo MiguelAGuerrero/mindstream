@@ -13,6 +13,7 @@ import { editRoutine, readRoutine, routineNamed, runVerb } from "../engine/run";
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
+import { writeNotation } from "./notation";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
 
@@ -44,12 +45,50 @@ export function markDecisions(data, seq, steps, env) {
 export function stepsInto(data, seq, item, steps, env) {
   const list = cleanSteps(steps);
   if (!list.length) return refused(data, "empty");
-  // A focus broken down keeps itself as the step its smaller steps are under, as any step does (Revision 102, replacing
+  // A focus broken down keeps itself as the step its smaller steps are under, as any step does (Revision 103, replacing
   // Revision 60's "becomes its steps, one level"): after the last of them the run comes back to it, "Done with <focus>".
   const r = editRoutine(data, seq, { kind: "breakDown", item, steps: list.map((s) => s.prompt) }, env());
   if (!r.ok) return refused(data, r.reason ?? "cannot");
   const sub = readRoutine(r.data, seq)?.items.find((i) => i.id === item)?.ref;
   return { ok: true, data: sub ? markDecisions(r.data, sub, list, env) : r.data, seq: sub };
+}
+
+/** Whether the lines say more than a list of plain steps: a For every block, or a value written at a step. */
+export function linesHaveShape(read) {
+  const walk = (nodes) => nodes.some((n) => n.kind === "each" || !!n.gives || (n.children && walk(n.children)));
+  return !!read && walk(read.tree);
+}
+
+/**
+ * The step `item` of `seq` broken down into a routine written as lines (Focus's Break down with the notation of
+ * Revision 100: values in braces, "For every …:" blocks). `read` is readNotation's answer for the lines. A focus (a
+ * one-step task) whose lines open on a step becomes them, one level (as stepsInto); otherwise the step is broken down
+ * and its breakdown made to say the lines. A run on that step is then at the first line. Refused `lines` while a
+ * problem keeps the lines from being written, or as the engine refuses. Answers { ok, data, seq, said }.
+ */
+export function linesInto(data, seq, item, read, env) {
+  if (!read || !read.tree.length) return refused(data, "empty");
+  if (read.blocking) return refused(data, "lines");
+  const apply = (d, at, edit) => {
+    const ids = [];
+    const e = env();
+    const r = editRoutine(d, at, edit, { now: e.now, id: () => {
+      const x = e.id();
+      ids.push(x);
+      return x;
+    } });
+    return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
+  };
+  // What is written under the step: only the lines' own (no signature for a breakdown).
+  const lines = { ...read, gives: "" };
+  const first = read.tree[0];
+  // (Revision 103: a focus broken down keeps itself as the step its lines are under, as in `stepsInto`.)
+  const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [first.kind === "step" ? first.words : first.line] }, env());
+  if (!broken.ok) return refused(data, broken.reason ?? "cannot");
+  const sub = readRoutine(broken.data, seq)?.items.find((i) => i.id === item)?.ref;
+  if (!sub) return refused(data, "cannot");
+  const w = writeNotation(broken.data, sub, lines, apply);
+  return w.ok ? { ok: true, data: w.data, seq: sub, said: w.said } : refused(data, w.reason ?? "cannot");
 }
 
 /**

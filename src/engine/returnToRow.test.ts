@@ -1,5 +1,5 @@
 /**
- * Revision 102 (Miguel, 2026-12-07): finishing the last smaller step of a step broken down goes back to that step, not
+ * Revision 103 (Miguel, 2026-12-07): finishing the last smaller step of a step broken down goes back to that step, not
  * past it. "You're done when the entire context stack is empty": the step itself is closed by its own press ("Done with
  * <step>"), one level at a time, and the run ends only when its top level is. A call, a for each and an In any order
  * block are passed as before; Step out ("Finish <step>") still finishes the level and goes on.
@@ -35,7 +35,7 @@ const stepIn = (d: Data, runId: Id) => go(d, { kind: 'stepIn', runId }).data;
 /** A focus "Write the essay" broken down into outline, draft; draft broken down again into intro, body. */
 const essay = (): Data => world(seq('R', [ref('W', 'w')]), inner('w', [step('outline'), ref('D', 'dd')]), inner('dd', [step('intro'), step('body')]));
 
-describe('Revision 102: Next after the last smaller step goes back to the step broken down', () => {
+describe('Revision 103: Next after the last smaller step goes back to the step broken down', () => {
   it('lands on the step itself, one level at a time; the run ends only when its top level is done', () => {
     let { d, runId } = start(essay(), 'R');
     d = stepIn(d, runId);

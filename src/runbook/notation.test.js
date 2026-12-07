@@ -97,6 +97,23 @@ describe("reading lines", () => {
   });
 });
 
+describe("reading lines where values are already in hand (Focus's Break down)", () => {
+  it("a known value is used, not written again; a For every can go over a known list", () => {
+    const r = readNotation("For every test:\n  Run {test} against {build}\n  Note what {broke}", { known: ["tests", "build"] });
+    expect(r.blocking).toBe(false);
+    expect(r.tree[0]).toMatchObject({ kind: "each", item: "test", list: "tests" });
+    const run = r.tree[0].children[0];
+    expect(run).toMatchObject({ words: "Run {test} against {build}" });
+    expect(run.gives).toBeUndefined();
+    expect(r.lines[1].notes.find((n) => n.name === "build")).toMatchObject({ kind: "used", text: "already in this run" });
+    expect(r.lines[0].notes[0].text).toBe("each of tests, already in this run");
+  });
+
+  it("a known value is never what the lines give", () => {
+    expect(readNotation("Read {notes}", { known: ["notes"] }).gives).toBe("");
+  });
+});
+
 describe("writing lines into a routine", () => {
   it("makes the routine say them: values on their steps, the loop as a For each, what it gives declared", () => {
     const { data, id, apply } = world();

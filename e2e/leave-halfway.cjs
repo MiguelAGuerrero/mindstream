@@ -1071,7 +1071,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 102: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
+  // Revision 103: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
   "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
     await newFocus(page, "Paint the fence");
     await tap(page, page.getByRole("button", { name: "Break down" }));
@@ -1098,6 +1098,37 @@ const FLOWS = {
     await tap(page, page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }));
     await goHome(page);
     check(!(await pickUp(page)).some((r) => /Paint the fence/.test(r)), "Done with the focus did not end the run");
+  // Break down written as a routine (Revision 100's lines in Focus): a For every in place, done, and one walked away from.
+  "Break down written with a For every runs each item, and one walked away from leaves the step as it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Test the release");
+    await field.press("Enter");
+    // Started, then walked away from halfway through a For every.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    const line = page.getByLabel("A smaller step");
+    await line.fill("List the {tests}");
+    await line.press("Enter");
+    await line.fill("For every test:");
+    await line.press("Enter");
+    await goHome(page);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
+    await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
+    // Done: the lines become a list step and a For every over it.
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await line.fill("List the {tests}");
+    await line.press("Enter");
+    await line.fill("For every test:");
+    await line.press("Enter");
+    check(await page.getByRole("button", { name: "Out of the For every" }).count(), "no way out of the For every");
+    await line.fill("Run {test}");
+    await line.press("Enter");
+    check(await page.locator(".srun-v--used", { hasText: "test" }).count(), "the test is not read as a value");
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
     await assertEveryRowCanBeEnded(page);
   },
 

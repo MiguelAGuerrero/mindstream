@@ -59,7 +59,7 @@ describe("Focus's views of the runbook", () => {
     ]);
   });
 
-  it("Revision 102: after the last smaller step, the card is back on the step broken down, its smaller steps done", () => {
+  it("Revision 103: after the last smaller step, the card is back on the step broken down, its smaller steps done", () => {
     const { data, env, run } = world();
     let d = runVerb(data, { kind: "next", runId: run }, env()).data;
     expect(runCard(d, run)).toMatchObject({ step: { words: "Choose" }, next: "next", ends: false });

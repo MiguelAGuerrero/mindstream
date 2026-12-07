@@ -165,7 +165,7 @@ export interface Frame {
   /** P-99: on the level holding an In any order block's row, the record of its parts (see `Parts`). */
   parts?: Parts;
   /**
-   * Revision 102: the step broken down this level came back to — Next past the last of its smaller steps lands on it, not
+   * Revision 103: the step broken down this level came back to — Next past the last of its smaller steps lands on it, not
    * past it, and it reads as finished below ("Done with <step>"). Means something only while `at` is still that row.
    */
   back?: Id;
@@ -2344,7 +2344,7 @@ export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 
     popped.push(child);
     // The level below was moved meanwhile (an edit): land where it is.
     if (frames[frames.length - 1].at !== child.from) return { frames, popped };
-    // Revision 102: Next (`land`) past the last smaller step of a step broken down goes back to that step, which is then
+    // Revision 103: Next (`land`) past the last smaller step of a step broken down goes back to that step, which is then
     // done by its own press. A call, a for each and a part are passed as before; Step out goes on past it.
     if (opts.land && brokenDown(view(data, run, child.seq))) {
       frames[frames.length - 1].back = child.from;
@@ -2354,7 +2354,7 @@ export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 
   return { frames, popped };
 }
 
-/** Revision 102: a step broken down — an unnamed sequence that is not a for each, an In any order block or a task. */
+/** Revision 103: a step broken down — an unnamed sequence that is not a for each, an In any order block or a task. */
 const brokenDown = (s: Seq | undefined): boolean => !!s && !s.named && !s.each && !s.any && !s.task;
 
 // ───────── In any order (P-99) ─────────
