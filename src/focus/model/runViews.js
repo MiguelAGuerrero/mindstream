@@ -90,12 +90,15 @@ export function runSteps(data, runId) {
   // A step before the one the run is on, in a level it is in, is behind it ("done" as the trail marks it).
   const here = all.rows.find((r) => r.here);
   const behind = new Set();
+  // Revision 102: back on a step broken down after its last smaller step, its smaller steps are behind it too.
+  const returned = !!runnerView(data, runId)?.returned;
   if (here) {
     for (const r of all.rows) {
       if (r === here) break;
       const sameWay = here.path.slice(0, r.depth).every((id, i) => r.path[i] === id);
       if (sameWay && !r.within) behind.add(r.path.join("/"));
     }
+    if (returned) for (const r of all.rows) if (r.path.length > here.path.length && here.path.every((id, i) => r.path[i] === id)) behind.add(r.path.join("/"));
   }
   return {
     name: all.name,

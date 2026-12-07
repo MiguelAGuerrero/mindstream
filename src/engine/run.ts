@@ -164,6 +164,11 @@ export interface Frame {
   eachSeen?: string[];
   /** P-99: on the level holding an In any order block's row, the record of its parts (see `Parts`). */
   parts?: Parts;
+  /**
+   * Revision 102: the step broken down this level came back to — Next past the last of its smaller steps lands on it, not
+   * past it, and it reads as finished below ("Done with <step>"). Means something only while `at` is still that row.
+   */
+  back?: Id;
 }
 
 /**
@@ -812,7 +817,7 @@ function readFrames(raw: unknown, depth = 0): Frame[] {
     // A level that can't be read ends the stack there: what is above it has nothing to stand on.
     if (!isObject(f) || !text(f.seq)) break;
     // P-98: fields this version does not know stay on the level (a later build's), written back as they were.
-    const { seq: _s, at: _a, round: _r, from: _f, each: _e, eachText: _t, eachSeen: _n, parts: _p, ...rest } = f;
+    const { seq: _s, at: _a, round: _r, from: _f, each: _e, eachText: _t, eachSeen: _n, parts: _p, back: _b, ...rest } = f;
     const each = typeof f.each === 'number' && Number.isInteger(f.each) && f.each >= 0 ? f.each : undefined;
     // (P-108: a list seen that this version cannot read stays on the level, as stored.)
     const seenOk = each !== undefined && Array.isArray(f.eachSeen) && f.eachSeen.every(text);
@@ -830,6 +835,7 @@ function readFrames(raw: unknown, depth = 0): Frame[] {
       ...(each !== undefined && text(f.eachText) && { eachText: f.eachText }),
       ...(seenOk && { eachSeen: f.eachSeen as string[] }),
       ...(parts && { parts }),
+      ...(text(f.back) && text(f.at) && f.back === f.at && { back: f.back }),
     });
   }
   return frames;
@@ -2271,8 +2277,8 @@ interface Advance {
  * What Next does to a stack of levels. Also what the panel's "then:" reads and what Done does to
  * the level below: one rule for all three.
  */
-export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 'stopped'; force?: true } = {}): Advance {
-  const frames = from.map((f) => ({ ...f }));
+export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 'stopped'; force?: true; land?: true } = {}): Advance {
+  const frames = from.map(({ back: _b, ...f }) => f as Frame);
   const popped: Frame[] = [];
   let { how, force } = opts;
   // Each turn either lands or leaves a level, so it ends within the depth.
@@ -2338,9 +2344,18 @@ export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 
     popped.push(child);
     // The level below was moved meanwhile (an edit): land where it is.
     if (frames[frames.length - 1].at !== child.from) return { frames, popped };
+    // Revision 102: Next (`land`) past the last smaller step of a step broken down goes back to that step, which is then
+    // done by its own press. A call, a for each and a part are passed as before; Step out goes on past it.
+    if (opts.land && brokenDown(view(data, run, child.seq))) {
+      frames[frames.length - 1].back = child.from;
+      return { frames, popped };
+    }
   }
   return { frames, popped };
 }
+
+/** Revision 102: a step broken down — an unnamed sequence that is not a for each, an In any order block or a task. */
+const brokenDown = (s: Seq | undefined): boolean => !!s && !s.named && !s.each && !s.any && !s.task;
 
 // ───────── In any order (P-99) ─────────
 
@@ -2889,7 +2904,7 @@ function next(data: Data, runId: Id, env: Env, owed?: Given[]): Result {
     const list = eachList(data, l.run, [...l.at.frames, into], l.at.frames.length);
     if (list.length) return moved(data, l, { frames: [...l.at.frames, { ...into, each: 0, eachText: list[0], eachSeen: list }] }, env);
   }
-  const a = advance(data, l.run, l.at.frames);
+  const a = advance(data, l.run, l.at.frames, { land: true });
   // P-99: on an In any order block's row, the step after it waits until every part has returned or been stopped.
   if (a.waiting) return refuse(data, 'parts');
   // P-96 (ruling 7): finishing ends the run — nothing next, open goal or not, never opens Plan.

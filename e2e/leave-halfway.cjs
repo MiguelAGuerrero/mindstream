@@ -1071,6 +1071,36 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 102: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
+  "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
+    await newFocus(page, "Paint the fence");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    for (const w of ["Sand it", "Paint it"]) {
+      await page.getByLabel("A smaller step").fill(w);
+      await page.getByLabel("A smaller step").press("Enter");
+    }
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    const button = page.locator(".srun-resolve");
+    await page.locator(".srun-focus", { hasText: "Sand it" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, button);
+    await page.locator(".srun-focus", { hasText: "Paint it" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/^\s*Next\s*$/.test(await button.first().innerText()), `the last smaller step says ${await button.first().innerText()}, not Next`);
+    await shot(page, "last-smaller-step");
+    await tap(page, button);
+    await page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }).waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "done-with-focus");
+    check((await page.locator('[aria-label="End run"]').count()) > 0, "the run ended on its last smaller step");
+    // Walked away and reloaded: still listed, and back on the focus with Done with it.
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Paint the fence/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await tap(page, page.locator(".home-loops__row", { hasText: "Paint the fence" }));
+    await tap(page, page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }));
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /Paint the fence/.test(r)), "Done with the focus did not end the run");
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked ThinkPad for steps stops waiting when its context is ended": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();

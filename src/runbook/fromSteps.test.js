@@ -13,7 +13,7 @@ function counterEnv() {
 describe("steps into a step (Decompose)", () => {
   // Revision 60 (Miguel): a focus broken down becomes its steps, one level — the
   // run's name is not repeated as a step above them.
-  it("a focus broken down: its steps become the run's own, at the first; a decision gives a value with its options", () => {
+  it("a focus broken down keeps itself as the step its smaller steps are under (Revision 102); a decision gives a value with its options", () => {
     const env = counterEnv();
     let d = runVerb(emptyData(), { kind: "task", words: "Plan the move" }, env());
     const runId = d.runId;
@@ -22,12 +22,18 @@ describe("steps into a step (Decompose)", () => {
     const item = readRoutine(d.data, seq).items[0].id;
     const r = stepsInto(d.data, seq, item, ["Find a van", { prompt: "Which day?", expects: "call", options: ["Sat", "Sun"] }], env);
     expect(r.ok).toBe(true);
-    expect(r.seq).toBe(seq);
+    expect(r.seq).not.toBe(seq);
     const v = runnerView(r.data, runId);
-    expect(v).toMatchObject({ depth: 1, level: "Plan the move" });
+    expect(v).toMatchObject({ depth: 2, level: "Plan the move" });
     expect(v.step.words).toBe("Find a van");
-    expect(readRoutine(r.data, seq).items.map((i) => i.text)).toEqual(["Find a van", "Which day?"]);
-    expect(r.data.routines[seq].items[1]).toMatchObject({ text: "Which day?", out: "day", expects: "decide", options: ["Sat", "Sun"] });
+    expect(readRoutine(r.data, seq).items).toEqual([{ id: item, ref: r.seq }]);
+    expect(readRoutine(r.data, r.seq).items.map((i) => i.text)).toEqual(["Find a van", "Which day?"]);
+    expect(r.data.routines[r.seq].items[1]).toMatchObject({ text: "Which day?", out: "day", expects: "decide", options: ["Sat", "Sun"] });
+    // After the last smaller step, back on the focus; Done with it ends the run.
+    let n = runVerb(r.data, { kind: "next", runId }, env()).data;
+    n = runVerb(n, { kind: "value", runId, name: "day", text: "Sat", item: readRoutine(n, r.seq).items[1].id }, env()).data;
+    n = runVerb(n, { kind: "next", runId }, env()).data;
+    expect(runnerView(n, runId)).toMatchObject({ depth: 1, returned: true, ends: true, step: { words: "Plan the move" } });
   });
 
   it("a step of a routine, or a focus already broken down, still breaks down one level down", () => {
@@ -37,12 +43,12 @@ describe("steps into a step (Decompose)", () => {
     const seq = d.routineId;
     d = runVerb(d.data, { kind: "resume", runId }, env());
     const once = stepsInto(d.data, seq, readRoutine(d.data, seq).items[0].id, ["Find a van", "Pack"], env);
-    const first = readRoutine(once.data, seq).items[0].id;
-    const twice = stepsInto(once.data, seq, first, ["Call three firms", "Book one"], env);
+    const first = readRoutine(once.data, once.seq).items[0].id;
+    const twice = stepsInto(once.data, once.seq, first, ["Call three firms", "Book one"], env);
     expect(twice.ok).toBe(true);
-    expect(twice.seq).not.toBe(seq);
+    expect(twice.seq).not.toBe(once.seq);
     const v = runnerView(twice.data, runId);
-    expect(v).toMatchObject({ depth: 2, level: "Find a van" });
+    expect(v).toMatchObject({ depth: 3, level: "Find a van" });
     expect(v.step.words).toBe("Call three firms");
   });
 

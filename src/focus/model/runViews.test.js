@@ -59,6 +59,24 @@ describe("Focus's views of the runbook", () => {
     ]);
   });
 
+  it("Revision 102: after the last smaller step, the card is back on the step broken down, its smaller steps done", () => {
+    const { data, env, run } = world();
+    let d = runVerb(data, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ step: { words: "Choose" }, next: "next", ends: false });
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run)).toMatchObject({ step: { words: "Pick three things" }, returned: true, depth: 1 });
+    expect(runSteps(d, run).rows.map((r) => [r.words, r.here, r.done])).toEqual([
+      ["Clear the inbox", false, true],
+      ["Pick three things", true, false],
+      ["List them", false, true],
+      ["Choose", false, true],
+      ["Book the time", false, false],
+    ]);
+    d = runVerb(d, { kind: "next", runId: run }, env()).data;
+    expect(runCard(d, run).step.words).toBe("Book the time");
+    expect(runCard(d, run).returned).toBeUndefined();
+  });
+
   it("a decision step's options are read from its step", () => {
     const { data, env, R, a } = world();
     let d = editRoutine(data, R, { kind: "gives", item: a, name: "inbox" }, env()).data;

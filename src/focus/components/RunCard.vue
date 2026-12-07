@@ -1,7 +1,8 @@
 <script setup>
 // The run card (slice 3): Focus's card, now showing the step the run is on and
 // only that step. The filled button is Next (Done when that press ends the
-// run; "It's happened" on a wait). Beside it, the moves: Back, Step in, Step
+// run; "It's happened" on a wait; "Done with <step>" back on a step broken
+// down after its last smaller step, Revision 102). Beside it, the moves: Back, Step in, Step
 // out, Decompose (break this step into smaller ones), and Pause (Park) with an
 // optional note. A step that gives a value has its field; a decision its
 // choices. End (×) ends the whole run where it stands.
@@ -66,10 +67,11 @@ const emit = defineEmits([
 ]);
 
 const c = computed(() => props.card);
+// Revision 102: back on a step broken down after its last smaller step, the press closes that step: "Done with <step>".
 const nextLabel = computed(() =>
-  c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
+  c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
 );
-const nextIcon = computed(() => (c.value.next === "done" ? "mdi-check" : "mdi-arrow-right"));
+const nextIcon = computed(() => (c.value.next === "done" || c.value.returned ? "mdi-check" : "mdi-arrow-right"));
 /** The fields under the step: a decision's own field is its choices (or a free answer). */
 const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
 const values = computed(() => c.value.values.filter((v) => !v.each && !c.value.fields.some((f) => f.name === v.name)));
@@ -294,7 +296,9 @@ function submitParts() {
 .srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }
 .srun-ask__text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A long level name is cut, not pushed off the card. */
+/* A long level name is cut, not pushed off the card (the filled button's "Done with <step>" too). */
+.srun-resolve { max-width: 100%; }
+.srun-resolve :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .srun-finish { max-width: 100%; }
 .srun-finish :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 

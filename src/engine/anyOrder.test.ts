@@ -173,6 +173,9 @@ describe('Joining: the block finishes when every part has returned or been stopp
     d = part(d, id, 'gesture');
     d = ok(d, { kind: 'next', runId: id });
     d = ok(d, { kind: 'next', runId: id });
+    // (Revision 102: a part broken down comes back to its own step first; Done with it returns it to the block.)
+    expect(here(d, id)).toBe('gesture');
+    d = ok(d, { kind: 'next', runId: id });
     expect(here(d, id)).toBe('row');
     refused(d);
     d = part(d, id, 'study');
@@ -287,6 +290,9 @@ describe('Moves inside a block', () => {
     d = part(d, id, 'practise', 1);
     d = part(d, id, 'study', 1);
     expect(here(d, id)).toBe('notes');
+    d = ok(d, { kind: 'next', runId: id });
+    // (Revision 102: back on Study, the part broken down; Done with it returns it.)
+    expect(here(d, id)).toBe('study');
     d = ok(d, { kind: 'next', runId: id });
     d = part(d, id, 'practise', 1);
     d = ok(d, { kind: 'next', runId: id });
