@@ -1,0 +1,208 @@
+<script setup>
+// The step the run is on, written in its document (Revision 109, Miguel: "there's no special input field"). At its
+// place in the document: where it is, the prompt, and what is typed as document text, with how it is read under it
+// and a slim Back · Next · ⋯ line. Enter goes on where going on needs nothing but writing, Backspace in an empty
+// first field goes back (src/focus/model/flow.js); at the run's last step Next opens the review. What this form does
+// not hold (Break down, a part to pick, a request to another tool) is the card's: the page shows the card for those.
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
+import { say } from "../../runbook/editorWords";
+
+const props = defineProps({
+  /** The card (runViews.runCard). */
+  card: { type: Object, required: true },
+  canAsk: { type: Boolean, default: false },
+  /** Put the caret in the first field when shown (after a move made here, never on opening the page). */
+  autofocus: { type: Boolean, default: false },
+});
+const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out"]);
+
+const c = computed(() => props.card);
+/** A decision's own field is its choices. */
+const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
+const drafts = reactive(Object.fromEntries(c.value.fields.map((f) => [f.name, isListField(f) && f.items?.length ? f.items.join("\n") : f.text ?? ""])));
+const boxes = ref([]);
+
+const on = computed(() => goesOn(c.value));
+const nextLabel = computed(() =>
+  c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Review" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
+);
+const where = computed(() => (c.value.each ? `${c.value.each.name} ${c.value.each.n} of ${c.value.each.of}` : ""));
+const hint = (f) => readingOf(f, drafts[f.name]);
+const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.itemId);
+
+function fit(el) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+function input(f, e) {
+  drafts[f.name] = e.target.value;
+  fit(e.target);
+  if (isListField(f)) emit("type", { name: f.name, text: "", items: itemsOf(e.target.value) });
+  else emit("type", { name: f.name, text: e.target.value });
+}
+function next() {
+  if (c.value.next === "done" && !c.value.returned) emit("review");
+  else emit("next");
+}
+function keydown(f, i, e) {
+  const el = e.target;
+  const did = keyAt(c.value, {
+    key: e.key,
+    shift: e.shiftKey,
+    repeat: e.repeat,
+    composing: e.isComposing || e.keyCode === 229,
+    field: f,
+    index: i,
+    count: fields.value.length,
+    text: el.value,
+    atStart: el.selectionStart === 0 && el.selectionEnd === 0,
+    atEnd: el.selectionStart === el.value.length,
+  });
+  if (did === "type") return;
+  e.preventDefault();
+  if (did === "field") boxes.value[i + 1]?.focus();
+  else if (did === "back") emit("back");
+  else if (did === "next" || did === "review") {
+    // An empty last line ended the list: it is not kept.
+    if (isListField(f) && /\n[ \t]*$/.test(el.value)) {
+      drafts[f.name] = el.value.replace(/\s+$/, "");
+      emit("type", { name: f.name, text: "", items: itemsOf(drafts[f.name]) });
+    }
+    next();
+  }
+}
+
+onMounted(() => {
+  for (const el of boxes.value) fit(el);
+  if (!props.autofocus) return;
+  nextTick(() => {
+    const el = boxes.value[0];
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+});
+</script>
+
+<template>
+  <section class="inline-step" aria-label="The step you are on">
+    <p v-if="where" class="inline-step__where">{{ where }}</p>
+    <p class="inline-step__prompt">{{ c.shown }}</p>
+    <p v-if="c.reason" class="inline-step__where">Was waiting on: {{ c.reason }}</p>
+
+    <div v-for="(f, i) in fields" :key="f.name" class="inline-step__field">
+      <span v-if="fields.length > 1 || !f.gives" class="inline-step__label">{{ say(f.name) }}{{ f.gives ? "" : " (asked)" }}</span>
+      <textarea
+        :ref="(el) => (boxes[i] = el)"
+        class="inline-step__write"
+        :class="{ 'inline-step__write--list': isListField(f) }"
+        :value="drafts[f.name]"
+        :aria-label="f.name"
+        :placeholder="isListField(f) ? 'One a line' : 'Write here'"
+        :enterkeyhint="isListField(f) ? 'enter' : i < fields.length - 1 ? 'next' : on === 'none' ? 'enter' : 'next'"
+        rows="1"
+        spellcheck="true"
+        @input="input(f, $event)"
+        @keydown="keydown(f, i, $event)"
+      />
+      <span v-if="hint(f)" class="inline-step__hint">{{ hint(f) }}</span>
+    </div>
+
+    <div v-if="c.decision?.options.length" class="inline-step__options" role="group" aria-label="Choose to go on">
+      <button v-for="o in c.decision.options" :key="o" type="button" class="inline-step__option" @click="emit('choose', o)">{{ o }}</button>
+    </div>
+
+    <div class="inline-step__line" role="group" aria-label="Moves">
+      <v-btn v-if="c.canBack" size="small" variant="text" @click="emit('back')">Back</v-btn>
+      <v-spacer />
+      <v-btn
+        v-if="!c.decision?.options.length"
+        class="inline-step__next"
+        color="primary"
+        variant="flat"
+        size="small"
+        :disabled="c.next === 'edge'"
+        :title="on !== 'none' ? 'Enter goes on' : ''"
+        @click="next"
+      >
+        {{ nextLabel }}<span v-if="on !== 'none'" class="inline-step__enter" aria-hidden="true">↵</span>
+      </v-btn>
+      <v-menu location="bottom end" offset="4">
+        <template #activator="{ props: moreProps }">
+          <v-btn icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this step" title="More" v-bind="moreProps" />
+        </template>
+        <v-list density="compact" min-width="220">
+          <v-list-item v-if="c.canDecompose" title="Break down" @click="emit('decompose')" />
+          <v-list-item v-if="c.moves.stepIn" title="Step in" @click="emit('step-in')" />
+          <v-list-item v-if="c.moves.stepOut" :title="`Finish ${c.moves.stepOut.name}`" @click="emit('step-out')" />
+          <v-list-item v-if="canAsk && plainStep" title="Ask another tool…" @click="emit('ask')" />
+          <v-list-item title="Pause" @click="emit('pause')" />
+          <v-list-item title="Open as a card" @click="emit('card')" />
+        </v-list>
+      </v-menu>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.inline-step {
+  min-width: 0;
+  padding: 2px 0 4px;
+}
+.inline-step__where,
+.inline-step__label,
+.inline-step__hint {
+  display: block;
+  margin: 0;
+  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+.inline-step__prompt {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: rgb(var(--v-theme-primary));
+  overflow-wrap: anywhere;
+}
+.inline-step__field { margin-top: 4px; min-width: 0; }
+/* Written as document text: no box, no border; the caret is the only sign it can be typed in. */
+.inline-step__write {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.45;
+  caret-color: rgb(var(--v-theme-primary));
+}
+.inline-step__write::placeholder { color: rgba(var(--v-theme-on-surface), 0.38); }
+.inline-step__options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.inline-step__option {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.5);
+  border-radius: 20px;
+  background: transparent;
+  color: rgb(var(--v-theme-primary));
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.inline-step__line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+.inline-step__enter { margin-left: 6px; opacity: 0.8; }
+</style>

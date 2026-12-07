@@ -141,16 +141,17 @@ const padTile = (page, title) => page.locator(".thinkpad-doc-tile", { hasText: t
 const menuItem = (page, name) => page.locator(".v-overlay--active .v-list-item", { hasText: name });
 
 const FLOWS = {
-  // Revision 109: a run's document. Switched to from the outline, it grows as values are given (the card below it),
-  // stays the chosen view across a reload, and the run it belongs to is still ended as before.
-  "a run shown as its document grows as values are given, survives a reload, and the run is still ended from Home": async (page) => {
+  // Revision 109: a run's document. The step is written at its place in the document (no input boxes): Enter goes on,
+  // Backspace in an empty answer goes back, the view and what was typed survive a reload, and at the last step Next
+  // opens the review, where Keep writing backs out and Confirm ends the run.
+  "a run written as a document: Enter goes on, Backspace goes back, a reload keeps it, and the review ends it": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));
     await page.getByLabel("What is it called?").fill("Read a book");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
     const box = page.getByLabel("The steps, one a line");
     await box.waitFor({ state: "visible", timeout: 8000 });
-    await box.fill(["Pick a {book}", "Say its {claim}"].join("\n"));
+    await box.fill(["Pick a {book}", "List its {chapters}", "Say what it changed: {takeaway}"].join("\n"));
     await page.waitForTimeout(300);
     await tap(page, page.getByRole("button", { name: "Save" }));
     await page.waitForTimeout(300);
@@ -160,28 +161,54 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Document", exact: true }));
     const doc = page.locator('[aria-label="Document"]');
     await doc.waitFor({ state: "visible", timeout: 8000 });
-    check(/Nothing given yet/.test(await doc.innerText()), "the empty document does not say so");
-    await page.getByLabel("book", { exact: true }).fill("Thinking in Systems");
+    const write = (name) => doc.getByLabel(name, { exact: true });
+    check(await write("book").evaluate((el) => el.tagName === "TEXTAREA" && getComputedStyle(el).borderTopStyle === "none"), "the answer is not written as plain text");
+    await tap(page, write("book"));
+    await page.keyboard.type("Thinking in Systems");
+    await page.keyboard.press("Enter");
+    await write("chapters").waitFor({ state: "visible", timeout: 8000 });
+    check(/Thinking in Systems/.test(await doc.innerText()), "the answer did not stay in the document");
+    // A list: Enter starts the next item; an empty line ends it.
+    await page.keyboard.type("The Basics");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("The Systems Zoo");
+    check(/list of 2/.test(await doc.innerText()), "the list is not read as a list of 2");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await write("takeaway").waitFor({ state: "visible", timeout: 8000 });
+    // Backspace in the empty answer goes back, keeping what was written.
+    await page.keyboard.press("Backspace");
+    await write("chapters").waitFor({ state: "visible", timeout: 8000 });
+    check((await write("chapters").inputValue()).includes("The Systems Zoo"), "going back lost the list");
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await write("takeaway").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, write("takeaway"));
+    await page.keyboard.type("Look for the loop first");
     await page.waitForTimeout(300);
-    check(/Thinking in Systems/.test(await doc.innerText()), "the document did not grow as the value was given");
-    await tap(page, page.getByRole("button", { name: "Next" }));
-    await page.getByLabel("claim", { exact: true }).fill("Structure makes behaviour");
-    await page.waitForTimeout(300);
-    const text = await doc.innerText();
-    check(text.indexOf("Thinking in Systems") < text.indexOf("Structure makes behaviour"), "the document is not in the routine's order");
 
-    // Walked away from and reloaded: the run is on Home with its ending; the document view and its words are kept.
+    // Walked away from and reloaded: the run is on Home with its ending; the document and what was typed are kept.
     await goHome(page);
     check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a book/.test(t)), "the run is not on Home");
     await page.goto(`${BASE}/focus`);
     await page.reload();
-    await doc.waitFor({ state: "visible", timeout: 8000 });
-    check(/Structure makes behaviour/.test(await doc.innerText()), "the document lost what was given across a reload");
+    await write("takeaway").waitFor({ state: "visible", timeout: 8000 });
+    check((await write("takeaway").inputValue()) === "Look for the loop first", "what was typed was lost across a reload");
 
-    // Back to the steps; the run is ended as before.
-    await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
-    check(!(await doc.count()), "Steps did not leave the document");
-    await endRun(page);
+    // The review: Keep writing backs out of it; Confirm ends the run.
+    await tap(page, page.getByRole("button", { name: "Review", exact: true }));
+    const review = page.locator('[aria-label="Review"]');
+    await review.waitFor({ state: "visible", timeout: 8000 });
+    check(/Look for the loop first/.test(await doc.innerText()), "the review does not show every answer");
+    await tap(page, page.getByRole("button", { name: "Keep writing" }));
+    await write("takeaway").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Review", exact: true }));
+    await tap(page, page.getByRole("button", { name: "Confirm and end" }));
+    await page.waitForTimeout(400);
+    check(!(await doc.count()), "Confirm did not end the run");
+    await goHome(page);
+    check(!(await pickUpRows(page).allInnerTexts()).some((t) => /Read a book/.test(t)), "the ended run is still on Home");
+
+    // Steps keeps the card.
     await assertEveryRowCanBeEnded(page);
   },
 

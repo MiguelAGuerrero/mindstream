@@ -24,6 +24,7 @@ import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
 import RunOutline from "./components/RunOutline.vue";
 import RunCard from "./components/RunCard.vue";
+import InlineStep from "./components/InlineStep.vue";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
@@ -62,7 +63,34 @@ function setRunView(v) {
   runView.value = v === "document" ? "document" : "steps";
   writeRunView(runView.value);
 }
-const docBlocks = computed(() => (runningId.value && runView.value === "document" ? documentOf(data.value, runningId.value)?.blocks ?? [] : []));
+// At the run's last step, Next opens the review: every answer in one outline; Confirm ends the run.
+const reviewing = ref(false);
+watch(runningId, () => { reviewing.value = false; });
+const docBlocks = computed(() => (runningId.value && runView.value === "document" ? documentOf(data.value, runningId.value, { here: !reviewing.value })?.blocks ?? [] : []));
+// The step written in the document (no input boxes); the card for what that form does not hold.
+const inlineFits = computed(() => {
+  const c = card.value;
+  return !!c && !decomposing.value && !c.choose && !waitingAsks.value.length && !given.value.some((g) => g.here) && !c.fields.some((f) => f.routines);
+});
+// The caret goes into the next step only after a move made in the document (never on opening the page).
+const typedOn = ref(false);
+const inlineOn = {
+  type: (e) => handleType(e),
+  next: () => { typedOn.value = true; handleNext(); },
+  back: () => { typedOn.value = true; said(rb.backTo({ runId: card.value.runId })); },
+  review: () => { reviewing.value = true; },
+  choose: (o) => { typedOn.value = true; handleChoose(o); },
+  decompose: () => { decomposing.value = true; },
+  ask: () => { asking.value = true; },
+  pause: () => handlePause(),
+  card: () => { focusUi.expanded = true; },
+  "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
+  "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
+};
+function confirmReview() {
+  reviewing.value = false;
+  handleNext();
+}
 // The run is shown as one outline with the card inside it (Revision 60); expanded, the card alone.
 const showOutline = computed(() => !focusUi.expanded && !!trailSteps.value?.rows.length);
 
@@ -478,7 +506,11 @@ function handleUndo() {
             :can-edit="!!card?.editable"
             :view="runView"
             :blocks="docBlocks"
+            :here-key="cardKey"
+            :reviewing="reviewing"
             @view="setRunView"
+            @review-cancel="reviewing = false"
+            @review-confirm="confirmReview"
             @jump="handleJump"
             @restart="handleRestart"
             @edit="openRoutine(card.routineId)"
@@ -487,7 +519,8 @@ function handleUndo() {
             @end="ending = true"
           >
             <template #here>
-              <RunCard :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
+              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :autofocus="typedOn" v-on="inlineOn" />
+              <RunCard v-else :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>
           <Transition v-else name="focus-pop" mode="out-in">

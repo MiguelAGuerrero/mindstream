@@ -18,8 +18,12 @@ const props = defineProps({
   view: { type: String, default: "steps" },
   /** documentOf().blocks, shown in the document view. */
   blocks: { type: Array, default: () => [] },
+  /** The step the run is on (changes on every move): the document goes up a line, as on a typewriter. */
+  hereKey: { type: String, default: "" },
+  /** At the end of the run: every answer in one outline, and Confirm ends the run. */
+  reviewing: { type: Boolean, default: false },
 });
-const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end", "view"]);
+const emit = defineEmits(["jump", "restart", "edit", "save-workflow", "pause", "end", "view", "review-cancel", "review-confirm"]);
 
 // Revision 103: a focus broken down is the one step its smaller steps are under, in the run's own words. The heading
 // already says it, so its row is not shown again (Revision 60) and its steps stand one level up; the card still opens
@@ -39,7 +43,26 @@ function showHere() {
   root.value?.querySelector?.(".run-outline__here")?.scrollIntoView?.({ block: "nearest" });
 }
 onMounted(() => nextTick(showHere));
-watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
+watch(() => props.rows.findIndex((r) => r.here), () => { if (props.view !== "document") nextTick(showHere); });
+
+// Revision 109: in the document, a move takes the page up so the entry before the step is at the top (for context)
+// and the rest of the screen is left for writing.
+function typewriter(smooth = true) {
+  const here = root.value?.querySelector?.(".run-document__here");
+  if (!here) return;
+  // The last answer before the step, whole (its label too), with any heading between it and the step.
+  let before = here;
+  for (let el = here.previousElementSibling, hops = 0; el && hops < 4; el = el.previousElementSibling, hops++) {
+    before = el;
+    if (el.classList.contains("run-document__value")) break;
+  }
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  before.scrollIntoView?.({ block: "start", behavior: smooth && !reduce ? "smooth" : "auto" });
+}
+watch(() => props.hereKey, () => { if (props.view === "document" && !props.reviewing) nextTick(() => typewriter()); });
+watch(() => props.reviewing, (on) => { if (on) nextTick(() => root.value?.scrollIntoView?.({ block: "start" })); });
+watch(() => props.view, (v) => { if (v === "document") nextTick(() => typewriter(false)); });
+onMounted(() => { if (props.view === "document") nextTick(() => typewriter(false)); });
 </script>
 
 <template>
@@ -75,9 +98,25 @@ watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
       <v-btn value="document" size="small" prepend-icon="mdi-text-box-outline">Document</v-btn>
     </v-btn-toggle>
 
-    <div v-if="view === 'document'" class="run-outline__document">
+    <div v-if="view === 'document' && reviewing" class="run-outline__document">
+      <section class="run-outline__review" aria-label="Review">
+        <h2 class="run-outline__review-title">Review</h2>
+        <p class="run-outline__review-text">Every answer, as it was read. Confirm ends the run; Keep writing goes back to the last step.</p>
+      </section>
       <RunDocument :blocks="blocks" />
-      <div class="run-outline__here"><slot name="here" /></div>
+      <div class="run-outline__review-line">
+        <v-btn variant="text" @click="emit('review-cancel')">Keep writing</v-btn>
+        <v-btn color="primary" variant="flat" prepend-icon="mdi-check" @click="emit('review-confirm')">Confirm and end</v-btn>
+      </div>
+    </div>
+
+    <div v-else-if="view === 'document'" class="run-outline__document">
+      <RunDocument :blocks="blocks">
+        <template #here><slot name="here" /></template>
+      </RunDocument>
+      <div v-if="!blocks.some((b) => b.kind === 'here')" class="run-outline__here"><slot name="here" /></div>
+      <!-- Room under the step: the page can always go up far enough for the entry before it to be at the top. -->
+      <div class="run-outline__room" aria-hidden="true" />
     </div>
 
     <ol v-else class="run-outline__list">
@@ -136,6 +175,11 @@ watch(() => props.rows.findIndex((r) => r.here), () => nextTick(showHere));
 }
 .run-outline__views { margin: 0 4px 10px; }
 .run-outline__document { min-width: 0; }
+.run-outline__room { height: 70vh; }
+.run-outline__review { padding: 4px 4px 8px; }
+.run-outline__review-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.run-outline__review-text { margin: 4px 0 0; font-size: 0.875rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.run-outline__review-line { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 4px 24px; }
 .run-outline__list {
   list-style: none;
   margin: 0;
