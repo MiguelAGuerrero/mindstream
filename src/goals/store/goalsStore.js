@@ -13,8 +13,10 @@ import { useRunbookStore } from "../../runbook/store/runbookStore";
 import { readRecord } from "../../engine/record";
 import { readRoutine, readRun } from "../../engine/run";
 import { nameKey } from "../../engine/values";
-import { createGoal, noteChange, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
-import { skeletonFor } from "../starters";
+import { createGoal, noteChange, openPartsUnder, partsAt, finishGoal as finishReducer, keptAs as keptReducer, noteStep as noteReducer, openLoopsForGoals, recordOutput as recordReducer, removeGoal as removeReducer, restoreGoal as restoreReducer, setAsideGoal as asideReducer, takeUpGoal as takeUpReducer } from "../goalModel";
+import { INVESTIGATE, SKELETONS, skeletonFor } from "../starters";
+import { splitAt } from "../split";
+import { setUnit as unitReducer } from "../unit";
 import { readTyped } from "../vocabulary";
 import { goalStep } from "../goalView";
 import { applyChange, CHANGES } from "../change";
@@ -100,32 +102,67 @@ export const useGoalsStore = defineStore("goals", () => {
       kind = "way";
       aim = aim ?? partOf?.ask ?? way.name;
     }
-    const skeleton = way ? null : skeletonFor(kind);
+    // Decision 11: Start a goal asks only for the aim; a goal with no kind chosen is worked by the general routine.
+    if (!way && !kind) kind = "work";
+    const skeleton = way ? null : (skeletonFor(kind) ?? (kind === "work" ? SKELETONS[0] : null));
     const words = String(aim ?? "").trim();
     if ((!skeleton && !way) || !words) return { ok: false, reason: words ? "cannot" : "empty" };
     const e = env();
     const id = e.makeId();
     const from = fromGoal ? goalOf(fromGoal) : undefined;
+    // Decision 10: a goal is worked by the general routine, given its aim; one started from an earlier goal's method
+    // runs that method (given the aim when it takes one, else answering its first step with it, as skeletons did).
+    const fromRoutine = way ? undefined : wayOf(from) ?? from?.routineId;
+    const takesAim = (rid) => (readRoutine(runbook().data, rid)?.sig?.takes ?? []).includes("aim");
+    const aimGiven = [{ name: "aim", items: [words] }];
     const run = way
       ? runbook().startGoalRun({ routineId: way.routineId, libId: way.libId, owner: id, given })
-      : runbook().startGoalRun({ routineId: wayOf(from) ?? from?.routineId, libId: skeleton.id, owner: id, aim: words });
+      : fromRoutine && !takesAim(fromRoutine)
+        ? runbook().startGoalRun({ routineId: fromRoutine, libId: skeleton.id, owner: id, aim: words })
+        : runbook().startGoalRun({ routineId: fromRoutine, libId: INVESTIGATE, owner: id, given: aimGiven });
     if (!run.ok) return run;
     const answers = {};
     if (String(done).trim()) answers["criterion · done"] = String(done).trim();
     if (String(limit).trim()) answers["criterion · limit"] = String(limit).trim();
-    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
+    // Every new goal is a unit (decisions 7 and 10): its run is the general routine's, seen through a lens. Goals made before keep their screen.
+    const made = createGoal(goals.value, { aim: words, kind, routineId: run.routineId, answers, cameFrom, partOf, unit: true, ...(way && { way: way.name }) }, { ...e, makeId: () => id });
     put({ ...made.goals, [id]: { ...made.goals[id], runId: run.runId } });
     return { ok: true, id, runId: run.runId, routineId: run.routineId };
   }
 
-  /** Set aside: kept, its run put down; taken up again with Take up. */
+  /**
+   * Decision 11, Split it (map): the step that finds out what each part comes to starts each part not yet started as a
+   * goal of its own, worked by the general routine, part of that step; what each comes to (its claim) is offered back
+   * there. Each part ends as any goal does (Done, Set aside with Undo, Remove); setting the goal aside sets its open
+   * parts aside with it (D15). Answers { ok, started: [ids] }.
+   */
+  function startParts({ id } = {}) {
+    if (!ready.value || !runbook().ready) return LOADING;
+    const g = goalOf(id);
+    if (!g || g.status !== "open" || !g.runId) return { ok: false, reason: "cannot" };
+    const at = splitAt(runbook().data, g.runId);
+    if (!at) return { ok: false, reason: "cannot" };
+    const have = new Set(partsAt(goals.value, id, at.key).map((p) => p.aim));
+    const started = [];
+    for (const aim of at.parts) {
+      if (have.has(aim)) continue;
+      const r = startGoal({ aim, kind: "work", partOf: { goal: id, key: at.key, ask: aim, need: "claim", split: true } });
+      if (r.ok) started.push(r.id);
+    }
+    return started.length ? { ok: true, started } : { ok: false, reason: "none" };
+  }
+
+  /** Set aside: kept, its run put down, with its open parts (D15); taken up again with Take up. */
   function setAsideGoal({ id } = {}) {
     if (!ready.value) return LOADING;
     const g = goalOf(id);
     const next = asideReducer(goals.value, { id }, env());
     if (next === goals.value) return { ok: false, reason: "cannot" };
-    const run = runOpen(g);
-    if (run && run.status === "running") runbook().leaveRun({ runId: run.id });
+    // Its open parts are set aside with it (D15): their runs are put down too.
+    for (const x of [g, ...openPartsUnder(goals.value, id).map(goalOf)]) {
+      const run = runOpen(x);
+      if (run && run.status === "running") runbook().leaveRun({ runId: run.id });
+    }
     put(next);
     return { ok: true };
   }
@@ -154,6 +191,12 @@ export const useGoalsStore = defineStore("goals", () => {
     if (run) runbook().setRunOwner({ runId: run.id, owner: id });
     put(next);
     return { ok: true };
+  }
+  /** The lens a unit is seen through (src/goals/unit.js). Leaves nothing open. */
+  function setUnit({ id, lens } = {}) {
+    if (!ready.value) return LOADING;
+    const next = unitReducer(goals.value, { id, lens });
+    return { ok: next === goals.value ? !!goalOf(id)?.unit : put(next) };
   }
   /** What the person answered at a step, kept with the goal under the step's place, with its question. Leaves nothing open. */
   function noteStep({ id, key, text, ask } = {}) {
@@ -218,15 +261,22 @@ export const useGoalsStore = defineStore("goals", () => {
   /** Home's rows: each open goal, where it is, ending by Set aside from the row (Undo: Take up). */
   const openLoops = computed(() =>
     openLoopsForGoals(goals.value).map((l) => {
-      const g = goalOf(l.place.goal);
+      // Where the work is (D15): the deepest open part, with the path down to it; else the goal itself.
+      const path = [];
+      let g = goalOf(l.place.goal);
+      // (A split's parts are rows of their own: the goal waits on them.)
+      for (let child; (child = Object.values(goals.value).find((x) => x.partOf?.goal === g.id && !x.partOf.split && x.status === "open")); g = child) path.push(child.way ?? child.aim);
+      const waiting = Object.values(goals.value).filter((x) => x.partOf?.goal === g.id && x.partOf.split && x.status === "open").length;
       const at = g?.runId ? goalStep(runbook().data, g.runId) : null;
       // A wait says so (Goals slice 6): it stays listed, so it is there when the world has moved.
-      const next = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? at.step.text : `At: ${at.step.text}`;
-      return { ...l, next };
+      const here = !at || at.ended ? "Ready to finish" : at.step.kind === "wait" ? at.step.text : `At: ${at.step.text}`;
+      const step = waiting ? `Waiting on ${waiting} part${waiting === 1 ? "" : "s"}` : here;
+      const next = [l.partOf && `Part of “${l.partOf}”`, path.length ? `${path.join(" › ")} › ${step}` : step].filter(Boolean).join(" · ");
+      return { ...l, next, ...(path.length && { path }) };
     }),
   );
 
-  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, keepAsWay, wayOf, noteStep, finishGoal };
+  return { goals, ready, loadError, saveError, openLoops, hydrate, whenSaved, changeHowItGoes, startGoal, startParts, setAsideGoal, takeUpGoal, removeGoal, restoreGoal, recordOutput, keepAsWay, wayOf, noteStep, setUnit, finishGoal };
 });
 
 if (import.meta.hot) import.meta.hot.accept(acceptHMRUpdate(useGoalsStore, import.meta.hot));

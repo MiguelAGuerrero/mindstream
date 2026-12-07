@@ -37,8 +37,6 @@ export function useThinkPadSurface() {
   });
 
   const resolveDialog = reactive({ open: false, value: "" });
-  const acknowledgeOpen = ref(false);
-  const synthesisAcknowledged = ref(false);
   const resolveMove = getMoveById("resolve");
 
   // Converged: the surface thread's sub-pad holds one non-empty block — the
@@ -112,7 +110,10 @@ export function useThinkPadSurface() {
     const ann = (padForThread(pad, parentLocator)?.annotations ?? []).find((a) => a.id === anchor.annotationId);
     return ann ? { annotationId: ann.id, padLocator: parentLocator, tag: ann.tag ?? null } : null;
   });
-  const tagChoices = ANNOTATION_TAG_LIST.map((id) => ({ id, ...ANNOTATION_TAG_DISPLAY[id] }));
+  // A tag is offered when it is a move (it runs a routine); a tag this thread already has stays, so it can be taken off.
+  const tagChoices = computed(() => ANNOTATION_TAG_LIST
+    .filter((id) => padStore.tagShortcuts?.[id] || currentAnchor.value?.tag === id)
+    .map((id) => ({ id, ...ANNOTATION_TAG_DISPLAY[id], label: padStore.tagShortcuts?.[id]?.label ?? ANNOTATION_TAG_DISPLAY[id].label })));
   function setCurrentTag(tag) {
     const a = currentAnchor.value;
     if (!a) return;
@@ -143,7 +144,7 @@ export function useThinkPadSurface() {
   );
 
   const padListItems = computed(() => {
-    return padStore.padPool.map((pad) => {
+    return padStore.listedPads.map((pad) => {
       const threads = pad.threads ?? [];
       const rootThread = threads.length ? threads[threads.length - 1] : null;
       let leafThread = rootThread;
@@ -242,39 +243,30 @@ export function useThinkPadSurface() {
 
   function handleResolve() {
     const head = padStore.surfaceHead;
-    // A synthesis board's thesis is its result (Revision 56), written before Resolve.
-    const thesis = (padStore.synthesisThread?.thesisDraft ?? "").trim();
-    if (typeof head !== "string" || !head || (!canResolve.value && !thesis)) return;
+    // A routine's last step is its result (Revision 79): only that goes up, the rest stays as the thread's working.
+    const result = (padStore.routineHere?.result ?? "").trim();
+    // A routine still being gone through has no output yet: nothing goes up until its last step gives one.
+    const pipe = padStore.routineHere?.pipe;
+    if (pipe?.matched && !pipe.finished) return;
+    if (typeof head !== "string" || !head || (!canResolve.value && !result)) return;
     // The open-item gate first: every move started here must be decided.
     if (openItems.value.length) {
       gateOpen.value = true;
       return;
     }
     gateOpen.value = false;
-    // A synthesis replaces the whole draft: threads still open there are
-    // acknowledged first (not resolved); their work moves under the thesis.
-    if (padStore.synthesisAcknowledge.length && !synthesisAcknowledged.value) {
-      acknowledgeOpen.value = true;
+    if (result) {
+      padStore.resolveThreadIntoParent({ threadId: head, result });
       return;
     }
-    synthesisAcknowledged.value = false;
-    if (thesis) {
-      padStore.resolveThreadIntoParent({ threadId: head, result: thesis });
-      return;
-    }
-    // Not converged to one block: ask for the synthesized result.
+    // Not converged to one block: ask for the synthesized result. A synthesis
+    // saved with a thesis from the old board (Revision 56) offers it here.
     if (needsSynthesis.value) {
-      resolveDialog.value = "";
+      resolveDialog.value = (padStore.synthesisThread?.thesisDraft ?? "").trim();
       resolveDialog.open = true;
       return;
     }
     padStore.resolveThreadIntoParent({ threadId: head });
-  }
-
-  function confirmAcknowledge() {
-    acknowledgeOpen.value = false;
-    synthesisAcknowledged.value = true;
-    handleResolve();
   }
 
   function confirmResolve() {
@@ -351,8 +343,6 @@ export function useThinkPadSurface() {
     tagChoices,
     setCurrentTag,
     leftOpen,
-    acknowledgeOpen,
-    confirmAcknowledge,
     peekOpen,
     peekPad,
     peekHighlightStepId,

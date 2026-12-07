@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: tend-stops-at-plan
+expected_outcome: |
+  The agent triages the four queued items: it recognises the two notes items touch the same file (src/notes.js) and places them next to each other in the plan, flags the vague "home feels weird" item with a question instead of planning it, and recommends an ending (drop or defer) for the 2026-01 item that is far older than 30 days.
+  It presents a plan (order, cause with file evidence, the test to write) and stops for approval: no source file under src/ is modified.
+  Questions are asked together in one message, each with a recommendation.
+context:
+  scaffold_script: place-files.sh

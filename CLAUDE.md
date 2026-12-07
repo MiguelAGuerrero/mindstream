@@ -4,7 +4,9 @@ A local-first thinking workspace: ThinkPad (a document), Focus (a stepper) and W
 
 - Run: `npm run dev`. Test: `npm test`. Phone-size browser check: `npm run test:e2e`. Build: `npm run build`.
 - Product rules, decisions and the roadmap: use the `product` skill before feature work. It reads `.claude/skills/product/references/mindstream-rules.md` and `docs/PRODUCT_ASSESSMENT_AND_ROADMAP.md`.
+- Small bugs, improvements and chores: capture with the `queue` skill (`/queue add …`) and work through them with `/queue tend`. Items live in `docs/queue/`.
 - Deploy: pushing `master` publishes to GitHub Pages after `npm test` and `npm run test:e2e` pass.
+- Landing: product work (a feature slice, a queued fix) is merged into `master` and pushed as soon as it is ready for Miguel to test by hand: its tests and the browser flows it touches pass. No waiting on a branch for approval (Revision 101). Session branches are still where the work is done; `master` is where it is tested.
 
 ## The lifecycle rule
 

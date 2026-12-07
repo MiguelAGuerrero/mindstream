@@ -3956,6 +3956,29 @@ function setKept(data: Data, seqId: Id, items: unknown, refs: unknown): Result {
 }
 
 /** P-96: a value given, changed or cleared at the run's place (see the `value` verb). Kept as typed, capped; blank clears it. */
+/**
+ * Revision 79 (a decision maps to routines): the routes of a decision step — `options` (what is chosen from) and, beside
+ * them, `routes` (the routine each option leads to, by id). Both are fields kept on the step; undefined for any other item.
+ */
+export function routesOf(i: Item | undefined): { options: string[]; routes: Id[] } | undefined {
+  const raw = i as unknown as { options?: unknown; routes?: unknown } | undefined;
+  if (!raw || !Array.isArray(raw.options) || !Array.isArray(raw.routes) || raw.routes.length !== raw.options.length) return undefined;
+  if (!raw.options.every((o) => text(o)) || !raw.routes.every((r) => text(r) && !!r)) return undefined;
+  return { options: raw.options as string[], routes: raw.routes as Id[] };
+}
+/** The routine the option `words` of the decision the run stands on leads to, as a value holds it (by its name now). */
+function routeOf(data: Data, runId: Id, itemId: Id | undefined, words: string): ListRef | undefined {
+  if (itemId === undefined || !text(words)) return undefined;
+  const l = load(data, runId);
+  if (typeof l === 'string' || l.at.item?.id !== itemId) return undefined;
+  const r = routesOf(l.at.item);
+  if (!r) return undefined;
+  const said = tidy(words).toLowerCase();
+  const k = r.options.findIndex((o, n) => tidy(o).toLowerCase() === said || tidy(readRoutine(data, r.routes[n])?.words ?? '').toLowerCase() === said);
+  const t = k < 0 ? undefined : readRoutine(data, r.routes[k]);
+  return t?.named && !t.removedAt ? { ref: t.id, name: t.words } : undefined;
+}
+
 function setValue(data: Data, runId: Id, typedName: string, typedText: string, itemId: Id | undefined, env: Env, list?: string[], refsIn?: (ListRef | null)[]): Result {
   const l = load(data, runId);
   if (typeof l === 'string') return refuse(data, l);
@@ -3986,7 +4009,11 @@ function setValue(data: Data, runId: Id, typedName: string, typedText: string, i
     const owes = isRef(item) ? owedBy(data, l.run, frames, item).find((n) => nameKey(n) === key) : undefined;
     // P-108: a for each that asks for its own list gives it on its row.
     const gives = outOf(item) ?? ownBlock(data, l.run, item)?.each?.list ?? owes;
-    const reads = isRef(item) ? undefined : namesIn(words).find((x) => x.key === key);
+    // (2026-12-05: a call reads what its routine takes — a run that opens on a call is given those there, and the call
+    // copies them in when stepped into.)
+    const reads = isRef(item)
+      ? callIO(data, item.ref).asks.filter((n) => nameKey(n) === key).map((n) => ({ name: n, key }))[0]
+      : namesIn(words).find((x) => x.key === key);
     // P-101 amendment (ruling 10): a name a step already passed gives, with no value yet — given now, here.
     const passed = !(gives && nameKey(gives) === key) && !reads ? passedGives(data, l.run, l.at).find((p) => nameKey(p.name) === key) : undefined;
     if (!(gives && nameKey(gives) === key) && !reads && !passed) return refuse(data, 'cannot');
@@ -4231,8 +4258,12 @@ function verbOf(data: Data, verb: Verb, env: Env): Result {
       return restart(data, verb.runId, verb.level, env);
     case 'jump':
       return jump(data, verb.runId, verb.to, env);
-    case 'value':
+    case 'value': {
+      // A decision whose options lead to routines: the option given is held as that routine, for the row after it to run.
+      const routed = verb.refs === undefined && verb.items === undefined ? routeOf(data, verb.runId, verb.item, verb.text) : undefined;
+      if (routed) return setValue(data, verb.runId, verb.name, routed.name, verb.item, env, [routed.name], [routed]);
       return setValue(data, verb.runId, verb.name, verb.text, verb.item, env, verb.items, verb.refs);
+    }
     case 'queue':
       return requeue(data, verb.runId, verb.to, verb.part);
     case 'push':

@@ -14,7 +14,8 @@ import { readTyped } from "./vocabulary";
  * The three skeletons a goal starts from (docs/goals-starter-library.md §5), and "way": a way of working run as a part
  * of a step (Revision 75), named in `way`.
  */
-export const KINDS = Object.freeze(["make", "find", "decide", "way"]);
+// "work": worked by the general routine with nothing chosen first (decision 11: Start a goal asks only for the aim).
+export const KINDS = Object.freeze(["make", "find", "decide", "way", "work"]);
 
 const own = (goals, id) => (goals && Object.prototype.hasOwnProperty.call(goals, id) ? goals[id] : undefined);
 const put = (goals, goal) => ({ ...goals, [goal.id]: goal });
@@ -28,8 +29,8 @@ const MAX_WORDS = 4000;
 /** The outputs a new goal can be started from: something you would now rather aim for, or ask. */
 export const STARTS_A_GOAL = Object.freeze(["aim · revised", "question · revised"]);
 
-/** A new goal, open; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
-export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf, way } = {}, { now, makeId }) {
+/** A new goal, open; `unit`: made as an investigate unit (src/goals/unit.js), with its own slots; `answers`: the Start a goal wizard's answers by name ("criterion · done"), offered when its run asks. Refused (the same goals, no id) for empty words, an unknown kind, or no routine. */
+export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, partOf, way, unit } = {}, { now, makeId }) {
   const words = String(aim ?? "").trim().slice(0, MAX_WORDS);
   const wayName = String(way ?? "").trim();
   if (!words || !KINDS.includes(kind) || !routineId || (kind === "way" && !wayName)) return { goals, id: undefined };
@@ -40,8 +41,8 @@ export function createGoal(goals, { aim, kind, routineId, answers, cameFrom, par
   // A goal worked out as part of another goal's step (Revision 66) remembers the goal, the step's place and its question:
   // what it gives when done is offered there.
   // (`need`: what the step's box gives, so a finished part hands back an output of that kind: Revision 75.)
-  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }) } } : {};
-  return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part }), id };
+  const part = partOf && own(goals, partOf.goal) && String(partOf.key ?? "") ? { partOf: { goal: partOf.goal, key: String(partOf.key), ...(partOf.ask && { ask: String(partOf.ask).slice(0, MAX_WORDS) }), ...(partOf.need && { need: String(partOf.need) }), ...(partOf.split && { split: true }) } } : {};
+  return { goals: put(goals, { id, aim: words, kind, ...(kind === "way" && { way: wayName }), routineId, runId: null, status: "open", createdAt: now, outputs: [], ...kept, ...from, ...part, ...(unit && { unit: {} }) }), id };
 }
 
 /** The run that carries the goal out. */
@@ -107,18 +108,40 @@ export function keptAs(goals, { id, routineId, name } = {}, { now } = {}) {
   return put(goals, { ...g, keptAs: { routineId, name: String(name ?? "").slice(0, MAX_WORDS), at: now } });
 }
 
-/** Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. */
+/** The open goals worked out as parts under this one, at any depth (D15). */
+export function openPartsUnder(goals, id) {
+  const out = [];
+  const walk = (pid) => {
+    for (const g of Object.values(goals ?? {})) {
+      if (g.partOf?.goal !== pid) continue;
+      if (g.status === "open") out.push(g.id);
+      if (g.status === "open" || g.status === "done") walk(g.id);
+    }
+  };
+  walk(id);
+  return out;
+}
+
+/**
+ * Set aside: kept with everything in it, no longer listed as unfinished; taken up again with Take up. Its open parts,
+ * at any depth, are set aside with it in the same write (D15), each remembering which goal took it (`asideWith`), so
+ * Take up brings back exactly those.
+ */
 export function setAsideGoal(goals, { id } = {}, { now }) {
   const g = own(goals, id);
   if (!g || g.status !== "open") return goals;
-  return put(goals, { ...g, status: "aside", setAsideAt: now });
+  let next = put(goals, { ...g, status: "aside", setAsideAt: now });
+  for (const pid of openPartsUnder(goals, id)) next = put(next, { ...next[pid], status: "aside", setAsideAt: now, asideWith: id });
+  return next;
 }
 
-/** Taken up again after being set aside (also the Undo of Set aside). */
+/** Taken up again after being set aside (also the Undo of Set aside), with the parts that were set aside with it. */
 export function takeUpGoal(goals, { id } = {}) {
   const g = own(goals, id);
   if (!g || g.status !== "aside") return goals;
-  return put(goals, { ...without(g, "setAsideAt"), status: "open" });
+  let next = put(goals, { ...without(g, "setAsideAt", "asideWith"), status: "open" });
+  for (const p of Object.values(goals)) if (p.asideWith === id && p.status === "aside") next = put(next, { ...without(p, "setAsideAt", "asideWith"), status: "open" });
+  return next;
 }
 
 /** Done: the goal gave its output. */
@@ -155,13 +178,17 @@ export function noteChange(goals, { id, way, what, why } = {}, { now }) {
 }
 
 /** What each kind of goal produces, most telling first: what a finished part hands to the step it was part of. */
-const PRODUCT = Object.freeze({ decide: ["decision"], find: ["claim", "piece"], make: ["piece"] });
+// (Decision 11: every goal of its own is worked by the general routine, which ends on a claim.)
+const PRODUCT = Object.freeze({ decide: ["decision", "claim"], find: ["claim", "piece"], make: ["piece", "claim"], work: ["claim · revised", "claim", "finding"] });
 const typeOf = (name) => readTyped(name).type ?? String(name ?? "").split(" · ")[0];
 const gaveOf = (g) => {
   if (g.status !== "done") return "";
   // What the step needs, first: the same name, else the same plain type (Revision 75).
   const need = g.partOf?.need;
   if (need) {
+    // A revised version of what is needed wins (Revision 98: the same routine run on the result gives it back improved).
+    const better = g.outputs.filter((x) => x.words && x.type === `${need} · revised`).at(-1);
+    if (better) return better.words;
     const o = g.outputs.filter((x) => x.words && x.type === need).at(-1) ?? g.outputs.filter((x) => x.words && typeOf(x.type) === typeOf(need)).at(-1);
     if (o) return o.words;
   }
@@ -196,13 +223,18 @@ export function goalsView(goals) {
 }
 
 /**
- * Home's Pick up (CLAUDE.md, rule 3): each open goal, ending by Set aside from its row, with Take up as its Undo. Done
+ * Home's Pick up (CLAUDE.md, rule 3): each open goal that is not a part of an open goal, ending by Set aside from its row, with Take up as its Undo. Done
  * and Remove are where the goal opens. A set-aside goal is not unfinished: it is listed on Goals' page.
  */
 export function openLoopsForGoals(goals) {
+  // One row per goal (D15): a part whose parent is open is reached through the parent; one whose parent is not open
+  // (set aside on its own, done, removed or gone) is listed, so it can still be ended. A part of a split (decision 11)
+  // is a goal of its own, worked in any order: always listed, naming the goal it is part of.
+  const parentOpen = (g) => g.partOf && !g.partOf.split && own(goals, g.partOf.goal)?.status === "open";
   return goalsView(goals)
-    .filter((g) => g.status === "open")
+    .filter((g) => g.status === "open" && !parentOpen(g))
     .map((g) => ({
+      ...(g.partOf?.split && own(goals, g.partOf.goal) && { partOf: own(goals, g.partOf.goal).aim }),
       tool: "goals",
       id: `goal:${g.id}`,
       title: g.aim,

@@ -23,9 +23,11 @@
 //   { id, title, output }
 // ---------------------------------------------------------------------------
 
+import { normalizeAnswer } from "./answer";
 import { INTENT_CLASSES } from "../moves";
 import { ideasFromText, ideasToText } from "./ideas";
 import { DISPOSITION_KINDS } from "./thinkPadModel";
+import { cleanSteps } from "../../handoff/steps.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -68,7 +70,9 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
   // yet) has stepId === null. Only id and a valid range are required — so a
   // parked idea survives persistence instead of being dropped for lacking a step.
   if (!id || !Number.isFinite(selectionStart) || !Number.isFinite(selectionEnd)) return null;
-  if (selectionStart >= selectionEnd) return null;
+  // An insert point (a routine called with nothing selected) is a point, not a span.
+  const insert = value.insert === true;
+  if (insert ? selectionStart !== selectionEnd || selectionStart < 0 : selectionStart >= selectionEnd) return null;
   return {
     id,
     ideaId: asString(value.ideaId) ?? asString(value.blockId),
@@ -96,8 +100,11 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     // Links and "needs a source" (Revisions 15 and 22); passages re-found by words may be lost.
     ...(normalizeLink(value.link) ? { link: normalizeLink(value.link) } : {}),
     ...(value.needsSource === true ? { needsSource: true } : {}),
+    ...(insert ? { insert: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
+    // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
+    ...(value.synthesis === true && normalizePicks(value.picks) ? { picks: normalizePicks(value.picks) } : {}),
     ...(typeof value.originalText === "string" ? { originalText: value.originalText } : {}),
     ...(Array.isArray(value.caveats) && value.caveats.length
       ? { caveats: value.caveats.filter((c) => typeof c === "string" && c.trim()) }
@@ -105,10 +112,37 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
   };
 }
 
+function normalizeRoutine(thread) {
+  const steps = cleanSteps(thread?.routine?.steps);
+  if (!steps.length) return {};
+  return {
+    routine: {
+      given: thread.routine.given === true,
+      steps,
+      // How far the pipe has got, and answers set aside by a change. A thread saved before has neither.
+      ...(Number.isInteger(thread.routine.at) ? { at: Math.max(0, Math.min(steps.length, thread.routine.at)) } : {}),
+      ...(thread.routine.before && typeof thread.routine.before === "object"
+        ? { before: Object.fromEntries(Object.entries(thread.routine.before).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v)) }
+        : {}),
+      ...(thread.routine.seeded && typeof thread.routine.seeded === "object"
+        ? { seeded: Object.fromEntries(Object.entries(thread.routine.seeded).filter(([k, v]) => /^\d+$/.test(k) && typeof v === "string" && v)) }
+        : {}),
+      // Steps past the open one whose answers stood through a change they did not depend on.
+      ...(Array.isArray(thread.routine.keep) && thread.routine.keep.length
+        ? { keep: thread.routine.keep.filter((i) => Number.isInteger(i) && i >= 0 && i < steps.length) }
+        : {}),
+    },
+    ...(typeof thread.view === "string" && thread.view ? { view: thread.view } : {}),
+  };
+}
+
 function normalizeLink(value) {
   if (!value || typeof value !== "object") return null;
   if (value.kind === "url" && typeof value.href === "string" && /^https?:\/\//i.test(value.href)) {
-    return { kind: "url", href: value.href };
+    // A place (Revision 79): a link stored before it had a name is named by its address.
+    const text = (v) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim() : "");
+    const where = text(value.where) || value.href;
+    return { kind: "url", href: value.href, name: text(value.name) || where, where };
   }
   if (value.kind === "passage" && typeof value.ideaId === "string" && typeof value.snapshot === "string") {
     return {
@@ -239,7 +273,19 @@ function normalizeDoc(value, { now } = {}) {
     lifted: Array.isArray(value.lifted)
       ? value.lifted.map(normalizeLiftedItem).filter(Boolean)
       : [],
+    // An idea's evidence (Revision 81): { ideaId: [ideaIds] }. Saved before, a doc has none.
+    ...(normalizeGroups(value.groups) ? { groups: normalizeGroups(value.groups) } : {}),
   };
+}
+
+function normalizeGroups(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [id, list] of Object.entries(value)) {
+    const ids = Array.isArray(list) ? list.filter((x) => typeof x === "string" && x) : [];
+    if (id && ids.length) out[id] = ids;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /** A thread's back-reference to the parent anchor it resolves into (recursive-resolve). */
@@ -247,7 +293,7 @@ function normalizeParentAnchor(value) {
   if (!value || typeof value !== "object") return null;
   const annotationId = asString(value.annotationId);
   if (!annotationId) return null;
-  return { annotationId, parentFrameId: asString(value.parentFrameId) };
+  return { annotationId, parentFrameId: asString(value.parentFrameId), ...(value.insert === true ? { insert: true } : {}) };
 }
 
 function asString(value, fallback = null) {
@@ -275,6 +321,20 @@ function normalizeThreadArray(arr, { now } = {}) {
   return arr.map((t) => normalizeThread(t, { now })).filter(Boolean);
 }
 
+function normalizePicks(value) {
+  if (!Array.isArray(value)) return null;
+  const picks = value
+    .filter((p) => p && typeof p.text === "string" && p.text.trim())
+    .map((p) => ({
+      ideaId: typeof p.ideaId === "string" && p.ideaId ? p.ideaId : null,
+      text: p.text,
+      ...(Array.isArray(p.under) && p.under.length
+        ? { under: p.under.filter((u) => u && typeof u.text === "string").map((u) => ({ ideaId: typeof u.ideaId === "string" ? u.ideaId : null, text: u.text })) }
+        : {}),
+    }));
+  return picks.length ? picks : null;
+}
+
 function normalizeThread(value, { now } = {}) {
   if (!value || typeof value !== "object") return null;
   const id = asString(value.id);
@@ -294,6 +354,8 @@ function normalizeThread(value, { now } = {}) {
     ...(value.synthesis === true ? { synthesis: true } : {}),
     // The thesis being written on a synthesis board (Revision 56).
     ...(value.synthesis === true && typeof value.thesisDraft === "string" && value.thesisDraft ? { thesisDraft: value.thesisDraft } : {}),
+    // The routine a thread is running and the view it shows through (Revision 79). A thread saved before has neither.
+    ...normalizeRoutine(value),
   };
 }
 
@@ -321,6 +383,11 @@ export function normalizePad(value, { now } = {}) {
       ? { pendingSlots: value.pendingSlots
           .filter((x) => x && typeof x.handoffId === "string" && typeof x.threadId === "string")
           .map((x) => ({ handoffId: x.handoffId, threadId: x.threadId })) }
+      : {}),
+    // Where the pad landed, and the answers it had before (Revision 95). A pad saved before has neither.
+    ...(normalizeAnswer(value.answer) ? { answer: normalizeAnswer(value.answer) } : {}),
+    ...(Array.isArray(value.answers) && value.answers.some(normalizeAnswer)
+      ? { answers: value.answers.map(normalizeAnswer).filter(Boolean).slice(-50) }
       : {}),
     // Replies from other tools already written into a thread (slice 5): their request ids.
     ...(Array.isArray(value.landed) && value.landed.length

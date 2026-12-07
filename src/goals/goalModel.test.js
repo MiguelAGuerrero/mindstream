@@ -246,3 +246,47 @@ describe("a goal's method kept as a way of working", () => {
     expect(keptAs(goals, { id, routineId: "R9", name: "x" }, env())).toBe(goals);
   });
 });
+
+// D15 (roadmap): setting a goal aside sets aside its open parts with it, in one write with one Undo, and Home lists one
+// row per goal: a part is reached through its open parent, and listed on its own only when its parent is not open.
+describe("a goal set aside takes its open parts with it (D15)", () => {
+  const tree = () => {
+    let g = fresh();
+    const top = createGoal(g, { aim: "Decorate my jug", kind: "make", routineId: "M" }, env());
+    const part = createGoal(top.goals, { aim: "What will it look like?", kind: "find", routineId: "F", partOf: { goal: top.id, key: "k1" } }, env());
+    const deep = createGoal(part.goals, { aim: "Look on Etsy", kind: "find", routineId: "F", partOf: { goal: part.id, key: "k2" } }, env());
+    const doneP = createGoal(deep.goals, { aim: "What size?", kind: "find", routineId: "F", partOf: { goal: top.id, key: "k3" } }, env());
+    g = finishGoal(doneP.goals, { id: doneP.id }, env());
+    return { g, top: top.id, part: part.id, deep: deep.id, doneP: doneP.id };
+  };
+
+  it("sets aside every open part under it, at any depth, and leaves finished parts as they were", () => {
+    const { g, top, part, deep, doneP } = tree();
+    const aside = setAsideGoal(g, { id: top }, env());
+    expect([aside[top].status, aside[part].status, aside[deep].status, aside[doneP].status]).toEqual(["aside", "aside", "aside", "done"]);
+    expect(aside[part].asideWith).toBe(top);
+    expect(openLoopsForGoals(aside)).toEqual([]);
+  });
+
+  it("Take up (the Undo) brings back exactly the parts set aside with it", () => {
+    const { g, top, part, deep } = tree();
+    let x = setAsideGoal(g, { id: deep }, env()); // set aside on its own first
+    x = setAsideGoal(x, { id: top }, env());
+    const back = takeUpGoal(x, { id: top });
+    expect([back[top].status, back[part].status, back[deep].status]).toEqual(["open", "open", "aside"]);
+    expect(back[part].asideWith).toBeUndefined();
+  });
+
+  it("Home lists one row per goal: a part with an open parent is reached through it", () => {
+    const { g, top } = tree();
+    expect(openLoopsForGoals(g).map((r) => r.place.goal)).toEqual([top]);
+  });
+
+  it("a part whose parent is not open (set aside on its own, done, or removed) is listed, so it can be ended", () => {
+    const { g, top, part } = tree();
+    const parentDone = finishGoal(g, { id: top }, env());
+    expect(openLoopsForGoals(parentDone).map((r) => r.place.goal)).toEqual([part]);
+    const parentGone = removeGoal(g, { id: top }, env());
+    expect(openLoopsForGoals(parentGone).map((r) => r.place.goal)).toEqual([part]);
+  });
+});

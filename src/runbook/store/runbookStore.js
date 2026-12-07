@@ -37,7 +37,8 @@ import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/polic
 import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
 import { copyOwned, keepCopy, library } from "../../engine/library";
 import { noticeFor, runnerView } from "../../engine/runView";
-import { beginDraft, cancelDraft as engineCancelDraft, draftEdit, saveDraft as engineSaveDraft } from "../../engine/draft";
+import { beginDraft, cancelDraft as engineCancelDraft, draftData, draftEdit, draftOf, saveDraft as engineSaveDraft } from "../../engine/draft";
+import { readNotation, writeNotation } from "../notation";
 import { whatChanged } from "../../engine/said";
 import { emptyData } from "../../engine/types";
 import { fromBackup } from "../../engine/backup";
@@ -57,6 +58,7 @@ import { callInto as engineCallInto, routineFromSteps, stepsInto } from "../from
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
+import { correctEntry as correctedEntry } from "../log";
 
 const CHANNEL = "mindstream_runbook";
 
@@ -822,6 +824,25 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true };
   }
 
+  /**
+   * Log (Revision 95): one part of an entry corrected in place, in the ended run's kept record (log.js). With Undo.
+   * `each`: the item's place in the list, for a run that went through one.
+   */
+  function correctEntry({ runId, each, name, text } = {}) {
+    if (!ready.value) return LOADING;
+    const raw = own(data.value.runs, runId);
+    if (!raw) return { ok: false, reason: "gone" };
+    if (!raw.endedAt) return { ok: false, reason: "cannot" };
+    const before = data.value;
+    const next = correctedEntry(before, { runId, each, name, text }, new Date().toISOString());
+    if (next === before) return { ok: true, changed: false };
+    const said = "Entry corrected";
+    commit(next);
+    undo.value = { entry: undoEntry(before, next), said, verb: "correct" };
+    say(said, true);
+    return { ok: true, changed: true };
+  }
+
   // ── the shell's records (requests between tools, the shelf), for their own stores ──
 
   /** A change to the shell's records (`wire`, from the handoff or shelf store), saved. Refused `loading` until read. */
@@ -966,6 +987,12 @@ export const useRunbookStore = defineStore("runbook", () => {
    */
   function saveDraft({ routineId, anyway = false } = {}) {
     if (!ready.value) return LOADING;
+    // Lines typed and not yet written (Revision 100): written into the draft first, then saved with it.
+    const typed = draftMeta(data.value, routineId).lines;
+    if (typeof typed === "string") {
+      const w = writeLines({ routineId, text: typed });
+      if (!w.ok) return w;
+    }
     const changed = draftChanged(data.value, routineId);
     const meta = draftMeta(data.value, routineId);
     let r = engineSaveDraft(data.value, routineId, makeEnv(), !!anyway);
@@ -998,6 +1025,58 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, r.data), said, verb: "draftMeta" };
     say(said, true);
     return { ok: true, routineId, changes: metaCount(draftMeta(r.data, routineId)) };
+  }
+
+  /**
+   * Lines being typed (Revision 100): kept in the draft as they are typed, so leaving the screen or a reload keeps them,
+   * and Cancel drops them with the draft. No notice, no Undo of its own: Save writes them (writeLines).
+   */
+  function keepLines({ routineId, text } = {}) {
+    if (!ready.value) return LOADING;
+    const r = withMeta(data.value, routineId, { lines: typeof text === "string" ? text : null });
+    if (!r.ok) return { ok: false, reason: r.reason };
+    if (r.data !== data.value) commit(r.data);
+    return { ok: true, routineId };
+  }
+
+  /**
+   * The draft made to say these lines (Revision 100, notation.js): the engine edits that make the routine say them go
+   * into the draft (steps whose words did not change are kept), each line's sentence is kept beside its step, and the
+   * typed text is let go. Refused `lines` (with the problems) while a problem keeps them from being written.
+   */
+  function writeLines({ routineId, text } = {}) {
+    if (!ready.value) return LOADING;
+    if (!draftOf(data.value, routineId)) return { ok: false, reason: "no-draft" };
+    const read = readNotation(text);
+    if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
+    const before = data.value;
+    const env = makeEnv();
+    let cur = before;
+    const apply = (_view, seq, edit) => {
+      const ids = [];
+      const rec = { now: env.now, id: () => {
+        const x = env.id();
+        ids.push(x);
+        return x;
+      } };
+      const r = draftEdit(cur, routineId, { seq, edit }, rec);
+      if (!r.ok) return { ok: false, reason: r.reason };
+      cur = r.data;
+      return { ok: true, data: r.view, ids };
+    };
+    const w = writeNotation(draftData(before, routineId), routineId, read, apply);
+    if (!w.ok) return { ok: false, reason: w.reason ?? "cannot" };
+    let next = cur;
+    for (const [item, said] of Object.entries(w.said)) {
+      const m = withMeta(next, routineId, { item, said });
+      if (m.ok) next = m.data;
+    }
+    next = withMeta(next, routineId, { lines: null }).data;
+    if (next !== before) {
+      commit(next);
+      undo.value = { entry: undoEntry(before, next), said: "Wrote the lines", verb: "draftMeta" };
+    }
+    return { ok: true, routineId };
   }
 
   /** The notice read: it goes. */
@@ -1169,6 +1248,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     endAsk,
     giveArtifact,
     removeGiven,
+    correctEntry,
     putWire,
     setRecordTime,
     importFocusContexts,
@@ -1176,6 +1256,8 @@ export const useRunbookStore = defineStore("runbook", () => {
     beginEdit,
     editDraft,
     editDraftMeta,
+    keepLines,
+    writeLines,
     saveDraft,
     cancelDraft,
     undoLast,

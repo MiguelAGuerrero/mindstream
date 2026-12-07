@@ -222,7 +222,7 @@ export const MOVES = Object.freeze([
 
 /** Display metadata for annotation stance tags (block-action entry path). */
 export const ANNOTATION_TAG_DISPLAY = Object.freeze({
-  question: { label: "Question", icon: "mdi-help-circle-outline", glyph: "?" },
+  question: { label: "Doubt", icon: "mdi-help-circle-outline", glyph: "?" },
   expand: { label: "Expand", icon: "mdi-arrow-expand-all", glyph: "!" },
   converge: { label: "Flag", icon: "mdi-flag-checkered", glyph: "⚑" },
 });

@@ -33,9 +33,24 @@ function handleWrite() {
 // results would write over each other, so those are settled first (D6).
 const conflicts = computed(() => padStore.stagedConflictsOnSurface);
 const overlapOpen = ref(false);
+// Open items (Revision 82): a move or synthesis started and not finished. Next
+// Draft asks first; they stay open in the next draft, nothing is lost.
+const openItemsHere = computed(() => padStore.openItemsAt(padLocator.value));
+const openAsk = ref(false);
 function handleNextDraft() {
   if (conflicts.value.length) { overlapOpen.value = true; return; }
+  if (openItemsHere.value.length) { openAsk.value = true; return; }
   padStore.advanceToNextDraft({ padLocator: padLocator.value });
+}
+function continueNextDraft() {
+  openAsk.value = false;
+  padStore.advanceToNextDraft({ padLocator: padLocator.value });
+}
+const KIND_WORD = { move: "Started", source: "Needs a source", lifted: "Brought up" };
+function openItemLabel(item) {
+  const syn = padStore.pendingSynthesesHere.find((s) => s.annotationId === item.id);
+  if (syn) return { kind: "Synthesis", text: syn.draft.trim() || `${syn.picks.length} paragraphs, no idea written yet` };
+  return { kind: KIND_WORD[item.kind] ?? "Open", text: item.text || item.source };
 }
 function keep(group, item) {
   padStore.keepStagedOutput({
@@ -152,6 +167,26 @@ function handleNavigateDraft(dir) {
         </button>
       </Transition>
     </template>
+
+    <v-dialog v-model="openAsk" max-width="520" scrim="rgba(0,0,0,0.35)">
+      <v-card rounded="lg" aria-label="Open items">
+        <v-card-title class="px-6 pt-6 pb-1">Continue with {{ openItemsHere.length }} open item{{ openItemsHere.length === 1 ? "" : "s" }}?</v-card-title>
+        <v-card-text class="px-6 py-3">
+          <p class="text-body-medium text-medium-emphasis mb-3">They stay open in the next draft. Nothing is lost.</p>
+          <ul class="open-ask__list">
+            <li v-for="item in openItemsHere" :key="item.id" class="open-ask__item">
+              <span class="open-ask__kind">{{ openItemLabel(item).kind }}</span>
+              <span class="open-ask__text">{{ openItemLabel(item).text }}</span>
+            </li>
+          </ul>
+        </v-card-text>
+        <v-card-actions class="px-4 pb-4">
+          <v-btn variant="text" @click="openAsk = false">Go back</v-btn>
+          <v-spacer />
+          <v-btn color="primary" variant="flat" @click="continueNextDraft">Continue</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <v-dialog v-model="overlapOpen" max-width="560" scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg">
@@ -414,4 +449,8 @@ function handleNavigateDraft(dir) {
     padding-inline: 6px;
   }
 }
+.open-ask__list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.open-ask__item { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+.open-ask__kind { font-size: 0.75rem; font-weight: 600; opacity: 0.75; }
+.open-ask__text { font-size: 0.9rem; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

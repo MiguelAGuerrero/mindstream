@@ -64,7 +64,8 @@ describe("revisionHistory", () => {
 
   it("marks a synthesis", () => {
     const env = makeTestEnv();
-    const s = startSynthesis(reflecting(env), {}, env);
+    const start = reflecting(env);
+    const s = startSynthesis(start, { ideaIds: start.doc.frozenIdeas.map((i) => i.id) }, env);
     const step = s.frame.steps[0];
     let pad = setStepOutput(s.pad, { stepId: step.id, output: "The app pushed instead of showing." }, env);
     pad = stageStepOutput(pad, { stepId: step.id, annotationId: s.frame.parentAnchor.annotationId, text: "The app pushed instead of showing." }, env);

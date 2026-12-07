@@ -24,3 +24,11 @@ export const IN_THE_WAY = Object.freeze([
 
 /** The skeleton a kind of goal starts from. */
 export const skeletonFor = (kind) => SKELETONS.find((s) => s.kind === kind);
+
+/**
+ * Decision 10: every new goal is worked by the general routine, `goal-investigate` (a guess, a way, a review of what
+ * came back, the work still open worked out the same way, what next). What is in the way right now picks its way: the
+ * route of its "how to go about it" decision, by the option's words, so it is not asked twice.
+ */
+export const INVESTIGATE = "goal-investigate";
+export const WAY_FOR = Object.freeze({ make: "Make it", find: "Find it out", decide: "Decide it" });

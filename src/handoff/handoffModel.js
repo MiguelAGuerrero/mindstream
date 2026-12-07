@@ -32,6 +32,7 @@
 // ---------------------------------------------------------------------------
 import { WANTS, getTool, serves } from "./toolRegistry.js";
 import { cleanSteps } from "./steps.js";
+import { asPlace } from "../engine/places";
 
 export const OUTCOMES = Object.freeze(["resolved", "question", "abandoned"]);
 const MAX_TEXT = 1000;
@@ -78,9 +79,8 @@ export function cleanArtifact(artifact) {
   const words = typeof artifact.words === "string"
     ? artifact.words.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_ARTIFACT_WORDS)
     : "";
-  const where = oneLine(artifact.link?.where, MAX_LINK_WHERE);
-  const name = oneLine(artifact.link?.name, MAX_LINK_NAME);
-  const link = where ? { name: name || where, where } : null;
+  // A link is a place (src/engine/places.ts): the one shape every tool uses.
+  const link = asPlace({ name: oneLine(artifact.link?.name, MAX_LINK_NAME), where: oneLine(artifact.link?.where, MAX_LINK_WHERE) }) ?? null;
   if (!words && !link) return null;
   return { ...(words && { words }), ...(link && { link }) };
 }

@@ -1,7 +1,18 @@
 import { ref, computed, reactive } from "vue";
+import { answerOf, refinedSince } from "../domain/answer";
 import { storeToRefs } from "pinia";
 import { usePadStore } from "../store/padStore";
 import { formatRelativeTime } from "../utils/formatRelativeTime";
+
+const ANSWER_LABEL = { answered: "Answered", decided: "Decided" };
+/** A pad's answer as its tile says it: "Decided · Dec 6", the words, and "refined since" when it changed after. */
+function answerLine(pad) {
+  const a = answerOf(pad);
+  if (!a) return null;
+  const d = new Date(a.at);
+  const when = Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return { label: [ANSWER_LABEL[a.kind], when, refinedSince(pad) ? "refined since" : ""].filter(Boolean).join(" · "), text: a.text };
+}
 
 /** Welcome doc grid shown on a blank pad when other documents exist. */
 function threadTitleOf(pad, threadId) {
@@ -40,7 +51,7 @@ export function useThinkPadWelcome({ thinkPad, sessionUi, isDraftFrozen }) {
 
   const recentItems = computed(() => {
     const currentId = currentContext.value?.id;
-    return padStore.padPool
+    return padStore.listedPads
       .filter((pad) => pad.id !== currentId)
       .filter(
         (pad) =>
@@ -55,6 +66,8 @@ export function useThinkPadWelcome({ thinkPad, sessionUi, isDraftFrozen }) {
         previewText: (pad.doc?.text ?? "").trim(),
         // Where you were in it, so a return lands with context (Phase 4 resume).
         whereLeft: threadTitleOf(pad, pad.surfaceThreadId),
+        // Where it landed (Revision 95), at the top of its tile.
+        answer: answerLine(pad),
       }));
   });
 

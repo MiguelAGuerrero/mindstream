@@ -15,6 +15,11 @@ import { readTyped } from "./vocabulary";
 
 /** Each shipped way's cue, in the person's own voice (the catalogue's Cue column, first person). */
 export const CUES = Object.freeze({
+  "way-plan": "I’m not sure how to go about it",
+  "way-make": "I need to make it happen",
+  "way-find-out": "I don’t know enough yet",
+  "way-decide": "I have to choose",
+  "way-raise": "I can’t think what to ask",
   "way-question": "I don’t even know what I’m asking",
   "way-guess": "I think it’s probably…",
   "way-find-read": "I need to read up on it",
@@ -104,12 +109,67 @@ export function waysAt(data, runId, need) {
   return [...shipped, ...mine].slice(0, MAX);
 }
 
-/** What a way takes, given from what is on hand where the run stands: `[{ name, items }]`, each by the way's own name for it. */
-export function givenFor(data, runId, way) {
+/**
+ * The library's headings each answer to "Right now…" opens (2026-12-03): I don't know enough yet, I have to choose, I
+ * need to make it happen.
+ */
+export const FAMILIES = Object.freeze({ find: Object.freeze(["Ask", "Find", "Argue"]), decide: Object.freeze(["Decide"]), make: Object.freeze(["Make"]) });
+/** Takes the step's own words can stand for when nothing is on hand: what it is about, or the question it asks. */
+const FROM_WORDS = new Set(["aim", "question"]);
+const fromWords = (take) => FROM_WORDS.has(nameKey(base(take)));
+
+/**
+ * The strategies for what is in the way at a step (`kind`: find, decide or make): every shipped way under that kind's
+ * headings, the person's own routine of the same name in its place, plus their own routines that fit. Each
+ * `{ libId?, routineId?, name, about, cue, gives, fits }`: `fits` when it gives what the step needs from what is on
+ * hand; `gives` is what it hands back (what the step needs, else the first thing it gives). Ordered: the ones that fit,
+ * then the ones that can start from what is on hand or the step's own words, then the rest; library order within.
+ * None for a step with no box; the ways on the path the step is in are left out. Pure.
+ */
+export function waysFor(data, runId, kind, need) {
+  const heads = FAMILIES[kind];
+  const v = goalStep(data, runId);
+  const run = readRun(data, runId);
+  const wants = need ?? (v && !v.canBegin ? v.field?.name : undefined);
+  if (!heads || !v || !run || !wants || v.ended) return [];
+  const have = onHand(data, run);
+  const onPath = new Set(v.path.map((p) => nameKey(p)));
+  const rate = (io) => {
+    const answers = answering(io.gives, wants);
+    const ready = io.asks.every((t) => forTake(have, t) || fromWords(t));
+    const fits = !!answers && io.asks.every((t) => forTake(have, t));
+    return { gives: answers ?? io.gives[0] ?? wants, fits, rank: fits ? 0 : ready ? 1 : 2 };
+  };
+  const lib = library();
+  const shipped = lib.defs
+    .filter((d) => d.id.startsWith("way-") && heads.includes(d.heading) && !onPath.has(nameKey(d.name)))
+    .map((d) => {
+      const theirs = routineNamed(data, d.name);
+      const io = theirs ? callIO(data, theirs.id) : callIO(lib.data, d.id);
+      return { ...(theirs ? { routineId: theirs.id } : { libId: d.id }), name: d.name, about: d.for, cue: CUES[d.id] ?? d.name, ...rate(io) };
+    });
+  const shippedNames = new Set(lib.defs.map((d) => nameKey(d.name)));
+  const mine = Object.keys(data.routines)
+    .map((id) => readRoutine(data, id))
+    .filter((r) => r?.named && !r.removedAt && !r.ownedBy && !r.task && !onPath.has(nameKey(r.words)) && !shippedNames.has(nameKey(r.words)) && routineNamed(data, r.words)?.id === r.id)
+    .map((r) => ({ routineId: r.id, name: r.words, about: "", cue: r.words, ...rate(callIO(data, r.id)) }))
+    .filter((w) => w.fits);
+  return [...shipped, ...mine]
+    .map((w, i) => ({ w, i }))
+    .sort((a, b) => a.w.rank - b.w.rank || a.i - b.i)
+    .map(({ w: { rank, ...w } }) => w);
+}
+
+/**
+ * What a way takes, given from what is on hand where the run stands: `[{ name, items }]`, each by the way's own name for
+ * it. With `words` (the step's own words), a question or aim it takes that is not on hand is those words.
+ */
+export function givenFor(data, runId, way, words) {
   const run = readRun(data, runId);
   if (!run || !way) return [];
   const src = way.libId ? library().data : data;
   const takes = callIO(src, way.libId ?? way.routineId).asks;
   const have = onHand(data, run);
-  return takes.map((t) => ({ name: t, items: forTake(have, t)?.items ?? [] })).filter((g) => g.items.length);
+  const said = String(words ?? "").trim();
+  return takes.map((t) => ({ name: t, items: forTake(have, t)?.items ?? (said && fromWords(t) ? [said] : []) })).filter((g) => g.items.length);
 }

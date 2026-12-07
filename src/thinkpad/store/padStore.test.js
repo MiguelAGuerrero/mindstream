@@ -165,6 +165,16 @@ describe("padStore", () => {
     expect(store.currentPad.title).toBe("A");
   });
 
+  it("closePad puts the open pad down without removing it", () => {
+    const store = usePadStore();
+    const pad = store.createNewPad({ title: "Kept" });
+    store.closePad();
+    expect(store.currentPadId).toBeNull();
+    expect(store.pads.map((p) => p.id)).toContain(pad.id);
+    // Coming back opens a blank pad (the document list), not the last one.
+    expect(store.ensureBlankPad().id).not.toBe(pad.id);
+  });
+
   it("deletePad removes from pool and updates active selection", () => {
     const store = usePadStore();
     const a = store.createNewPad({ title: "A" });
@@ -172,6 +182,71 @@ describe("padStore", () => {
     store.deletePad(b.id);
     expect(store.pads).toHaveLength(1);
     expect(store.currentPadId).toBe(a.id);
+  });
+
+  describe("delete with Undo (quick actions)", () => {
+    it("startDeletePad hides the pad from the lists but keeps it until the Undo window ends", () => {
+      const store = usePadStore();
+      const a = store.createNewPad({ title: "A" });
+      const b = store.createNewPad({ title: "B" });
+      store.startDeletePad(a.id);
+      expect(store.deletingPadId).toBe(a.id);
+      expect(store.pads.map((p) => p.id)).toContain(a.id);
+      expect(store.listedPads.map((p) => p.id)).toEqual([b.id]);
+    });
+
+    it("undoDeletePad brings it back to the lists", () => {
+      const store = usePadStore();
+      const a = store.createNewPad({ title: "A" });
+      store.startDeletePad(a.id);
+      store.undoDeletePad();
+      expect(store.deletingPadId).toBeNull();
+      expect(store.listedPads.map((p) => p.id)).toContain(a.id);
+    });
+
+    it("finishDeletePad removes it for good", () => {
+      const store = usePadStore();
+      const a = store.createNewPad({ title: "A" });
+      store.createNewPad({ title: "B" });
+      store.startDeletePad(a.id);
+      store.finishDeletePad();
+      expect(store.deletingPadId).toBeNull();
+      expect(store.pads.map((p) => p.id)).not.toContain(a.id);
+    });
+
+    it("deleting a second pad finishes the first", () => {
+      const store = usePadStore();
+      const a = store.createNewPad({ title: "A" });
+      const b = store.createNewPad({ title: "B" });
+      store.startDeletePad(a.id);
+      store.startDeletePad(b.id);
+      expect(store.pads.map((p) => p.id)).not.toContain(a.id);
+      expect(store.deletingPadId).toBe(b.id);
+    });
+
+    it("deleting the open pad moves you to a blank pad, not the one going away", () => {
+      const store = usePadStore();
+      const a = store.createNewPad({ title: "A" });
+      store.startDeletePad(a.id);
+      expect(store.currentPadId).not.toBe(a.id);
+      expect(store.currentPad).toBeTruthy();
+    });
+
+    it("ignores a pad that does not exist", () => {
+      const store = usePadStore();
+      store.startDeletePad("nope");
+      expect(store.deletingPadId).toBeNull();
+    });
+  });
+
+  it("renamePad retitles any pad, not only the open one", () => {
+    const store = usePadStore();
+    const a = store.createNewPad({ title: "A" });
+    store.createNewPad({ title: "B" });
+    store.renamePad(a.id, "  Better word  ");
+    expect(store.pads.find((p) => p.id === a.id).title).toBe("Better word");
+    store.renamePad(a.id, "   ");
+    expect(store.pads.find((p) => p.id === a.id).title).toBe("Better word");
   });
 
   it("setPadText updates the root document text", () => {

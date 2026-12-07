@@ -10,12 +10,14 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
-import { goalPlan, goalStep } from "./goalView";
+import { goalPlan, goalStep, withoutTitle } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { IN_THE_WAY } from "./starters";
-import { givenFor, waysAt } from "./ways";
-import { readRun } from "../engine/run";
+import { FAMILIES, givenFor, waysFor } from "./ways";
+import { splitAt } from "./split";
+import { readRoutine, readRun } from "../engine/run";
+import { SLOTS, lensOf, nextLens, unitOutline } from "./unit";
 
 const route = useRoute();
 const router = useRouter();
@@ -34,7 +36,7 @@ const where = (g) => {
   const v = g.runId && loaded.value ? goalStep(rb.data, g.runId) : null;
   return v && !v.ended ? v.step.text : "Ready to finish";
 };
-const KIND = { make: "Making something", find: "Finding something out", decide: "Deciding something" };
+const KIND = { make: "Making something", find: "Finding something out", decide: "Deciding something", work: "Work it out" };
 
 const notice = ref("");
 function said(r, ok = "") {
@@ -44,27 +46,35 @@ function said(r, ok = "") {
 }
 
 // ── Start a goal (wizard 1) ──
-const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, ways: [], here: false });
-const earlier = computed(() => listed.value.filter((g) => g.kind === wizard.kind && g.routineId && g.status !== "removed"));
+const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
+// Decision 11: every goal is worked by the general routine, so a goal of its own is started from an earlier one only
+// when its way was kept as a way of working (by its name); otherwise Start a goal asks only for the aim.
+const earlier = computed(() => listed.value.filter((g) => g.routineId && g.status !== "removed" && (wizard.partOf ? g.kind === wizard.kind : !!goals.wayOf(g))));
 // Two screens (Revision 74): what I want to end up with, then what's in the way right now. A step being worked out asks
 // them the other way round: what's in the way was the reason for opening it. "Done enough" and the limits are asked
 // where they are used (Shape it); the plan is on the goal's page.
-// Revision 75: a way that fits the step goes to its own confirmation ("way") instead of the aim.
-const chosenWay = computed(() => (wizard.kind.startsWith("way:") ? wizard.ways[Number(wizard.kind.slice(4))] ?? null : null));
-const questions = computed(() =>
-  wizard.partOf ? ["kind", chosenWay.value ? "way" : "aim", ...(!chosenWay.value && earlier.value.length ? ["from"] : [])] : ["aim", "kind", ...(earlier.value.length ? ["from"] : [])],
-);
-/** What a fitting way starts from: the person's own words for what it takes. */
-const wayGiven = computed(() => (chosenWay.value && goal.value?.runId ? givenFor(rb.data, goal.value.runId, chosenWay.value) : []));
+// 2026-12-03 (Miguel): under "I'm not sure yet", what is in the way opens the library's strategies for it ("how"), by
+// cue, the ones that fit the step first; one is started as a part of the step, from the step's own words. "None of
+// these" goes on to the aim, as before.
+const chosenWay = computed(() => (wizard.partOf && wizard.how && wizard.how !== "own" ? wizard.ways[Number(wizard.how)] ?? null : null));
+const SHOWN = 4;
+const shownWays = computed(() => (wizard.more ? wizard.ways : wizard.ways.slice(0, SHOWN)));
+const questions = computed(() => {
+  // Decision 11: a goal of its own asks only for the aim; how to go about it comes up only when Do it is drilled into.
+  if (!wizard.partOf) return ["aim", ...(earlier.value.length ? ["from"] : [])];
+  const how = FAMILIES[wizard.kind] && wizard.ways.length ? ["how"] : [];
+  const own = !how.length || wizard.how === "own" ? ["aim", ...(earlier.value.length ? ["from"] : [])] : [];
+  return ["kind", ...how, ...own];
+});
 const lastQuestion = computed(() => wizard.at >= questions.value.length - 1);
 const aimStem = computed(() => (wizard.partOf && IN_THE_WAY.find((w) => w.kind === wizard.kind)?.stem) || "I want to end up with…");
 const question = computed(() => questions.value[wizard.at]);
 function startWizard() {
-  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, ways: [], here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: "", kind: "work", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // "It can be a goal of its own": Start a goal with what a finished goal gave as the aim. Leaving it changes nothing.
 function startFrom(g, output) {
-  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, ways: [], here: false });
+  Object.assign(wizard, { open: true, at: 0, aim: output.words, kind: "work", done: "", limit: "", from: "", cameFrom: g.id, partOf: null, need: "", ways: [], how: "", more: false, here: false });
 }
 // A step worked out as a goal of its own (Revision 66): Start a goal with the step's question as the aim, of any kind;
 // what it gives when done comes back to this step. Leaving the wizard changes nothing.
@@ -72,19 +82,21 @@ function startFrom(g, output) {
 function workOut(f) {
   const v = view.value;
   if (!v || !goal.value) return;
-  const ask = f ? f.label : v.step.text;
+  // (Decision 11: drilling into Do it is doing the goal's own aim: the way is titled by it, not by the step's sentence.)
+  const doing = !f && goal.value.kind === "work" && v.field?.name === "finding" && /^Describe what came of taking/.test(v.step.text);
+  const ask = f ? f.label : doing ? goal.value.aim : v.step.text;
   const typed = (f ? formAnswers[f.itemId] ?? "" : answer.value).trim();
   const need = f ? f.name : v.field?.name;
   Object.assign(wizard, {
     open: true, at: 0, aim: typed || ask.replace(/…$/, "").trim(), kind: "", done: "", limit: "", from: "", cameFrom: "",
     partOf: { goal: goal.value.id, key: f ? keyOf(f.itemId) : v.key, ask },
-    // Revision 75: the ways of working that fit this box, first; and, for the step the goal stands on, two answers that
-    // change how it goes here (It's too big, I'm waiting on something).
-    ways: need ? waysAt(rb.data, goal.value.runId, need) : [],
+    // The strategies are found once what is in the way is chosen (chooseKind); for the step the goal stands on, two
+    // answers that change how it goes here (It's too big, I'm waiting on something).
+    need: need ?? "", ways: [], how: "", more: false,
     here: !f || !!f.here,
   });
 }
-const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : true));
+const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : question.value === "how" ? !!wizard.how : true));
 /** "Something else" (Revision 75): answers that change how this step goes, made in the change wizard with its Undo. */
 const ELSE = Object.freeze([
   { kind: "split", says: "It’s too big", about: "I’ll split it into smaller steps." },
@@ -99,7 +111,7 @@ function beginGoal() {
   const way = chosenWay.value;
   if ((!way && !wizard.aim.trim()) || !wizard.kind) return;
   const r = way
-    ? said(goals.startGoal({ way, given: wayGiven.value, partOf: { ...wizard.partOf, need: way.gives } }))
+    ? said(goals.startGoal({ way, aim: wizard.aim, given: givenFor(rb.data, goal.value.runId, way, wizard.aim), partOf: { ...wizard.partOf, need: way.gives } }))
     : said(goals.startGoal({ aim: wizard.aim, kind: wizard.kind, fromGoal: wizard.from || undefined, cameFrom: wizard.cameFrom || undefined, partOf: wizard.partOf || undefined }));
   if (!r?.ok) return;
   wizard.open = false;
@@ -118,6 +130,11 @@ function chooseKind(k) {
     changing.kind = k;
     changing.at = steps.value.indexOf("detail");
     return;
+  }
+  if (k !== wizard.kind) {
+    const runId = goal.value?.runId;
+    const ways = wizard.partOf && runId ? waysFor(rb.data, runId, k, wizard.need || undefined) : [];
+    Object.assign(wizard, { ways, how: "", more: false });
   }
   wizard.kind = k;
 }
@@ -161,7 +178,49 @@ const parts = computed(() => (view.value && goal.value ? partsAt(goals.goals, go
 const keyOf = (itemId) => `${(view.value?.path ?? []).join(" › ")}|${itemId}`;
 const partsFor = (itemId) => (goal.value ? partsAt(goals.goals, goal.value.id, keyOf(itemId)) : []);
 const gaveFor = (itemId) => partsFor(itemId).filter((p) => p.gave).at(-1)?.gave;
+// Decision 11, Split it: the step where each part is worked out as a goal of its own. What the parts came to fills its
+// list; it goes on when every part has ended, or now, with what came back (parts still open stay open on their own).
+const split = computed(() => (loaded.value && goal.value?.status === "open" && goal.value.runId ? splitAt(rb.data, goal.value.runId) : null));
+const splitParts = computed(() => (split.value ? parts.value.filter((p) => split.value.parts.includes(p.aim)) : []));
+// Revision 98: the improvement step is a split of one, the same routine run on what came of it.
+const improving = computed(() => !!split.value && view.value?.field?.name === "claim · revised");
+const partsStarted = computed(() => !!split.value && split.value.parts.every((a) => splitParts.value.some((p) => p.aim === a)));
+const partsOpen = computed(() => splitParts.value.filter((p) => p.status === "open").length);
+const cameBackFromParts = computed(() => splitParts.value.filter((p) => p.status === "done" && p.gave).map((p) => p.gave));
+// A list that came back empty is worked over nothing (Revision 97): its step goes on by itself, with nothing.
+function skipEmptySplits(runId) {
+  for (let n = 0; n < 8; n++) {
+    const s = splitAt(rb.data, runId);
+    const v = s && !s.parts.length ? goalStep(rb.data, runId) : null;
+    if (!v) return;
+    rb.typeValue({ runId, item: v.step.itemId, name: v.field.name, text: "", ...(v.field.list && { items: [] }) });
+    if (goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: "", ask: v.step.text });
+    if (!rb.nextStep({ runId })?.ok) return;
+  }
+}
+function startParts() {
+  said(goals.startParts({ id: goalId.value }));
+}
 const partOf = computed(() => (goal.value ? partOfGoal(goals.goals, goal.value.id) : null));
+const bareWords = (x) => String(x ?? "").trim().replace(/[….\s]+$/u, "").toLowerCase();
+const sameWords = (a, b) => bareWords(a) === bareWords(b);
+/** A step's words under the goal's title: an opening that only names the title again is left out. */
+const titled = (text) => withoutTitle(text, goal.value?.aim);
+const showHow = ref(false);
+/**
+ * Under How this works (2026-12-03): what kind of goal or way this is and what it is for, what the step is about, and
+ * how to answer: kept, but not between the question and its box.
+ */
+const howItWorks = computed(() => {
+  const v = view.value;
+  const g = goal.value;
+  if (!v || !g) return [];
+  const kind = g.kind === "way" ? g.way : KIND[g.kind];
+  const lines = [v.partAbout ? `${v.path.at(-1)}: ${v.partAbout}` : kind, v.step.about];
+  if (v.form) for (const f of v.form) lines.push(f.hint && (v.form.length > 1 ? `${titled(f.label)} ${f.hint}` : f.hint));
+  else lines.push(v.step.hint);
+  return lines.filter((x) => x && String(x).trim());
+});
 // The field starts with what was given, else what a goal worked out for this step gave, else the wizard's answer for it.
 watch(
   () => [view.value?.step.itemId, view.value?.field?.name, view.value?.key, goalId.value],
@@ -267,6 +326,11 @@ function settle() {
   }
   if (usedNow.length) used.value = usedNow;
 }
+/** A decision's option chosen: given as the answer, and on to the next step. */
+function choose(option) {
+  answer.value = option;
+  goOn();
+}
 function goOn() {
   const v = view.value;
   if (!v) return;
@@ -276,10 +340,12 @@ function goOn() {
   if (v.canBegin) said(rb.stepIn({ runId: v.runId }));
   else if (v.form) submitForm();
   else {
+    if (split.value) answer.value = split.value.parts.length ? (cameBackFromParts.value.length ? cameBackFromParts.value.join("\n") : "Nothing came back") : "";
     keepAnswer();
     // What was answered here is also kept with the goal, with its question and where it was, to read back later.
     if (v.field && goal.value) goals.noteStep({ id: goal.value.id, key: v.key, text: answer.value.trim(), ask: v.step.text });
     said(rb.nextStep({ runId: v.runId }));
+    skipEmptySplits(v.runId);
   }
   // (No notice on finishing: the screen turns to what it gave you.)
   if (readRun(rb.data, v.runId)?.endedAt) return said(goals.finishGoal({ id: goalId.value }));
@@ -411,6 +477,8 @@ const nextLabel = computed(() => {
   if (v.canBegin) return "Begin";
   if (v.step.kind === "each") return "Go through them";
   if (v.step.kind === "wait") return "I’m back";
+  if (split.value?.parts.length && improving.value) return partsOpen.value ? "Go on without it" : "Take the improved one";
+  if (split.value?.parts.length) return partsOpen.value ? "Put together now" : "Put together";
   return v.ends ? "Finish" : "Next";
 });
 function setAside(id) {
@@ -439,6 +507,42 @@ function undoRemove() {
   lastRemoved.value = null;
   notice.value = "";
 }
+// Revision 79: a revised aim or question is always written (the same words when it stands), so "Start a goal from this"
+// is offered only when it moved: words unlike the goal's aim and unlike the question it had.
+const startsAGoal = (o) =>
+  STARTS_A_GOAL.includes(o.type) && !sameWords(o.words, goal.value?.aim) && !(goal.value?.outputs ?? []).some((x) => x !== o && /^question(?! · revised)/.test(x.type) && sameWords(x.words, o.words));
+
+// ── The unit (docs/general-routine-proposal.md, decisions 6, 7 and 10) ──
+// A new goal is worked by the general routine (`goal-investigate`), whose steps are instructions; the seven slots,
+// Aim · How · I expect · Doing · Came back · So · Then, are labels over its steps, in the lens's words. Done steps fold
+// to one line each, the step being worked is opened in place (the step card below), later ones are dimmed. Goals made
+// before have no unit and keep the screen they had.
+const isUnit = computed(() => !!goal.value?.unit);
+// The aim is said once, as the title (Revision 78): a first step that only gave the aim is not shown again.
+const outline = computed(() => {
+  if (!isUnit.value || !loaded.value) return [];
+  const rows = unitOutline(rb.data, goal.value).map((r, i) => ({ ...r, n: i + 1 }));
+  return rows[0]?.state === "done" && sameWords(rows[0].gave, goal.value.aim) ? rows.slice(1).map((r) => ({ ...r, n: r.n - 1 })) : rows;
+});
+const hereAt = computed(() => outline.value.findIndex((r) => r.state === "here"));
+const rowsBefore = computed(() => (hereAt.value < 0 ? outline.value : outline.value.slice(0, hereAt.value)));
+const rowsAfter = computed(() => (hereAt.value < 0 ? [] : outline.value.slice(hereAt.value + 1)));
+const hereRow = computed(() => (hereAt.value < 0 ? null : outline.value[hereAt.value]));
+/** A row's slot label, said once for a run of rows under the same slot. */
+const newSlot = (r) => {
+  const i = outline.value.indexOf(r);
+  return i <= 0 || outline.value[i - 1].slot !== r.slot;
+};
+const lens = computed(() => lensOf(goal.value));
+const unfolded = reactive({});
+function changeLens() {
+  if (!goal.value) return;
+  const to = nextLens(goal.value);
+  goals.setUnit({ id: goal.value.id, lens: to });
+  notice.value = `Lens: ${lensOf(goal.value).name}. Only the words changed.`;
+}
+const stepLine = (t) => String(t ?? "").replace(/\s*\(one per line.*\)$/i, "").replace(/,? one per line$/i, "");
+
 function takeUp(id) {
   said(goals.takeUpGoal({ id }));
   router.push({ name: "goals", query: { goal: id } });
@@ -457,8 +561,41 @@ function takeUp(id) {
           <span v-for="(c, i) in view?.crumbs.slice(1) ?? []" :key="i" class="goals__crumb">› {{ c.text }}<span v-if="c.of > 1" class="goals__count-of"> · {{ c.n }} of {{ c.of }}</span></span>
         </nav>
         <h1 class="goals__aim">{{ goal.aim }}</h1>
-        <p class="goals__kind">{{ goal.kind === "way" ? goal.way : KIND[goal.kind] }}<template v-if="goals.goals[goal.cameFrom]"> · from <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></template></p>
-        <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask">: {{ partOf.ask }}</template></p>
+        <!-- The aim is said once, as the title (2026-12-03): what kind of goal it is is under How this works. -->
+        <p v-if="goals.goals[goal.cameFrom]" class="goals__kind">From <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: goal.cameFrom } })">{{ goals.goals[goal.cameFrom].aim }}</a></p>
+        <p v-if="partOf" class="goals__kind">Part of <a class="goals__from-link" href="#" @click.prevent="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">{{ partOf.goal.aim }}</a><template v-if="partOf.ask && !sameWords(partOf.ask, goal.aim)">: {{ partOf.ask }}</template></p>
+
+        <!-- The investigate unit: Aim · How · I expect, then Doing (the done steps folded, one line each). -->
+        <section v-if="isUnit" class="unit" aria-label="The goal, slot by slot">
+          <div class="unit__lens-row"><v-btn variant="outlined" size="small" class="unit__lens" :aria-label="`Lens: ${lens.name}. Change it`" @click="changeLens">{{ lens.name }} ▾</v-btn>
+          <!-- For a unit, ⋯ sits at the top, beside the lens: at the bottom a notice (with Undo) covered it on a phone. -->
+              <v-menu location="bottom end">
+                <template #activator="{ props: menu }">
+                  <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
+                </template>
+                <v-list density="compact">
+                  <v-list-item v-if="goal.status !== 'removed'" title="Change how this goes…" @click="startChange" />
+                  <v-list-item v-if="goal.status !== 'removed' && !keptWay" title="Keep as a way of working…" subtitle="How this goal goes, as a routine in Routines" @click="startKeep" />
+                  <v-list-item title="Look underneath" subtitle="The steps behind it, in Routines" :to="underneath" />
+                  <v-list-item v-if="goal.status === 'open'" title="Set aside" @click="setAside(goal.id)" />
+                  <v-list-item v-if="goal.status !== 'removed'" title="Remove" @click="remove(goal.id)" />
+                </v-list>
+              </v-menu>
+          </div>
+          <ol class="unit__steps" aria-label="Doing">
+            <li v-for="r in rowsBefore" :key="r.itemId" class="unit__slot">
+              <div class="unit__lab"><template v-if="newSlot(r)">{{ SLOTS[r.slot] }} <i>{{ lens.words[r.slot] }}</i></template></div>
+              <button type="button" class="unit__fold" :aria-expanded="!!unfolded[r.itemId]" @click="unfolded[r.itemId] = !unfolded[r.itemId]">
+                <span class="unit__num">{{ r.n }}.</span> <span class="unit__step">{{ stepLine(r.text) }}</span>
+                <span v-if="r.gave" class="unit__gave" :class="{ 'unit__gave--all': unfolded[r.itemId] }">{{ r.gave }}</span>
+              </button>
+            </li>
+            <li v-if="hereRow" class="unit__slot" :class="{ 'unit__here-row': (view?.crumbs?.length ?? 0) > 1 }" aria-current="step">
+              <div class="unit__lab"><template v-if="newSlot(hereRow)">{{ SLOTS[hereRow.slot] }} <i>{{ lens.words[hereRow.slot] }}</i></template></div>
+              <div v-if="(view?.crumbs?.length ?? 0) > 1"><span class="unit__num">{{ hereRow.n }}.</span> {{ view.crumbs.slice(1).map((c) => (c.of ? `${c.text} · ${c.n} of ${c.of}` : c.text)).join(" › ") }}</div>
+            </li>
+          </ol>
+        </section>
 
         <section v-if="goal.status === 'done' || view?.ended" class="goals__done" aria-label="What came of it">
           <v-btn v-if="partOf" color="primary" variant="flat" prepend-icon="mdi-arrow-left" class="mb-2" @click="router.push({ name: 'goals', query: { goal: partOf.goal.id } })">Back to “{{ partOf.goal.aim }}”</v-btn>
@@ -467,7 +604,7 @@ function takeUp(id) {
             <li v-for="o in goal.outputs" :key="o.id" class="goals__row">
               <span class="goals__row-words goals__written">{{ o.words }}</span>
               <a v-if="o.link" :href="o.link.where" target="_blank" rel="noopener noreferrer" class="goals__row-note">{{ o.link.name }}</a>
-              <v-btn v-if="STARTS_A_GOAL.includes(o.type)" variant="outlined" size="small" class="goals__from" @click="startFrom(goal, o)">Start a goal from this</v-btn>
+              <v-btn v-if="startsAGoal(o)" variant="outlined" size="small" class="goals__from" @click="startFrom(goal, o)">Start a goal from this</v-btn>
             </li>
             <li v-if="!goal.outputs.length" class="goals__row goals__row-note">Nothing was kept.</li>
           </ul>
@@ -499,12 +636,9 @@ function takeUp(id) {
 
         <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
-          <p v-if="view.partAbout" class="goals__part">{{ view.path.at(-1) }}: {{ view.partAbout }}</p>
           <p v-for="u in used" :key="u" class="goals__about">As I said. {{ u }}</p>
-          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ view.step.text }}</p>
-          <p v-if="view.step.about" class="goals__about">{{ view.step.about }}</p>
+          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ titled(view.step.text) }}</p>
           <template v-if="!view.form">
-            <p v-if="view.step.hint" class="goals__hint">{{ view.step.hint }}</p>
             <div v-for="l in view.lists" :key="l.name" class="goals__given">
               <p class="goals__label">{{ l.label }}</p>
               <ul class="goals__given-list">
@@ -516,8 +650,7 @@ function takeUp(id) {
           <!-- A form: one question, one box, each its own step (Revision 64). -->
           <div v-if="view.form" class="goals__form" role="group" aria-label="These questions together">
             <div v-for="(f, fi) in view.form" :key="f.itemId" class="goals__form-field">
-              <p class="goals__words">{{ f.label }}</p>
-              <p v-if="f.hint" class="goals__hint">{{ f.hint }}</p>
+              <p class="goals__words">{{ titled(f.label) }}</p>
               <v-textarea
                 v-model="formAnswers[f.itemId]"
                 :label="f.list ? 'One per line' : undefined"
@@ -543,8 +676,12 @@ function takeUp(id) {
               <v-btn variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut(f)">I’m not sure yet</v-btn>
             </div>
           </div>
+          <!-- Revision 79: a decision offers its options; choosing one gives it and moves on (as choosing does elsewhere). -->
+          <div v-if="view.field?.options && !view.canBegin && !view.form" class="goals__options" role="group" :aria-label="view.step.text">
+            <v-btn v-for="o in view.field.options" :key="o" variant="outlined" class="goals__option" :class="{ 'goals__option--chosen': sameWords(answer, o) }" @click="choose(o)">{{ o }}</v-btn>
+          </div>
           <v-textarea
-            v-if="view.field && !view.canBegin && !view.form"
+            v-if="view.field && !view.field.options && !view.canBegin && !view.form && !split"
             :key="view.key"
             v-model="answer"
             :autofocus="wantFocus"
@@ -558,6 +695,11 @@ function takeUp(id) {
             class="mt-2"
             @keydown.enter="enterOn($event, view.field.list, goOn)"
           />
+          <!-- Decision 11: a split's parts, each a goal of its own; started with one tap, each opened or ended there or from Home. -->
+          <div v-if="split" class="goals__split">
+            <p class="goals__hint">{{ !split.parts.length ? "Nothing to work out: the list it goes through is empty." : improving ? (partsStarted ? (partsOpen ? "Being worked out again as a goal of its own, on Home." : "The improvement has ended.") : `${split.parts[0]}: worked out again from the start, as a goal of its own.`) : partsStarted ? (partsOpen ? `${partsOpen} of ${split.parts.length} still being worked out. Each is on Home as a goal of its own.` : "Every part has ended.") : `${split.parts.length} parts, each worked out as a goal of its own.` }}</p>
+            <v-btn v-if="!partsStarted && split.parts.length" color="primary" variant="tonal" :prepend-icon="improving ? 'mdi-refresh' : 'mdi-call-split'" @click="startParts">{{ improving ? "Improve it" : "Work on the parts" }}</v-btn>
+          </div>
           <!-- Revision 66: a step can be worked out as a goal of its own, of any kind; what it gives comes back here. -->
           <ul v-if="parts.length && !view.form" class="goals__list goals__parts" aria-label="Worked out as goals of their own">
             <li v-for="p in parts" :key="p.id" class="goals__row">
@@ -567,16 +709,32 @@ function takeUp(id) {
               </button>
             </li>
           </ul>
-          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
+          <v-btn v-if="view.field && view.step.kind === 'step' && !view.canBegin && !view.form && !split" variant="text" size="small" prepend-icon="mdi-source-branch" class="goals__workout" @click="workOut()">I’m not sure yet</v-btn>
+          <!-- What the way is and how to answer, for whoever wants it: one tap away, after the question and its box, not between them. -->
+          <template v-if="howItWorks.length">
+            <v-btn variant="text" size="small" :prepend-icon="showHow ? 'mdi-chevron-up' : 'mdi-information-outline'" class="goals__how" :aria-expanded="showHow" @click="showHow = !showHow">How this works</v-btn>
+            <div v-if="showHow" class="goals__how-text">
+              <p v-for="(h, i) in howItWorks" :key="i" class="goals__hint">{{ h }}</p>
+            </div>
+          </template>
           <div class="goals__actions">
             <v-btn v-if="view.canBack" variant="text" @click="goBack">Back</v-btn>
             <v-spacer />
-            <v-btn color="primary" variant="flat" @click="goOn">{{ nextLabel }}</v-btn>
+            <v-btn color="primary" variant="flat" :disabled="(!!view.field?.options && !view.canBegin && !view.field.options.some((o) => sameWords(o, answer))) || (!!split && !partsStarted)" @click="goOn">{{ nextLabel }}</v-btn>
           </div>
         </section>
 
+        <section v-if="isUnit && rowsAfter.length" class="unit unit--tail" aria-label="Later">
+          <ol class="unit__steps unit__later">
+            <li v-for="r in rowsAfter" :key="r.itemId" class="unit__slot unit__later-row">
+              <div class="unit__lab"><template v-if="newSlot(r)">{{ SLOTS[r.slot] }} <i>{{ lens.words[r.slot] }}</i></template></div>
+              <div><span class="unit__num">{{ r.n }}.</span> {{ stepLine(r.text) }}</div>
+            </li>
+          </ol>
+        </section>
+
         <section class="goals__more goals__actions" aria-label="More about this goal">
-          <v-btn variant="text" size="small" :prepend-icon="showPlan ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showPlan = !showPlan">The whole plan</v-btn>
+          <v-btn v-if="!isUnit" variant="text" size="small" :prepend-icon="showPlan ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showPlan = !showPlan">The whole plan</v-btn>
           <v-btn v-if="written.length && goal.status !== 'done'" variant="text" size="small" :prepend-icon="showWritten ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="showWritten = !showWritten">Written so far</v-btn>
           <v-spacer />
           <ul v-if="showWritten && goal.status !== 'done'" class="goals__list goals__plan" aria-label="Written so far">
@@ -594,7 +752,7 @@ function takeUp(id) {
             <li v-for="(c, i) in goal.changes ?? []" :key="`c${i}`" class="goals__row goals__row-note">Changed: {{ c.what }}<template v-if="c.why"> — {{ c.why }}</template></li>
           </ol>
           <!-- One primary action in view (Revision 56): the rest behind ⋯. -->
-          <v-menu location="top end">
+          <v-menu v-if="!isUnit" location="top end">
             <template #activator="{ props: menu }">
               <v-btn v-bind="menu" icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this goal" class="goals__menu" />
             </template>
@@ -647,14 +805,6 @@ function takeUp(id) {
           </template>
           <template v-else-if="question === 'kind'">
             <p class="goals__q">Right now…</p>
-            <!-- Revision 75: the ways that fit this box come first, each by its cue in my own voice. -->
-            <v-radio-group v-if="wizard.partOf && wizard.ways.length" :model-value="wizard.kind" hide-details class="goals__ways" aria-label="Ways that fit" @update:model-value="chooseKind">
-              <v-radio v-for="(w, i) in wizard.ways" :key="w.name" :value="`way:${i}`">
-                <template #label>
-                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span>{{ w.name }}{{ w.about ? ` · ${w.about}` : "" }}</span></span>
-                </template>
-              </v-radio>
-            </v-radio-group>
             <v-radio-group :model-value="wizard.kind" hide-details @update:model-value="chooseKind">
               <v-radio v-for="w in IN_THE_WAY" :key="w.kind" :value="w.kind">
                 <template #label>
@@ -673,11 +823,22 @@ function takeUp(id) {
               </v-radio-group>
             </template>
           </template>
-          <template v-else-if="question === 'way'">
-            <p class="goals__q">{{ chosenWay.name }}</p>
-            <p v-if="chosenWay.about" class="goals__about">{{ chosenWay.about }}</p>
-            <p v-for="g in wayGiven" :key="g.name" class="goals__about">Starts from: {{ g.items.map((x) => `“${x}”`).join(", ") }}</p>
-            <p class="goals__about">When it’s done, what it gives comes back here.</p>
+          <!-- The strategies for what is in the way, each by its cue in my own voice; the ones that fit the step first. -->
+          <template v-else-if="question === 'how'">
+            <p class="goals__q">Which is closest?</p>
+            <v-radio-group v-model="wizard.how" hide-details class="goals__ways" aria-label="Ways to go about it">
+              <v-radio v-for="w in shownWays" :key="w.name" :value="String(wizard.ways.indexOf(w))">
+                <template #label>
+                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span>{{ w.name }}</span></span>
+                </template>
+              </v-radio>
+              <v-radio value="own">
+                <template #label>
+                  <span class="goals__choice"><strong>None of these</strong><span>I’ll say what I want to {{ wizard.kind === "find" ? "find out" : wizard.kind === "decide" ? "decide" : "make" }}</span></span>
+                </template>
+              </v-radio>
+            </v-radio-group>
+            <v-btn v-if="!wizard.more && wizard.ways.length > SHOWN" variant="text" size="small" prepend-icon="mdi-chevron-down" class="mt-1" @click="wizard.more = true">More ways ({{ wizard.ways.length - SHOWN }})</v-btn>
           </template>
           <template v-else>
             <p class="goals__q">I’ll go about it…</p>
@@ -790,6 +951,33 @@ function takeUp(id) {
 </template>
 
 <style scoped>
+.goals__options { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.goals__option { justify-content: flex-start; text-transform: none; letter-spacing: 0; height: auto !important; min-height: 44px; white-space: normal; text-align: left; padding: 8px 14px; }
+.goals__option :deep(.v-btn__content) { white-space: normal; }
+.goals__option--chosen { border-color: rgb(var(--v-theme-primary)); color: rgb(var(--v-theme-primary)); }
+/* The investigate unit: a label column beside each slot; one column on a phone. */
+.unit { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
+.unit--tail { margin-top: 16px; }
+.unit__lens-row { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.unit__lens { text-transform: none; letter-spacing: 0; }
+.unit__slot { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: start; min-width: 0; }
+.unit__lab { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding-top: 4px; line-height: 1.25; }
+.unit__lab i { display: block; font-style: normal; font-weight: 400; text-transform: none; letter-spacing: 0; color: rgb(var(--v-theme-primary)); }
+.unit__val { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.unit__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.unit__steps > li { min-width: 0; }
+.unit__fold { display: block; width: 100%; min-width: 0; text-align: left; font: inherit; font-size: 0.9rem; color: inherit; background: rgba(var(--v-theme-on-surface), 0.04); border: none; border-left: 2px solid rgb(var(--v-theme-primary)); border-radius: 0 8px 8px 0; padding: 8px 10px; min-height: 44px; cursor: pointer; overflow: hidden; }
+.unit__gave { display: block; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit__gave--all { white-space: normal; }
+.unit__gave::before { content: "→ "; color: rgb(var(--v-theme-primary)); }
+.unit__num { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.unit__here-row > div:last-child { font-weight: 600; font-size: 0.9rem; padding: 4px 0 0 12px; border-left: 2px solid rgb(var(--v-theme-primary)); }
+.unit__later-row > div:last-child { font-size: 0.9rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); padding: 6px 10px; border-left: 2px solid rgba(var(--v-theme-on-surface), 0.12); }
+@media (max-width: 420px) {
+  .unit__slot { grid-template-columns: 1fr; gap: 2px; }
+  .unit__lab i { display: inline; margin-left: 6px; }
+  .unit__lab:empty { display: none; }
+}
 .goals__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .goals__title, .goals__aim { margin: 0; font-size: 1.35rem; font-weight: 600; overflow-wrap: anywhere; }
 .goals__kind, .goals__about, .goals__count, .goals__row-note {
@@ -832,8 +1020,9 @@ function takeUp(id) {
 .goals__workout { margin: 6px 0 0 -8px; }
 .goals__from-link { color: rgb(var(--v-theme-primary)); }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
-.goals__part { margin: 0 0 8px; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .goals__waiting { color: rgb(var(--v-theme-primary)); }
+.goals__how { margin: 2px 0 0 -8px; }
+.goals__how-text { margin: 0 0 4px; }
 .goals__hint { margin: 4px 0 0; font-size: 0.85rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); overflow-wrap: anywhere; }
 .goals__given { margin-top: 10px; }
 .goals__given .goals__label { margin: 0 0 2px; }

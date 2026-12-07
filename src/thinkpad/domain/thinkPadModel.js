@@ -23,9 +23,13 @@
 // the options object. Functions that build sub-entities forward `makeId` down.
 // ---------------------------------------------------------------------------
 
-import { boardText, boardItems } from "./synthesisBoard";
 import { INTENT_CLASSES, ANNOTATION_TAG_LIST } from "../moves";
 import { formTextFromSteps } from "./formFromSteps";
+import { asPlace, openable } from "../../engine/places";
+import { cleanSteps } from "../../handoff/steps.js";
+import { answerRange, readRoutineText, resultOf, setAnswer } from "../../views/routineText.js";
+import { pipeState, passStep } from "../../views/pipe.js";
+import { fit, preferredView, viewById, viewsThatFit } from "../../views/views.js";
 import {
   ideasToText,
   syncIdeasFromNodes,
@@ -36,7 +40,10 @@ import {
   remapAnnotationsForIdeaReorder,
   ideaRanges,
   ideasFromText,
+  reconcileIdeasByText,
+  readDocIdeas,
 } from "./ideas";
+import { outlineOf, topUnits, liveGroups } from "./outline";
 
 const DEFAULT_CONFIG = Object.freeze({
   timing: Object.freeze({ enabled: true, timeboxMinutes: 10 }),
@@ -460,7 +467,7 @@ export function setStepTitleById(pad, { stepId = null, title = "" } = {}, { now 
 // ---------------------------------------------------------------------------
 
 /** Find a thread anywhere in the tree by id, or null. */
-function findThreadById(pad, threadId) {
+export function findThreadById(pad, threadId) {
   if (!pad || !threadId) return null;
   let found = null;
   function visit(thread) {
@@ -598,17 +605,19 @@ export function addPadAnnotation(pad, { padLocator = null, annotation } = {}, { 
   if (!doc) return pad; // unknown thread — same ref
   const base = ensureDocIdeas(doc, { makeId });
   const { id, selectionStart, selectionEnd, selectedText, source, stepId, stepTitle, move, writeBack, createdAt, resolved, placement, resolvedAt, intent, note, tag, ideaId, blockId } = annotation ?? {};
+  // An insert point (a routine called with nothing selected) holds no words: it is a point after a paragraph.
+  const insert = annotation?.insert === true;
   if (
     typeof id !== "string" || !id ||
     typeof stepId !== "string" || !stepId ||
     typeof selectionStart !== "number" ||
     typeof selectionEnd !== "number" ||
-    selectionStart >= selectionEnd
+    (insert ? selectionStart !== selectionEnd || selectionStart < 0 : selectionStart >= selectionEnd)
   ) return pad;
   const explicitIdeaId = typeof ideaId === "string" && ideaId ? ideaId : blockId;
   const resolvedIdeaId = typeof explicitIdeaId === "string" && explicitIdeaId
     ? explicitIdeaId
-    : ideaIdForRange(base.ideas, selectionStart, selectionEnd);
+    : insert ? null : ideaIdForRange(base.ideas, selectionStart, selectionEnd);
   const nextDoc = {
     ...base,
     annotations: [...(base.annotations ?? []), {
@@ -637,6 +646,7 @@ export function addPadAnnotation(pad, { padLocator = null, annotation } = {}, { 
       resolved: resolved === true,
       placement: ["appended", "annotated"].includes(placement) ? placement : "anchored",
       resolvedAt: typeof resolvedAt === "string" && resolvedAt ? resolvedAt : null,
+      ...(insert ? { insert: true } : {}),
     }],
   };
   return withPad(pad, padLocator, nextDoc, { now });
@@ -677,12 +687,12 @@ export function getPadMoves(pad, padLocator = null) {
  * future conflict-aware pass can re-validate siblings and surface clobbers rather
  * than overwrite silently. See docs/recursive-resolve-contract.md §6.6.
  */
-function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) {
+function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now, makeId } = {}) {
   const none = { pad, delta: null };
   if (!pad || !stepId) return none;
   const step = findStepDeep(pad, stepId);
   if (!step) return none;
-  const output = typeof step.output === "string" ? step.output : "";
+  let output = typeof step.output === "string" ? step.output : "";
   if (!output) return none;
   const doc = padForThread(pad, padLocator);
   if (!doc) return none;
@@ -691,6 +701,7 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) 
   if (annIdx === -1) return none;
 
   const ann = annotations[annIdx];
+  if (ann.insert === true) return spliceInsert(pad, { padLocator, doc, annIdx, output, now, makeId });
   const text = doc.text ?? "";
   const anchor = typeof ann.selectedText === "string" ? ann.selectedText : "";
   // Perspective moves (Doubt, Support, Branch, …) ANNOTATE: keep the motivating
@@ -738,7 +749,9 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) 
     shiftFrom = anchorEnd;
     amount = insertion.length;
   } else {
-    // Replace the anchor span with the output.
+    // Replace the anchor span with the output. A synthesis writes its idea in
+    // the first pick's place and keeps the paragraphs it did not pick.
+    if (ann.synthesis === true) output = composeSynthesis(text.slice(anchorStart, anchorEnd), ann.picks ?? null, output);
     newText = text.slice(0, anchorStart) + output + text.slice(anchorEnd);
     outStart = anchorStart;
     placement = "anchored";
@@ -769,6 +782,52 @@ function spliceStepIntoPad(pad, { stepId = null, padLocator = null, now } = {}) 
     pad: withPad(pad, padLocator, nextDoc, { now }),
     delta: { padLocator: padLocator ?? null, shiftFrom, amount },
   };
+}
+
+/**
+ * Splice the output of a routine called at a point (an insert): it lands as a new paragraph right after the paragraph
+ * it was called beside, found by that paragraph's id wherever it has moved; at the start when it was called before
+ * any paragraph; at the end when its paragraph is gone. The paragraphs are kept in step with the text, by words.
+ */
+function spliceInsert(pad, { padLocator, doc, annIdx, output, now, makeId }) {
+  const annotations = doc.annotations ?? [];
+  const ann = annotations[annIdx];
+  const text = doc.text ?? "";
+  const ranges = ideaRanges(readDocIdeas(doc));
+  const para = ann.ideaId ? ranges.find((r) => r.id === ann.ideaId) : null;
+  const gone = !!ann.ideaId && !para;
+  const pos = para ? para.end : gone ? text.length : 0;
+  const head = text.slice(0, pos).replace(/\s+$/, "");
+  const tail = text.slice(pos).replace(/^\s+/, "");
+  const newText = [head, output, tail].filter((t) => t).join("\n\n");
+  const outStart = head ? head.length + 2 : 0;
+  const amount = newText.length - text.length;
+  const nextAnnotations = annotations.map((a, i) => {
+    if (i === annIdx) {
+      return {
+        ...a, selectionStart: outStart, selectionEnd: outStart + output.length, selectedText: output,
+        resolved: true, placement: gone ? "appended" : "anchored", resolvedAt: now,
+      };
+    }
+    if (a.selectionStart >= pos && !(a.insert === true && a.selectionStart === pos && a.resolved !== true)) {
+      return { ...a, selectionStart: a.selectionStart + amount, selectionEnd: a.selectionEnd + amount };
+    }
+    return a;
+  });
+  const ideas = reconcileIdeasByText(readDocIdeas(doc), newText, { makeId });
+  const nextDoc = { ...doc, text: newText, ideas, annotations: nextAnnotations };
+  return {
+    pad: withPad(pad, padLocator, nextDoc, { now }),
+    delta: { padLocator: padLocator ?? null, shiftFrom: pos, amount },
+  };
+}
+
+/** Where a routine called at `at` (a character offset) is anchored: after the paragraph the point is in or follows. */
+function insertPointAt(doc, at) {
+  const ranges = ideaRanges(readDocIdeas(doc));
+  const n = Number.isFinite(at) ? at : Infinity;
+  const para = ranges.find((r) => n >= r.start && n <= r.end) ?? [...ranges].reverse().find((r) => r.end <= n) ?? null;
+  return { ideaId: para?.id ?? null, offset: para ? para.end : 0 };
 }
 
 /**
@@ -812,11 +871,19 @@ export function resolveStepIntoDocument(pad, { stepId = null, now } = {}) {
 export function drillIntoSpan(pad, {
   parentThreadId = null, title, selectionStart, selectionEnd, selectedText = "",
   move = "", writeBack = "replace", stepId = null, annotationId = null, frameId = null, tag = null,
+  insert = false, at = null,
 } = {}, { now, makeId } = {}) {
   const noop = { pad, frame: null, annotationId: null };
   if (!pad) return noop;
   const trimmed = typeof title === "string" ? title.trim() : "";
   if (!trimmed) return noop;
+  // Called with nothing selected (an insert): anchored after the paragraph at `at`, holding no words.
+  if (insert === true) {
+    const doc = padForThread(pad, parentThreadId);
+    if (doc == null) return noop;
+    const point = insertPointAt(doc, at);
+    return drillAt(pad, { parentThreadId, title: trimmed, move, stepId, annotationId, frameId, point }, { now, makeId });
+  }
   if (
     typeof selectionStart !== "number" ||
     typeof selectionEnd !== "number" ||
@@ -873,6 +940,33 @@ export function drillIntoSpan(pad, {
   return { pad: next, frame, annotationId: aid };
 }
 
+/** A thread opened at a point: the same as a drill, with an anchor that holds no words. */
+function drillAt(pad, { parentThreadId, title, move, stepId, annotationId, frameId, point }, { now, makeId }) {
+  const sid = typeof stepId === "string" && stepId ? stepId : makeId("step");
+  const aid = typeof annotationId === "string" && annotationId ? annotationId : makeId("ann");
+  const fid = typeof frameId === "string" && frameId ? frameId : makeId("thread");
+  const frame = {
+    id: fid,
+    move: typeof move === "string" ? move : "",
+    steps: [createStep({ id: sid, title }, { makeId })],
+    subThreads: [],
+    doc: emptyDoc(),
+    parentAnchor: { annotationId: aid, parentFrameId: parentThreadId ?? null, insert: true },
+    createdAt: now,
+  };
+  const nextThreads = parentThreadId == null
+    ? [...(pad.threads ?? []), frame]
+    : patchThreadById(pad.threads, parentThreadId, (p) => ({ ...p, subThreads: [...(p.subThreads ?? []), frame] }));
+  let next = withThreads(pad, nextThreads, { now });
+  next = addPadAnnotation(next, { padLocator: parentThreadId ?? null, annotation: {
+    id: aid, insert: true, ideaId: point.ideaId,
+    selectionStart: point.offset, selectionEnd: point.offset, selectedText: "", source: "",
+    stepId: sid, stepTitle: title, move: typeof move === "string" ? move : "", writeBack: "replace",
+    createdAt: now, resolved: false, placement: "anchored", resolvedAt: null,
+  } }, { now, makeId });
+  return { pad: next, frame, annotationId: aid };
+}
+
 /**
  * Roll a drill's converged result UP into its parent span — the recursive
  * counterpart of the lens write-back, and THE keystone of this feature.
@@ -913,7 +1007,7 @@ export function resolveThreadIntoParent(pad, { threadId, result, reframe = null 
   // thread's gate travel up as caveats on the result.
   let next = withCaveats(pad, threadId, { now });
   next = setStepOutput(next, { stepId: childStep.id, output: text }, { now });
-  const spliced = spliceStepIntoPad(next, { stepId: childStep.id, padLocator: parentFrameId, now });
+  const spliced = spliceStepIntoPad(next, { stepId: childStep.id, padLocator: parentFrameId, now, makeId });
   next = spliced.pad;
   if (anchorRec?.synthesis === true) {
     next = settleSynthesis(next, parentFrameId, anchorRec.id, { now, makeId });
@@ -1430,7 +1524,9 @@ export function advanceToNextDraft(pad, { padLocator = null } = {}, { now, makeI
   // truth; text is derived) back in step with it, keeping ids paragraph by paragraph.
   const advancedDoc = padForThread(next, padLocator);
   const revealedText = advancedDoc.text ?? "";
-  const ideas = reconcileIdeasFromText(advancedDoc.ideas ?? [], revealedText, { makeId });
+  // By words, not place (Revision 81): a result that adds a paragraph must not
+  // shift every id after it, or an idea's evidence would name the wrong paragraphs.
+  const ideas = reconcileIdeasByText(advancedDoc.ideas ?? [], revealedText, { makeId });
   const restampedDoc = {
     ...advancedDoc,
     ideas,
@@ -1537,7 +1633,6 @@ export function leaveReflect(pad, { padLocator = null } = {}, { now, makeId } = 
 // URL links out as Markdown when text leaves the pad.
 // ---------------------------------------------------------------------------
 
-const URL_PATTERN = /^https?:\/\/[^\s]+$/i;
 
 function overlaps(a, b) {
   return a.selectionStart < b.selectionEnd && b.selectionStart < a.selectionEnd;
@@ -1560,17 +1655,21 @@ function withAnnotation(pad, padLocator, doc, annotation, { now }) {
   return withPad(pad, padLocator, { ...doc, annotations: [...(doc.annotations ?? []), annotation] }, { now });
 }
 
-/** Attach a URL to a passage (a document action; opens nothing). */
-export function addLink(pad, { padLocator = null, selectionStart, selectionEnd, selectedText, href } = {}, { now, makeId } = {}) {
+/**
+ * Attach a place to a passage (a document action; opens nothing). A place is the shared shape, a name and a where
+ * (src/engine/places.ts); `href` is the address its one rule would open. Only a where that opens is taken here.
+ */
+export function addLink(pad, { padLocator = null, selectionStart, selectionEnd, selectedText, href, name, where } = {}, { now, makeId } = {}) {
   if (!pad) return pad;
   const doc = padForThread(pad, padLocator);
   if (!doc) return pad;
-  const url = typeof href === "string" ? href.trim() : "";
-  if (!URL_PATTERN.test(url)) return pad;
+  const place = asPlace({ name, where: typeof where === "string" && where.trim() ? where : href });
+  const url = place ? openable(place.where) : undefined;
+  if (!url) return pad;
   const span = rangeIn(doc, { selectionStart, selectionEnd, selectedText });
   if (!span) return pad;
   return withAnnotation(pad, padLocator, doc, {
-    id: makeId("ann"), ...span, stepId: null, createdAt: now, link: { kind: "url", href: url },
+    id: makeId("ann"), ...span, stepId: null, createdAt: now, link: { kind: "url", href: url, name: place.name, where: place.where },
   }, { now });
 }
 
@@ -1641,7 +1740,7 @@ export function linksAt(pad, padLocator = null) {
         selectionStart: a.selectionStart, selectionEnd: a.selectionEnd, selectedText: a.selectedText ?? "",
         lostAnchor: a.lost === true,
       };
-      if (a.link.kind === "url") return { ...base, href: a.link.href };
+      if (a.link.kind === "url") return { ...base, href: a.link.href, name: a.link.name ?? a.link.href, where: a.link.where ?? a.link.href };
       const target = ideasFor(a.link).find((i) => i.id === a.link.ideaId);
       return {
         ...base,
@@ -1674,176 +1773,208 @@ export function textWithLinks(pad, padLocator = null) {
 }
 
 // ---------------------------------------------------------------------------
-// Synthesize with quoting (roadmap Revisions 19 to 22).
+// Synthesize: pick paragraphs, write a broader idea over them (Revisions 80, 81).
 //
-// A synthesis is a thread opened on the whole draft of a level (thread and
-// anchor carry `synthesis: true`). Quoting copies a paragraph of that level
-// into it with a snapshot link back. Resolving replaces the whole draft with
-// the thesis; threads still open there are acknowledged first (the UI asks),
-// then re-anchored to the thesis: they remember the passage they were opened
-// on (`originalText`) and their results are added beside the thesis. The
-// thesis gets fresh paragraph ids: the old passages were synthesized, not
-// refined, so quotes of them read as coming from an earlier draft.
+// A synthesis is a thread opened on two or more top-level paragraphs picked in
+// Reflect (thread and anchor carry `synthesis: true`; the anchor keeps `picks`,
+// a snapshot of each pick and of the evidence already under it). The anchor
+// spans from the first pick to the end of the last. Resolving writes the idea
+// in the first pick's place, gathers the picks right after it as its evidence
+// (`doc.groups`, read through `outline.js`), and lets the paragraphs between
+// them that were not picked follow. Nothing is removed: the argument keeps its
+// evidence. Threads open on any paragraph stay on it.
 // ---------------------------------------------------------------------------
 
-function openSynthesisAt(pad, padLocator) {
-  const doc = padForThread(pad, padLocator);
-  const threads = padLocator == null ? (pad.threads ?? []) : (findThreadById(pad, padLocator)?.subThreads ?? []);
-  return threads.find((t) => {
-    if (!t.synthesis) return false;
-    const ann = (doc?.annotations ?? []).find((a) => a.id === t.parentAnchor?.annotationId);
-    return ann && ann.resolved !== true;
-  }) ?? null;
+const paragraphsIn = (text) => (typeof text === "string" ? text : "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+
+/** The text a synthesis writes over its span: the idea, the picks with their evidence, then what was not picked. */
+export function composeSynthesis(spanText, picks, idea) {
+  const head = (idea ?? "").trim();
+  if (!Array.isArray(picks)) return head; // saved before picks: the idea replaces the whole span
+  const gathered = picks.flatMap((p) => [p.text, ...(p.under ?? []).map((u) => u.text)]).map((t) => (t ?? "").trim()).filter(Boolean);
+  const remaining = [...gathered];
+  const kept = [];
+  for (const para of paragraphsIn(spanText)) {
+    const i = remaining.indexOf(para);
+    if (i === -1) kept.push(para);
+    else remaining.splice(i, 1);
+  }
+  return [head, ...gathered, ...kept].filter(Boolean).join("\n\n");
 }
 
-/** Open (or return the open) synthesis thread on a level in Reflect: { pad, frame }. */
-export function startSynthesis(pad, { padLocator = null } = {}, { now, makeId } = {}) {
+function synthesisThreadsAt(pad, padLocator) {
+  const doc = padForThread(pad, padLocator);
+  const threads = padLocator == null ? (pad.threads ?? []) : (findThreadById(pad, padLocator)?.subThreads ?? []);
+  return threads
+    .filter((t) => t.synthesis)
+    .map((t) => ({ thread: t, ann: (doc?.annotations ?? []).find((a) => a.id === t.parentAnchor?.annotationId) }))
+    .filter(({ ann }) => ann && ann.resolved !== true);
+}
+
+function levelRanges(doc) {
+  return ideaRanges(doc?.frozenIdeas ?? doc?.ideas ?? []);
+}
+
+/** Paragraph ids of a level already inside an open synthesis (they cannot be picked again). */
+export function synthesisBusyIdeaIds(pad, padLocator = null) {
+  if (!pad) return [];
+  const open = synthesisThreadsAt(pad, padLocator);
+  if (!open.length) return [];
+  return levelRanges(padForThread(pad, padLocator))
+    .filter((r) => open.some(({ ann }) => r.start < ann.selectionEnd && r.end > ann.selectionStart))
+    .map((r) => r.id);
+}
+
+/** Start a synthesis on picked paragraphs of a level in Reflect: { pad, frame }. */
+export function startSynthesis(pad, { padLocator = null, ideaIds = [] } = {}, { now, makeId } = {}) {
   const noop = { pad, frame: null };
   if (!pad) return noop;
   const doc = padForThread(pad, padLocator);
   if (!doc || doc.phase !== "cultivate") return noop;
   const text = doc.frozenText ?? doc.text ?? "";
-  if (!text.trim()) return noop;
-  const existing = openSynthesisAt(pad, padLocator);
-  if (existing) return { pad, frame: existing };
+  const wanted = new Set(Array.isArray(ideaIds) ? ideaIds : []);
+  const ranges = levelRanges(doc);
+  const byId = new Map(ranges.map((r) => [r.id, r]));
+  // Only top-level paragraphs can be picked; each brings the evidence under it.
+  const units = topUnits(doc.frozenIdeas ?? doc.ideas ?? [], doc.groups).filter((u) => wanted.has(u.id));
+  if (units.length < 2 || units.length !== wanted.size) return noop;
+  if (units.some((u) => [u, ...u.under].some((e) => !byId.has(e.id) || text.slice(byId.get(e.id).start, byId.get(e.id).end) !== e.text))) return noop;
+  const busy = new Set(synthesisBusyIdeaIds(pad, padLocator));
+  if (units.some((u) => busy.has(u.id))) return noop;
+  const picks = units.map((u) => byId.get(u.id));
+  const first = picks[0];
+  const lastUnit = units[units.length - 1];
+  const last = byId.get((lastUnit.under.at(-1) ?? lastUnit).id);
   const d = drillIntoSpan(pad, {
-    parentThreadId: padLocator, title: "Synthesis", selectionStart: 0, selectionEnd: text.length, selectedText: text,
+    parentThreadId: padLocator, title: "Synthesis",
+    selectionStart: first.start, selectionEnd: last.end, selectedText: text.slice(first.start, last.end),
   }, { now, makeId });
   if (!d.frame) return noop;
   let next = withThreads(d.pad, patchThreadById(d.pad.threads, d.frame.id, (t) => ({ ...t, synthesis: true })), { now });
   const parentDoc = padForThread(next, padLocator);
   next = withPad(next, padLocator, {
     ...parentDoc,
-    annotations: parentDoc.annotations.map((a) => (a.id === d.annotationId ? { ...a, synthesis: true } : a)),
+    annotations: parentDoc.annotations.map((a) => (a.id === d.annotationId
+      ? {
+        ...a, synthesis: true,
+        picks: units.map((u) => ({
+          ideaId: u.id, text: u.text,
+          ...(u.under.length ? { under: u.under.map((e) => ({ ideaId: e.id, text: e.text })) } : {}),
+        })),
+      }
+      : a)),
   }, { now });
   return { pad: next, frame: findThreadById(next, d.frame.id) };
 }
 
-/** Quote a paragraph of the synthesized level into the synthesis (while writing it). */
-export function quoteInto(pad, { threadId, sourceIdeaId } = {}, { now, makeId } = {}) {
-  if (!pad) return pad;
+/**
+ * The paragraphs a synthesis thread was opened on: [{ ideaId, text }]. A
+ * synthesis saved before picks existed covered the whole draft: its paragraphs.
+ */
+export function synthesisPicks(pad, threadId) {
   const thread = findThreadById(pad, threadId);
-  if (!thread?.synthesis) return pad;
-  const level = thread.parentAnchor?.parentFrameId ?? null;
-  const sourceDoc = padForThread(pad, level);
-  const source = (ensureDocIdeas(sourceDoc ?? {}, { makeId }).ideas ?? []).find((i) => i.id === sourceIdeaId);
-  if (!source || !source.text.trim()) return pad;
-  const doc = padForThread(pad, threadId);
-  if (!doc || doc.phase === "cultivate") return pad;
-  const before = doc.text ?? "";
-  const nextText = before.trim() ? `${before}\n\n${source.text}` : source.text;
-  let next = setPadText(pad, { padLocator: threadId, text: nextText }, { now, makeId });
-  const written = padForThread(next, threadId);
-  const start = (written.text ?? "").length - source.text.length;
-  const history = sourceDoc.draftHistory ?? [];
-  return withAnnotation(next, threadId, written, {
-    id: makeId("ann"), selectionStart: start, selectionEnd: start + source.text.length, selectedText: source.text,
-    stepId: null, createdAt: now,
-    link: {
-      kind: "passage", quote: true, padLocator: level, ideaId: source.id, snapshot: source.text,
-      draftN: history.length ? history.length - 1 : null, at: now,
-    },
-  }, { now });
+  if (!thread?.synthesis) return [];
+  const doc = padForThread(pad, thread.parentAnchor?.parentFrameId ?? null);
+  const ann = (doc?.annotations ?? []).find((a) => a.id === thread.parentAnchor?.annotationId);
+  if (!ann) return [];
+  if (Array.isArray(ann.picks) && ann.picks.length) return ann.picks;
+  return paragraphsIn(ann.source ?? ann.selectedText).map((t) => ({ ideaId: null, text: t }));
 }
 
 /**
- * Write a synthesis board back into its thread (Revision 56): the board's text
- * replaces the thread's, quotes kept on the board keep their annotation (and
- * its snapshot link), new quotes get one, and quotes taken off lose theirs.
- * Same ref when the thread is not an open synthesis or nothing changed.
+ * The syntheses of one level that are not in its text yet (Revision 82), in
+ * text order: started and being written (`staged: false`, with the words typed
+ * so far in `draft`), or inserted and waiting for the next draft (`staged: true`,
+ * with the idea in `idea`). Each names its picks and every paragraph id they
+ * cover (the picks and the evidence under them), so the page can show the idea
+ * where it will land with the picks folded under it.
  */
-export function writeSynthesisBoard(pad, { threadId, board } = {}, { now, makeId } = {}) {
-  if (!pad || !board) return pad;
-  const thread = findThreadById(pad, threadId);
-  if (!thread?.synthesis) return pad;
-  const doc = padForThread(pad, threadId);
-  if (!doc || doc.phase === "cultivate") return pad;
-  const level = thread.parentAnchor?.parentFrameId ?? null;
-  const sourceDoc = padForThread(pad, level);
-  const sources = new Map((ensureDocIdeas(sourceDoc ?? {}, { makeId }).ideas ?? []).map((i) => [i.id, i]));
-  const history = sourceDoc?.draftHistory ?? [];
-  let next = setPadText(pad, { padLocator: threadId, text: boardText(board) }, { now, makeId });
-  const written = padForThread(next, threadId);
-  const text = written.text ?? "";
-  const items = boardItems(board);
-  const kept = new Map((written.annotations ?? []).filter((a) => a?.link?.quote).map((a) => [a.id, a]));
-  const quotes = [];
-  let cursor = 0;
-  for (const it of items) {
-    const words = (it.text ?? "").trim();
-    if (!words) continue;
-    const at = text.indexOf(words, cursor);
-    if (at === -1) continue;
-    cursor = at + words.length;
-    if (it.kind !== "quote") continue;
-    const span = { selectionStart: at, selectionEnd: at + words.length, selectedText: words };
-    const old = it.annotationId ? kept.get(it.annotationId) : null;
-    if (old) {
-      const { lost: _lost, ...rest } = old;
-      quotes.push({ ...rest, ...span });
-      continue;
-    }
-    const source = sources.get(it.sourceId);
-    quotes.push({
-      id: makeId("ann"), ...span, stepId: null, createdAt: now,
-      link: {
-        kind: "passage", quote: true, padLocator: level, ideaId: source ? it.sourceId : null, snapshot: words,
-        draftN: history.length ? history.length - 1 : null, at: now,
-      },
+export function pendingSyntheses(pad, padLocator = null) {
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return [];
+  const threads = padLocator == null ? (pad.threads ?? []) : (findThreadById(pad, padLocator)?.subThreads ?? []);
+  const byAnchor = new Map(threads.filter((t) => t.synthesis && t.parentAnchor).map((t) => [t.parentAnchor.annotationId, t]));
+  const stagedBy = new Map((doc.staged ?? []).filter((st) => st.annotationId).map((st) => [st.annotationId, st]));
+  return (doc.annotations ?? [])
+    .filter((a) => a.synthesis === true && Array.isArray(a.picks) && a.picks.length && a.resolved !== true
+      && a.hidden !== true && !a.disposition && !a.lost && byAnchor.has(a.id))
+    .sort((x, y) => x.selectionStart - y.selectionStart)
+    .map((a) => {
+      const thread = byAnchor.get(a.id);
+      const st = stagedBy.get(a.id);
+      return {
+        annotationId: a.id,
+        threadId: thread.id,
+        picks: a.picks,
+        coveredIds: a.picks.flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean),
+        staged: !!st,
+        idea: st ? (st.text ?? "") : "",
+        draft: thread.doc?.text ?? "",
+      };
     });
-  }
-  const others = (written.annotations ?? []).filter((a) => !a?.link?.quote);
-  const annotations = [...others, ...quotes];
-  const same = annotations.length === (doc.annotations ?? []).length && next === pad
-    && annotations.every((a, i) => a === doc.annotations[i]);
-  if (same) return pad;
-  next = withPad(next, threadId, { ...written, annotations }, { now });
-  return next;
 }
 
-/** Keep the thesis being written on a synthesis board (a draft until Resolve). */
-export function setSynthesisThesis(pad, { threadId, text } = {}, { now } = {}) {
-  if (!pad) return pad;
-  const thread = findThreadById(pad, threadId);
-  if (!thread?.synthesis) return pad;
-  const value = typeof text === "string" ? text : "";
-  if ((thread.thesisDraft ?? "") === value) return pad;
-  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, thesisDraft: value })), { now });
-}
-
-/** The open items a synthesis would replace: everything open on its level but itself. */
-export function synthesisToAcknowledge(pad, threadId) {
-  const thread = findThreadById(pad, threadId);
-  if (!thread?.synthesis) return [];
-  const level = thread.parentAnchor?.parentFrameId ?? null;
-  return openItems(pad, level).filter((i) => i.id !== thread.parentAnchor.annotationId);
-}
-
-/** After a synthesis replaced a level's text: re-anchor what is still open, fresh paragraph ids. */
+/** After a synthesis was written into a level: keep ids by words, and gather the picks under the idea. */
 function settleSynthesis(pad, padLocator, synthesisAnnotationId, { now, makeId }) {
   const doc = padForThread(pad, padLocator);
   if (!doc) return pad;
   const text = doc.text ?? "";
+  const synth = (doc.annotations ?? []).find((a) => a.id === synthesisAnnotationId);
+  const step = synth?.stepId ? findStepDeep(pad, synth.stepId) : null;
+  const idea = (typeof step?.output === "string" && step.output.trim()) || synth?.selectedText || text;
+  const ideaStart = synth && text.slice(synth.selectionStart, synth.selectionStart + idea.length) === idea
+    ? synth.selectionStart : Math.max(0, text.indexOf(idea));
   const stillOpen = (a) => a.id !== synthesisAnnotationId && !a.disposition && a.hidden !== true
     && ((typeof a.stepId === "string" && a.stepId && a.resolved !== true) || a.needsSource === true);
-  const others = reanchorAnnotations(text, (doc.annotations ?? []).filter((a) => a.id !== synthesisAnnotationId && !stillOpen(a)));
-  const byId = new Map(others.map((a) => [a.id, a]));
+  const others = (doc.annotations ?? []).filter((a) => a.id !== synthesisAnnotationId);
+  const found = new Map(reanchorAnnotations(text, others).map((a) => [a.id, a]));
   const annotations = (doc.annotations ?? []).map((a) => {
     if (a.id === synthesisAnnotationId) return a;
-    if (stillOpen(a)) {
-      const { lost: _lost, ...rest } = a;
-      return {
-        ...rest, selectionStart: 0, selectionEnd: text.length, selectedText: text,
-        originalText: a.originalText ?? a.selectedText ?? "", writeBack: "annotate",
-      };
-    }
-    return byId.get(a.id) ?? a;
+    const re = found.get(a.id) ?? a;
+    if (!stillOpen(a) || !re.lost) return re;
+    // Words gone (a synthesis saved before picks replaced them): move onto the idea.
+    const { lost: _lost, ...rest } = re;
+    return {
+      ...rest, selectionStart: ideaStart, selectionEnd: ideaStart + idea.length, selectedText: idea,
+      originalText: a.originalText ?? a.selectedText ?? "", writeBack: "annotate",
+    };
   });
-  const ideas = ideasFromText(text, { makeId });
+  const picks = Array.isArray(synth?.picks) ? synth.picks : null;
+  const pickIds = new Set((picks ?? []).flatMap((p) => [p.ideaId, ...(p.under ?? []).map((u) => u.ideaId)]).filter(Boolean));
+  let ideas = reconcileIdeasByText(doc.ideas ?? [], text, { makeId });
+  // The idea is a new paragraph: it never takes a pick's id.
+  const ideaIdx = ideas.findIndex((i) => i.text === idea);
+  if (ideaIdx !== -1 && (pickIds.has(ideas[ideaIdx].id) || ideas.some((i, k) => k !== ideaIdx && i.id === ideas[ideaIdx].id))) {
+    ideas = ideas.map((i, k) => (k === ideaIdx ? { ...i, id: makeId("idea") } : i));
+  }
+  let groups = doc.groups ?? {};
+  if (picks && ideaIdx !== -1) {
+    const used = new Set();
+    const evidence = picks.map((p) => {
+      const hit = ideas.find((i, k) => k > ideaIdx && !used.has(i.id) && (i.id === p.ideaId || i.text === p.text));
+      if (hit) used.add(hit.id);
+      return hit?.id;
+    }).filter(Boolean);
+    groups = { ...groups, [ideas[ideaIdx].id]: evidence };
+  }
+  groups = liveGroups(ideas, groups);
   const frozen = doc.phase === "cultivate"
     ? { frozenText: text, frozenIdeas: ideas.map((i) => ({ ...i })) }
     : {};
-  return withPad(pad, padLocator, { ...doc, annotations, ideas, ...frozen }, { now });
+  return withPad(pad, padLocator, { ...doc, annotations, ideas, groups, ...frozen }, { now });
+}
+
+/** Set (or, with no evidence, end) the evidence gathered under an idea (Revision 81). */
+export function setIdeaGroup(pad, { padLocator = null, ideaId, evidence = [] } = {}, { now } = {}) {
+  if (!pad || typeof ideaId !== "string" || !ideaId) return pad;
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return pad;
+  const list = Array.isArray(evidence) ? evidence.filter((id) => typeof id === "string" && id) : [];
+  const current = doc.groups?.[ideaId] ?? [];
+  if (current.length === list.length && current.every((id, i) => id === list[i])) return pad;
+  const { [ideaId]: _gone, ...rest } = doc.groups ?? {};
+  const groups = list.length ? { ...rest, [ideaId]: list } : rest;
+  return withPad(pad, padLocator, { ...doc, groups }, { now });
 }
 
 // ---------------------------------------------------------------------------
@@ -1865,9 +1996,35 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
   const ideas = (base.ideas ?? []).filter((i) => (i.text ?? "").trim().length > 0);
   if (fromIdx < 0 || fromIdx >= ideas.length || toIdx < 0 || toIdx >= ideas.length) return pad;
 
-  const reordered = [...ideas];
-  const [moved] = reordered.splice(fromIdx, 1);
-  reordered.splice(toIdx, 0, moved);
+  // An idea moves with its evidence, past one neighbour at its own level (Revision 81).
+  // With no groups this is the plain one-step move it always was.
+  const out = outlineOf(ideas, base.groups);
+  const from = out[fromIdx];
+  const run = (i) => [i, i + out[i].size + 1];
+  let reordered;
+  if (out.every((e) => e.depth === 0)) {
+    reordered = [...ideas];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+  } else {
+    let a; let b; // the two runs to swap, a before b
+    if (toIdx < fromIdx) {
+      let j = fromIdx - 1;
+      while (j >= 0 && out[j].depth > from.depth) j--;
+      if (j < 0 || out[j].depth !== from.depth || out[j].parentId !== from.parentId) return pad;
+      a = run(j); b = run(fromIdx);
+    } else {
+      const k = fromIdx + from.size + 1;
+      if (k >= out.length || out[k].depth !== from.depth || out[k].parentId !== from.parentId) return pad;
+      a = run(fromIdx); b = run(k);
+    }
+    reordered = [...ideas.slice(0, a[0]), ...ideas.slice(b[0], b[1]), ...ideas.slice(a[0], a[1]), ...ideas.slice(b[1])];
+  }
+  return withIdeaOrder(pad, padLocator, base, ideas, reordered, { now });
+}
+
+/** Write a new order of a level's paragraphs: text, annotations and the frozen draft follow. */
+function withIdeaOrder(pad, padLocator, base, ideas, reordered, { now }) {
   const newText = ideasToText(reordered);
   const newAnnotations = remapAnnotationsForIdeaReorder(base.annotations, ideas, reordered);
 
@@ -1875,10 +2032,9 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
   let frozenIdeas = base.frozenIdeas ?? null;
   if (base.phase === "cultivate" && frozenText != null) {
     const frozenList = (base.frozenIdeas ?? base.ideas ?? []).filter((i) => (i.text ?? "").trim());
-    if (fromIdx < frozenList.length && toIdx < frozenList.length) {
-      const nextFrozen = [...frozenList];
-      const [movedFrozen] = nextFrozen.splice(fromIdx, 1);
-      nextFrozen.splice(toIdx, 0, movedFrozen);
+    const order = new Map(reordered.map((i, n) => [i.id, n]));
+    if (frozenList.length === reordered.length && frozenList.every((i) => order.has(i.id))) {
+      const nextFrozen = [...frozenList].sort((x, y) => order.get(x.id) - order.get(y.id));
       frozenIdeas = nextFrozen.map((i) => ({ ...i }));
       frozenText = ideasToText(nextFrozen);
     }
@@ -1892,6 +2048,35 @@ export function reorderBlock(pad, { padLocator = null, fromIdx, toIdx } = {}, { 
     frozenText,
     frozenIdeas,
   }, { now });
+}
+
+/**
+ * Move several picked paragraphs one place up or down together (Revision 82).
+ * Each brings the evidence under it; picks that are apart are gathered first,
+ * at the first pick's place (up) or the last pick's place (down). Only
+ * top-level paragraphs move this way. Same pad when nothing would change.
+ */
+export function moveUnits(pad, { padLocator = null, ideaIds = [], dir } = {}, { now, makeId } = {}) {
+  if (!pad || (dir !== "up" && dir !== "down")) return pad;
+  const doc = padForThread(pad, padLocator);
+  if (!doc) return pad;
+  const base = ensureDocIdeas(doc, { makeId });
+  const ideas = (base.ideas ?? []).filter((i) => (i.text ?? "").trim().length > 0);
+  const wanted = new Set(Array.isArray(ideaIds) ? ideaIds : []);
+  const units = topUnits(ideas, base.groups);
+  const picked = units.filter((u) => wanted.has(u.id));
+  if (!picked.length) return pad;
+  const rest = units.filter((u) => !wanted.has(u.id));
+  const firstAt = units.indexOf(picked[0]);
+  const lastAt = units.indexOf(picked[picked.length - 1]);
+  const before = (at) => units.slice(0, at).filter((u) => !wanted.has(u.id)).length;
+  const at = dir === "up" ? Math.max(0, before(firstAt) - 1) : Math.min(rest.length, before(lastAt) + 1);
+  const order = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
+  if (order.every((u, k) => u === units[k])) return pad;
+  const byId = new Map(ideas.map((i) => [i.id, i]));
+  const reordered = order.flatMap((u) => [u, ...u.under].map((e) => byId.get(e.id)));
+  if (reordered.length !== ideas.length || reordered.some((i) => !i)) return pad;
+  return withIdeaOrder(pad, padLocator, base, ideas, reordered, { now });
 }
 
 // ---------------------------------------------------------------------------
@@ -2100,6 +2285,7 @@ export function drillThreadsAt(pad, padLocator = null) {
         caveats: Array.isArray(ann?.caveats) ? ann.caveats.length : 0,
         // Decided at the level that holds it (accepted / lifted / parked), or null.
         disposition: ann?.disposition?.kind ?? null,
+        synthesis: t.synthesis === true,
       };
     });
 }
@@ -2203,11 +2389,177 @@ export function applySlot(pad, { handoffId, steps } = {}, { now, makeId } = {}) 
 export function writeStepsInto(pad, { threadId, steps } = {}, { now, makeId } = {}) {
   let next = pad;
   const doc = padForThread(next, threadId);
-  const form = formTextFromSteps(steps);
+  // Written from the steps as they are kept (prompts tidied and capped), so the thread's routine reads its own text.
+  const kept = cleanSteps(steps);
+  const form = formTextFromSteps(kept.length ? kept : steps);
   if (!doc || !form || !threadId) return next;
   if (doc.phase === "cultivate") next = leaveReflect(next, { padLocator: threadId }, { now, makeId });
   const before = (padForThread(next, threadId)?.text ?? "").trim();
-  return setPadText(next, { padLocator: threadId, text: before ? `${before}\n\n${form}` : form }, { now, makeId });
+  next = setPadText(next, { padLocator: threadId, text: before ? `${before}\n\n${form}` : form }, { now, makeId });
+  return rememberRoutine(next, threadId, steps, { now });
+}
+
+// ---------------------------------------------------------------------------
+// A routine run in a thread, shown through a view (roadmap Revision 79;
+// docs/views-and-document-surface-proposal.md §4). The thread remembers the
+// steps written into it (its own copy) and the view it shows through. The
+// thread's text stays the source of truth: a view reads it and writes answers
+// back as text (src/views/). The last step's answer is the result. Nothing new
+// is started: this is a thread on a passage, ended as any thread is.
+// ---------------------------------------------------------------------------
+
+function rememberRoutine(pad, threadId, steps, { now } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const added = cleanSteps(steps);
+  if (!thread || !added.length) return pad;
+  // A second routine follows the first: what its steps take from one another is counted from where it starts.
+  const old = thread.routine?.steps ?? [];
+  const shifted = added.map((s) => (Array.isArray(s.takes) ? { ...s, takes: s.takes.map((t) => (Number.isInteger(t) ? t + old.length : t)) } : s));
+  const routine = {
+    ...(thread.routine ?? {}),
+    // A routine called at a point is given nothing (Revision 79: "called with nothing selected, it takes nothing").
+    given: !!thread.parentAnchor && thread.parentAnchor.insert !== true,
+    steps: cleanSteps([...old, ...shifted]),
+    ...(old.length ? {} : { at: 0 }),
+  };
+  const view = viewById(thread.view) && fit(viewById(thread.view), routine).ok ? thread.view : preferredView(routine).id;
+  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, routine, view })), { now });
+}
+
+/**
+ * The routine a thread is running: `{ routine, view, views, given, matched, result }`, or null for a plain thread.
+ * `given` is the passage it was called on; `views` the ids of the views it fits; `matched` whether the text still
+ * holds its headings; `result` the last step's answer ("" until there is one).
+ */
+export function routineAt(pad, threadId) {
+  const thread = findThreadById(pad, threadId);
+  const routine = thread?.routine;
+  if (!routine?.steps?.length) return null;
+  const anchor = thread.parentAnchor;
+  const parentDoc = anchor ? padForThread(pad, anchor.parentFrameId ?? null) : null;
+  const ann = (parentDoc?.annotations ?? []).find((a) => a.id === anchor?.annotationId);
+  const text = padForThread(pad, threadId)?.text ?? "";
+  const given = ann?.originalText ?? ann?.selectedText ?? "";
+  const pipe = pipeState(routine, { text, given, at: routine.at, before: routine.before, keep: routine.keep });
+  // A step being worked in a thread of its own (a call): its answer waits for what that thread gives.
+  if (pipe.matched) {
+    const calls = openCalls(pad, threadId, routine, text);
+    pipe.steps = pipe.steps.map((st) => {
+      if (calls[st.index]) return { ...st, call: calls[st.index] };
+      // A call that gave nothing back (backed out of, set aside): the input it started from is not the answer.
+      if (st.state === "open" && st.answer && routine.seeded?.[st.index] === st.answer) return { ...st, answer: "" };
+      return st;
+    });
+  }
+  return {
+    routine,
+    view: viewById(thread.view) ? thread.view : preferredView(routine).id,
+    views: viewsThatFit(routine).map((v) => v.id),
+    given: ann?.originalText ?? ann?.selectedText ?? "",
+    matched: readRoutineText(text, routine.steps).matched,
+    result: pipe.result,
+    pipe,
+  };
+}
+
+/**
+ * Pass a step of a thread's pipe with its answer (src/views/pipe.js): the open step moves on by one; an earlier step
+ * with a different answer sets aside every later answer, to be gone through again. Same ref when it cannot be passed.
+ */
+export function passRoutineStep(pad, { threadId, index, answer } = {}, { now, makeId } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const doc = thread?.routine ? padForThread(pad, threadId) : null;
+  if (!doc) return pad;
+  const r = thread.routine;
+  const next = passStep(r, { text: doc.text ?? "", at: r.at, before: r.before, keep: r.keep }, index, answer);
+  if (!next) return pad;
+  const same = next.text === (doc.text ?? "") && next.at === r.at && JSON.stringify(next.before) === JSON.stringify(r.before ?? {}) && JSON.stringify(next.keep) === JSON.stringify(r.keep ?? []);
+  if (same) return pad;
+  let out = next.text === (doc.text ?? "") ? pad : setPadText(pad, { padLocator: threadId, text: next.text }, { now, makeId });
+  out = withThreads(out, patchThreadById(out.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, at: next.at, before: next.before, keep: next.keep } })), { now });
+  return out;
+}
+
+/**
+ * A step calls a routine, or a plain thread, to do its work (Miguel, 2026-12-05: a step in a routine "should operate
+ * as any other routine and allow recursive calls or calls to other functions"). It is a drill on a span, as any
+ * breakdown is: the span is the open step's answer so far, or, with nothing written, what the step works on, written
+ * in as where the answer starts. A thread opens on that span (with `steps`, running them); its result replaces the
+ * span when it resolves, so what the call gives is the step's answer, which the person then passes. Returns
+ * `{ pad, frame }`; the same pad and no frame when the step is not the open one, is a choice, or has nothing to work on.
+ */
+export function callFromStep(pad, { threadId, index, steps: asked = null, own = false } = {}, { now, makeId } = {}) {
+  const none = { pad, frame: null };
+  const at = routineAt(pad, threadId);
+  const step = at?.pipe?.matched ? at.pipe.steps[index] : null;
+  if (!step || step.state !== "open" || step.call) return none;
+  // `own`: the step's own breakdown (the practice behind it, as steps). Where the step is a choice, the breakdown's
+  // choosing step chooses from the same things, so what it gives is one of them. Any other call is not for a choice.
+  const how = own ? at.routine.steps[index]?.how : null;
+  if (own && !how?.length) return none;
+  if (step.options.length && !own) return none;
+  const steps = own
+    ? how.map(({ optionsFrom, ...s }) => (optionsFrom === "caller" ? { ...s, ...(step.options.length && { choices: step.options }) } : { ...s, ...(optionsFrom != null && { optionsFrom }) }))
+    : asked;
+  const seed = ((step.options.length ? "" : step.answer) || step.takes.map((t) => t.text.trim()).filter(Boolean).join("\n\n")).trim();
+  if (!seed) return none;
+  const routine = findThreadById(pad, threadId).routine;
+  let next = step.answer === seed ? pad : setPadText(pad, { padLocator: threadId, text: setAnswer(padForThread(pad, threadId).text ?? "", routine.steps, index, seed) }, { now, makeId });
+  const text = padForThread(next, threadId)?.text ?? "";
+  const range = answerRange(text, routine.steps, index);
+  if (!range) return none;
+  const made = drillIntoSpan(next, {
+    parentThreadId: threadId,
+    title: step.prompt,
+    selectionStart: range.start,
+    selectionEnd: range.end,
+    selectedText: text.slice(range.start, range.end),
+  }, { now, makeId });
+  if (!made.frame) return none;
+  next = Array.isArray(steps) && steps.length ? writeStepsInto(made.pad, { threadId: made.frame.id, steps }, { now, makeId }) : made.pad;
+  // What was written in for the call to start from is the step's input, not an answer: remembered, so that if the
+  // call is backed out of or set aside the step is not left holding its own input as its output.
+  if (step.answer !== seed) {
+    next = withThreads(next, patchThreadById(next.threads, threadId, (t) => ({ ...t, routine: { ...t.routine, seeded: { ...(t.routine.seeded ?? {}), [index]: seed } } })), { now });
+  }
+  return { pad: next, frame: made.frame };
+}
+
+/** The open calls of a routine thread, by the step each is working: `{ [index]: { threadId, title } }`. */
+function openCalls(pad, threadId, routine, text) {
+  const doc = padForThread(pad, threadId);
+  const out = {};
+  for (const d of drillThreadsAt(pad, threadId)) {
+    if (d.completed || d.disposition) continue;
+    const ann = (doc?.annotations ?? []).find((a) => a.id === d.annotationId);
+    if (!ann) continue;
+    for (let i = 0; i < routine.steps.length; i += 1) {
+      const r = answerRange(text, routine.steps, i);
+      if (r && ann.selectionStart >= r.start && ann.selectionStart < r.end) { out[i] = { threadId: d.threadId, title: d.title }; break; }
+    }
+  }
+  return out;
+}
+
+/** Show a routine thread through another view it fits. Same ref for a plain thread, a view it does not fit, or no change. */
+export function setThreadView(pad, { threadId, view } = {}, { now } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const v = viewById(view);
+  if (!thread?.routine || !v || !fit(v, thread.routine).ok || thread.view === v.id) return pad;
+  return withThreads(pad, patchThreadById(pad.threads, threadId, (t) => ({ ...t, view: v.id })), { now });
+}
+
+/** Write the open step's answer into the thread's text as it is typed (no other step takes one). Same ref when nothing changes. */
+export function setRoutineAnswer(pad, { threadId, index, answer } = {}, { now, makeId } = {}) {
+  const thread = findThreadById(pad, threadId);
+  const doc = thread?.routine ? padForThread(pad, threadId) : null;
+  if (!doc) return pad;
+  if (pipeState(thread.routine, { text: doc.text ?? "", at: thread.routine.at, keep: thread.routine.keep }).at !== index) return pad;
+  // A step being worked in a thread of its own takes its answer from there.
+  if (routineAt(pad, threadId)?.pipe?.steps?.[index]?.call) return pad;
+  const text = setAnswer(doc.text ?? "", thread.routine.steps, index, answer);
+  if (text === (doc.text ?? "")) return pad;
+  return setPadText(pad, { padLocator: threadId, text }, { now, makeId });
 }
 
 
@@ -2286,7 +2638,8 @@ export function openLoopsFor(pad) {
       // Set aside (or otherwise decided) where it was started: not unfinished,
       // and neither is anything under it.
       if (t.disposition) continue;
-      if (t.status !== "resolved") {
+      // A synthesis is found where it sits, in the document (Revision 82): no row of its own.
+      if (t.status !== "resolved" && !t.synthesis) {
         loops.push({
           tool: "thinkpad",
           id: `${pad.id}:${t.threadId}`,
