@@ -185,8 +185,9 @@ export function routineEditor(data, routineId) {
       note: notes.filter(Boolean).join(" · "),
       // Revision 92: the row in the editor's one vocabulary — its words in parts (a value by its plain words; one
       // nothing gives is marked), what it gives, the rest of its note, and whether what it gives is used by nothing.
-      parts: wordParts(r.words, needs),
-      label: plainWords(r.words),
+      // (A For each's words carry its item bare, "For each source · this in {source}": braced here, it is said as a value.)
+      parts: wordParts(r.each ? `For each {${r.each.item}} in {${r.each.list}}` : r.words, needs),
+      label: plainWords(r.each ? `For each {${r.each.item}} in {${r.each.list}}` : r.words),
       givesLabel: r.gives ? say(r.gives) : "",
       says: [plainNote({ ...r, asks }, meta), carry.length ? `carries ${carry.map((n) => `“${say(n)}”`).join(", ")}` : ""].filter(Boolean).join(" · "),
       unread: !!r.gives && unreadKeys.has(nameKey(r.gives)),

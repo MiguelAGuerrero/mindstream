@@ -1176,6 +1176,12 @@ const FLOWS = {
     check(!(await sheet.getByRole("button", { name: "Copy to my routines" }).count()), "a routine already theirs offers Copy");
     await tap(page, sheet.getByRole("button", { name: "Open yours" }));
     await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    // No qualifiers on screen (Revision 98): its names ("question · sub") are said plainly, in Lines and in Steps.
+    check(!/·/.test(await page.locator("main").innerText()), `Lines shows a qualifier: ${await page.locator("main").innerText()}`);
+    await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
+    await page.waitForTimeout(300);
+    // (Steps uses " · " between a row's notes; the qualified name itself must not show.)
+    check(!/question · sub/.test(await page.locator("main").innerText()), `Steps shows a qualifier: ${await page.locator("main").innerText()}`);
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },

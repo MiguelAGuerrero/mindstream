@@ -9,6 +9,7 @@
 // it is typed (keepLines); Save writes it (src/runbook/notation.js).
 import { computed, nextTick, ref, watch } from "vue";
 import { readNotation } from "../../runbook/notation";
+import { sayQualified } from "../../runbook/editorWords";
 
 const props = defineProps({
   text: { type: String, default: "" },
@@ -37,7 +38,15 @@ const byLine = computed(() => {
   for (const p of read.value.problems) out.set(p.n, [...(out.get(p.n) ?? []), p]);
   return out;
 });
-const rows = computed(() => read.value.lines.map((l) => ({ ...l, problems: byLine.value.get(l.n) ?? [], here: props.editing && l.n === caretLine.value })));
+// With what the lines can't say yet (a call, a wait…), they are read only and those rows stand as notes: a value one of
+// them gives is unseen by the reading, so no problem is shown (it would be false: "No list of these above").
+const rows = computed(() =>
+  read.value.lines.map((l) =>
+    props.cannot.length
+      ? { ...l, parts: l.parts.map((p) => (p.kind === "problem" ? { ...p, kind: "used" } : p)), problems: [], here: false }
+      : { ...l, problems: byLine.value.get(l.n) ?? [], here: props.editing && l.n === caretLine.value },
+  ),
+);
 
 function textarea() {
   return box.value?.$el?.querySelector("textarea") ?? null;
@@ -114,22 +123,22 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
         <v-btn variant="outlined" prepend-icon="mdi-format-indent-decrease" @mousedown.prevent @click="shift(-1)">Outdent</v-btn>
         <v-btn variant="outlined" prepend-icon="mdi-format-indent-increase" @mousedown.prevent @click="shift(1)">Indent</v-btn>
         <v-spacer />
-        <span class="nl-gives">Gives <span v-if="read.gives" class="nl-used">{{ read.gives }}</span><span v-else>nothing yet</span></span>
+        <span class="nl-gives">Gives <span v-if="read.gives" class="nl-used">{{ sayQualified(read.gives) }}</span><span v-else>nothing yet</span></span>
       </div>
     </template>
 
     <ol class="nl-lines" :class="{ 'nl-lines--preview': editing }" :aria-label="editing ? 'As read' : 'Steps'">
       <li v-for="row in rows" :key="row.n" class="nl-line" :class="{ 'nl-line--in': row.level > 0, 'nl-line--here': row.here }" :style="{ marginLeft: row.level ? `${8 + (row.level - 1) * 22}px` : 0 }">
-        <span class="nl-words"><template v-for="(p, i) in row.parts" :key="i"><span v-if="p.kind === 'text'">{{ p.text }}</span><span v-else :class="`nl-${p.kind}`">{{ p.text }}</span></template></span>
+        <span class="nl-words"><template v-for="(p, i) in row.parts" :key="i"><span v-if="p.kind === 'text'">{{ p.text }}</span><span v-else :class="`nl-${p.kind}`">{{ sayQualified(p.text) }}</span></template></span>
         <ul v-if="row.here && row.notes.length" class="nl-notes">
-          <li v-for="(n, i) in row.notes" :key="i"><span :class="`nl-${n.kind}`">{{ n.name }}</span> {{ n.text }}</li>
+          <li v-for="(n, i) in row.notes" :key="i"><span :class="`nl-${n.kind}`">{{ sayQualified(n.name) }}</span> {{ n.text }}</li>
         </ul>
         <p v-for="(p, i) in row.problems" :key="`p${i}`" class="nl-problem-line">{{ p.text }}</p>
       </li>
       <li v-if="!rows.length && !editing" class="nl-line nl-line--empty">No steps yet.</li>
     </ol>
 
-    <p v-if="!editing && read.gives" class="nl-gives nl-gives--read">Gives <span class="nl-used">{{ read.gives }}</span></p>
+    <p v-if="!editing && read.gives" class="nl-gives nl-gives--read">Gives <span class="nl-used">{{ sayQualified(read.gives) }}</span></p>
   </section>
 </template>
 
