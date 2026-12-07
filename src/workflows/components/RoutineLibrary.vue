@@ -26,6 +26,7 @@ const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, 
       </div>
       <v-btn variant="outlined" prepend-icon="mdi-plus" @click="emit('new')">New</v-btn>
     </header>
+    <slot />
 
     <v-text-field
       v-if="total > 5 || query"

@@ -35,7 +35,7 @@ import { computed, ref, shallowRef, watch } from "vue";
 import { diffData, isEmptyDiff, rebase, undoEntry } from "../../engine/diff";
 import { runGuarded, takeUndo, undoAfter, undoModeFor } from "../../engine/policy";
 import { currentRun, editRoutine as engineEditRoutine, isRunning, isWait, place, readRoutine, readRun, runVerb } from "../../engine/run";
-import { copyOwned, keepCopy, library } from "../../engine/library";
+import { copiedWords, copyFromLibrary as engineCopyFromLibrary, copyOwned, keepCopy, library, usesYour } from "../../engine/library";
 import { noticeFor, runnerView } from "../../engine/runView";
 import { beginDraft, cancelDraft as engineCancelDraft, draftData, draftEdit, draftOf, saveDraft as engineSaveDraft } from "../../engine/draft";
 import { readNotation, writeNotation } from "../notation";
@@ -557,6 +557,23 @@ export const useRunbookStore = defineStore("runbook", () => {
     commit(r.data);
     const said = `Kept as ${q(readRoutine(r.data, r.routineId).words)}, in Routines`;
     undo.value = { entry: undoEntry(before, r.data), said, verb: "keep" };
+    say(said, true);
+    return { ok: true, routineId: r.routineId, made: r.made ?? [] };
+  }
+
+  /**
+   * Copy from the library (Routines' Library view): the shipped routine `libId` becomes the person's own, under its name,
+   * with what it calls (their own routine of a name it calls is used as it is). One write, with Undo. Answers { ok,
+   * routineId, made } or the engine's reason ("same-name": the name is theirs already; "gone"); refused, nothing is written.
+   */
+  function copyFromLibrary({ libId } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = engineCopyFromLibrary(before, libId, makeEnv());
+    if (!r.ok) return { ok: false, reason: r.reason ?? "cannot" };
+    commit(r.data);
+    const said = `${copiedWords(r)}${usesYour(r)}`;
+    undo.value = { entry: undoEntry(before, r.data), said, verb: "copy" };
     say(said, true);
     return { ok: true, routineId: r.routineId, made: r.made ?? [] };
   }
@@ -1236,7 +1253,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     startFromSteps,
     callInto,
     keepSteps,
-    copyRoutine, keepWay,
+    copyRoutine, keepWay, copyFromLibrary,
     editTask,
     taskOff,
     takePart,

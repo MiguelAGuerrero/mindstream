@@ -39,8 +39,8 @@ All state is one plain object, `Data` (`types.ts`): four collections of records 
 - **Places** (`places.ts`, a routine's `places`): named links or locations a routine refers to (`{ id, name,
   where }`). Only `http(s)` addresses open; anything else is plain words.
 - **Tags** (`tags.ts`), **drafts** (`draft.ts`: Edit, then Save or Cancel, kept as a replayable log on the
-  routine's record) and the **library** (`library.ts`: copying a shipped routine into the person's own; Mindstream
-  ships none yet, `libraryContent.ts`).
+  routine's record) and the **library** (`library.ts`: copying a shipped routine into the person's own; Mindstream's
+  own routines are in `libraryContent.ts`, browsed and copied from Routines' Library view since roadmap Revision 102).
 - **Threads and activities**: the runbook app's retired data. They are part of `Data` and of the backup format,
   and must be loaded, exported and imported unchanged. Never delete or convert them.
 
