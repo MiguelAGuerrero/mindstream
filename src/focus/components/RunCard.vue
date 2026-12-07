@@ -1,7 +1,8 @@
 <script setup>
 // The run card (slice 3): Focus's card, now showing the step the run is on and
 // only that step. The filled button is Next (Done when that press ends the
-// run; "It's happened" on a wait). Beside it, the moves: Back, Step in, Step
+// run; "It's happened" on a wait; "Done with <step>" back on a step broken
+// down after its last smaller step, Revision 103). Beside it, the moves: Back, Step in, Step
 // out, Decompose (break this step into smaller ones), and Pause (Park) with an
 // optional note. A step that gives a value has its field; a decision its
 // choices. End (×) ends the whole run where it stands.
@@ -39,7 +40,7 @@ const props = defineProps({
   decomposing: { type: Boolean, default: false },
   /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
-  /** The person's kept routines a line can run (Revision 102): [{ id, words, takes, gives }]. */
+  /** The person's kept routines a line can run (Revision 106): [{ id, words, takes, gives }]. */
   kept: { type: Array, default: () => [] },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
@@ -71,10 +72,11 @@ const emit = defineEmits([
 ]);
 
 const c = computed(() => props.card);
+// Revision 103: back on a step broken down after its last smaller step, the press closes that step: "Done with <step>".
 const nextLabel = computed(() =>
-  c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
+  c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
 );
-const nextIcon = computed(() => (c.value.next === "done" ? "mdi-check" : "mdi-arrow-right"));
+const nextIcon = computed(() => (c.value.next === "done" || c.value.returned ? "mdi-check" : "mdi-arrow-right"));
 /** The fields under the step: a decision's own field is its choices (or a free answer). */
 const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
 const values = computed(() => c.value.values.filter((v) => !v.each && !c.value.fields.some((f) => f.name === v.name)));
@@ -146,7 +148,7 @@ function removePart(i) {
   level.value = last ? last.level + (isLoop(last.text, last.level) ? 1 : 0) : 0;
 }
 
-// A kept routine as a line (Revision 102): its words, with what it takes braced where they name it, put in the box to
+// A kept routine as a line (Revision 106): its words, with what it takes braced where they name it, put in the box to
 // finish (the value it is handed is the person's to say). Closing the list adds nothing.
 const picking = ref(false);
 const findRoutine = ref("");
@@ -184,11 +186,14 @@ function submitParts() {
 
 <template>
   <div class="srun-wrap">
-    <v-card class="srun-note" rounded="lg">
+    <v-card class="srun-note" :class="{ 'srun-note--inline': inline }" rounded="lg">
+      <!-- Expand / Collapse: in the card's corner, one tap, not behind ⋯ (queue 20261207-focus-expand-in-menu). -->
+      <v-btn v-if="inline" class="srun-expand" icon="mdi-arrow-expand" size="small" variant="text" aria-label="Expand step" title="Expand: this step alone" @click="emit('toggle-expand')" />
       <!-- trail + level controls -->
       <div v-if="!inline" class="srun-top">
         <div v-if="!inline" class="srun-trail" :title="c.trail">{{ c.trail }}</div>
         <v-spacer />
+        <v-btn v-if="expanded" icon="mdi-arrow-collapse" size="small" variant="text" aria-label="Collapse step" title="Collapse: back to the outline" @click="emit('toggle-expand')" />
         <v-btn icon="mdi-pause-circle-outline" size="small" variant="text" aria-label="Pause" title="Pause (it stays on the queue)" @click="emit('pause')" />
         <v-menu location="bottom end" offset="4">
           <template #activator="{ props: moreProps }">
@@ -198,7 +203,6 @@ function submitParts() {
             <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
             <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
             <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
-            <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
           </v-list>
         </v-menu>
         <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
@@ -256,8 +260,8 @@ function submitParts() {
             <v-btn v-if="level > 0" icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Out of the For every" title="Out of the For every" @mousedown.prevent @click="outdent" />
             <v-btn v-if="kept.length && (parts.length || draft)" icon="mdi-play-box-outline" size="small" variant="text" aria-label="Run a routine here" title="Run one of your routines here" @mousedown.prevent @click="picking = true" />
             <span v-if="!parts.length && !draft" class="srun-part-new__sources">
-              <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @click="emit('decompose-source', 'pick')" />
-              <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @click="emit('decompose-source', 'decompose')" />
+              <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @mousedown.prevent @click="emit('decompose-source', 'pick')" />
+              <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @mousedown.prevent @click="emit('decompose-source', 'decompose')" />
             </span>
           </div>
           <div class="srun-parts-new__foot">
@@ -372,7 +376,6 @@ function submitParts() {
               <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
               <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
               <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
-              <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
             </v-list>
           </v-menu>
       </div>
@@ -394,7 +397,9 @@ function submitParts() {
 .srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }
 .srun-ask__text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* A long level name is cut, not pushed off the card. */
+/* A long level name is cut, not pushed off the card (the filled button's "Done with <step>" too). */
+.srun-resolve { max-width: 100%; }
+.srun-resolve :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .srun-finish { max-width: 100%; }
 .srun-finish :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -441,7 +446,7 @@ function submitParts() {
 .srun-v--declared { color: rgb(var(--v-theme-primary)); border: 1px solid rgb(var(--v-theme-primary)); }
 .srun-v--used { border: 1px solid rgba(var(--v-theme-on-surface), 0.45); border-radius: 999px; padding: 0 7px; }
 .srun-v--problem { color: rgb(var(--v-theme-warning)); border: 1px dashed rgb(var(--v-theme-warning)); }
-/* A line that runs a routine (Revision 102): its words in the accent, underlined, no box. */
+/* A line that runs a routine (Revision 106): its words in the accent, underlined, no box. */
 .srun-v--call { color: rgb(var(--v-theme-primary)); border-radius: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .srun-kept { display: grid; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
 .srun-kept__head { display: flex; align-items: center; justify-content: space-between; }
@@ -482,6 +487,11 @@ function submitParts() {
      outlined default; nothing raised, no coloured cap. */
 }
 
+
+.srun-note--inline { position: relative; }
+.srun-expand { position: absolute; top: 0.5rem; right: 0.5rem; }
+/* The step's words keep clear of the corner button. */
+.srun-note--inline .srun-focus { padding-right: 2rem; }
 
 .srun-top {
   display: flex;

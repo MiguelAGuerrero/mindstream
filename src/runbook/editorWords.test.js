@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { nameFor, plainWords, say, suggestions, unbraced, wordParts, written } from "./editorWords";
+import { nameFor, plainWords, say, sayQualified, suggestions, unbraced, wordParts, written } from "./editorWords";
 
 describe("the routine editor's one vocabulary", () => {
+  it("says a name with a qualifier in plain words, and leaves any other as written (Revision 98; Lines, Revision 100)", () => {
+    expect(sayQualified("source · this")).toBe(say("source · this"));
+    expect(sayQualified("source · this")).not.toContain("·");
+    expect(sayQualified("question · sub")).not.toContain("·");
+    // (Lines shows a name as the person wrote it: a plain name, a type's included, is not reworded.)
+    expect(sayQualified("criterion")).toBe("criterion");
+    expect(sayQualified("main ideas")).toBe("main ideas");
+  });
+
   it("says a value in plain words, a type or the person's own", () => {
     expect(say("criterion")).toBe("what matters");
     expect(say("draft")).toBe("latest draft");

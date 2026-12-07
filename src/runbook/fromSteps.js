@@ -46,20 +46,8 @@ export function markDecisions(data, seq, steps, env) {
 export function stepsInto(data, seq, item, steps, env) {
   const list = cleanSteps(steps);
   if (!list.length) return refused(data, "empty");
-  // A focus (a one-step task) broken down becomes its steps, one level: the
-  // step is reworded to the first and the rest follow it, so the run's name is
-  // not repeated as a step above them (Revision 60).
-  const own = readRoutine(data, seq);
-  const only = own?.task && own.items.length === 1 && own.items[0].id === item && !own.items[0].ref ? own.items[0] : null;
-  if (only) {
-    let next = editRoutine(data, seq, { kind: "reword", item, text: list[0].prompt }, env());
-    if (!next.ok) return refused(data, next.reason ?? "cannot");
-    for (const s of list.slice(1)) {
-      next = editRoutine(next.data, seq, { kind: "addStep", text: s.prompt }, env());
-      if (!next.ok) return refused(data, next.reason ?? "cannot");
-    }
-    return { ok: true, data: markDecisions(next.data, seq, list, env), seq };
-  }
+  // A focus broken down keeps itself as the step its smaller steps are under, as any step does (Revision 103, replacing
+  // Revision 60's "becomes its steps, one level"): after the last of them the run comes back to it, "Done with <focus>".
   const r = editRoutine(data, seq, { kind: "breakDown", item, steps: list.map((s) => s.prompt) }, env());
   if (!r.ok) return refused(data, r.reason ?? "cannot");
   const sub = readRoutine(r.data, seq)?.items.find((i) => i.id === item)?.ref;
@@ -67,7 +55,7 @@ export function stepsInto(data, seq, item, steps, env) {
 }
 
 /**
- * The person's kept routines as lines can run them (Revision 102): `[{ id, words, takes, gives }]`, each by its name,
+ * The person's kept routines as lines can run them (Revision 106): `[{ id, words, takes, gives }]`, each by its name,
  * what it takes and gives from its signature.
  */
 export function keptForLines(data) {
@@ -84,7 +72,7 @@ export function linesHaveShape(read) {
 }
 
 /**
- * The routines the lines write ("To test a {feature}:" blocks, Revision 102) made, each a routine of its own kept only
+ * The routines the lines write ("To test a {feature}:" blocks, Revision 106) made, each a routine of its own kept only
  * inside `owner` (`ownedBy`, and `local`: never listed in Routines or on Home), and the calls in `tree` pointed at
  * them. Answers { data, tree } (the tree with each call's `routine` set), or a refusal.
  */
@@ -128,20 +116,16 @@ export function linesInto(data, seq, item, read, env) {
     } });
     return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
   };
-  const own = readRoutine(data, seq);
   const first = read.tree.find((n) => n.kind !== "def");
   if (!first) return refused(data, "empty");
-  // What is written under the step: only the lines' own (no signature for a breakdown).
+  // What is written under the step: only the lines' own (no signature for a breakdown); the routines written in them
+  // first, each its own, kept inside the breakdown.
   const write = (d0, at) => {
     const local = writeLocal(d0, at, read.tree, apply, env);
     if (!local.ok) return local;
     return writeNotation(local.data, at, { ...read, tree: local.tree, gives: "" }, apply);
   };
-  const only = own?.task && !own.named && own.items.length === 1 && own.items[0].id === item && !own.items[0].ref && first.kind === "step" ? own.items[0] : null;
-  if (only) {
-    const w = write(data, seq);
-    return w.ok ? { ok: true, data: w.data, seq, said: w.said } : refused(data, w.reason ?? "cannot");
-  }
+  // (A focus broken down keeps itself as the step its lines are under, as in `stepsInto`.)
   const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [first.kind === "step" ? first.words : first.line] }, env());
   if (!broken.ok) return refused(data, broken.reason ?? "cannot");
   const sub = readRoutine(broken.data, seq)?.items.find((i) => i.id === item)?.ref;

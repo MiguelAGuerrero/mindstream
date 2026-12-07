@@ -167,6 +167,8 @@ describe('↑ Queue on an In any order part: a row of its own', () => {
     d = ok(d, { kind: 'resume', runId: h });
     d = ok(d, { kind: 'next', runId: h });
     d = ok(d, { kind: 'next', runId: h });
+    // (Revision 103: back on Gesture, the part broken down; Done with it returns it.)
+    d = ok(d, { kind: 'next', runId: h });
     expect(run(d, { kind: 'pushPart', runId: h, level: 0, part: 'gesture' })).toMatchObject({ ok: false, reason: 'ended' });
   });
 

@@ -1,9 +1,10 @@
 <script setup>
 // The routine library (route name: "workflows", /workflows): where routines
 // live since slice 4 of the runbook merge, on the runbook store (src/runbook/).
-// One page, three views:
+// One page, four views:
 //   pick    another tool asked for steps (/workflows?handoff=<id>)
 //   editor  one routine (/workflows?id=<id>): Edit, then Save or Cancel
+//   shipped the routines that come with the app (/workflows?view=library): find, preview, copy
 //   library everything else: find, open, start, new
 // Start puts the run on and opens it in Focus. Copy and Remove (with Undo) are
 // on the routine. The old workflows were brought in as routines once (useRunbook).
@@ -17,6 +18,9 @@ import { useWorkflowsHandoff } from "./composables/useWorkflowsHandoff.js";
 import RoutineLibrary from "./components/RoutineLibrary.vue";
 import RoutineEditor from "./components/RoutineEditor.vue";
 import RoutinePicker from "./components/RoutinePicker.vue";
+import ShippedLibrary from "./components/ShippedLibrary.vue";
+import LibraryPreviewSheet from "./components/LibraryPreviewSheet.vue";
+import { libraryList, libraryPreviewRows } from "../runbook/libraryList";
 import { logOf } from "../runbook/log";
 import { draftData } from "../engine/draft";
 import { draftMeta } from "../runbook/routineMeta";
@@ -133,6 +137,30 @@ function copy(words) {
   const r = said(rb.copyRoutine({ routineId: id(), words }));
   if (r.ok) open(r.routineId);
 }
+// The Library view: which view is kept in the address, so a reload stays on it. The preview sheet is held here only
+// (it writes nothing; a reload or leaving forgets it).
+const view = computed(() => (route.query.view === "library" ? "library" : "yours"));
+function setView(v) {
+  if (v === view.value) return;
+  router.replace({ name: "workflows", query: v === "library" ? { view: "library" } : {} });
+}
+const libQuery = ref("");
+const sections = computed(() => (loaded.value ? libraryList(rb.data, libQuery.value) : []));
+const previewId = ref(null);
+const previewed = computed(() => (previewId.value && loaded.value ? libraryList(rb.data).flatMap((s) => s.rows).find((r) => r.id === previewId.value) ?? null : null));
+const previewRows = computed(() => (previewId.value ? libraryPreviewRows(previewId.value) : []));
+watch(view, () => (previewId.value = null));
+/** Copy to my routines: the copy is opened, with Undo on the notice line. */
+function copyShipped(libId) {
+  const r = said(rb.copyFromLibrary({ libId }));
+  previewId.value = null;
+  if (r.ok) open(r.routineId);
+}
+function openYours(id) {
+  previewId.value = null;
+  open(id);
+}
+
 /** Remove: the routine goes (never hard-deleted), with Undo on the notice line. */
 function remove() {
   const r = said(rb.editRoutine({ routineId: id(), edit: { kind: "removeRoutine" } }));
@@ -184,7 +212,26 @@ function remove() {
         />
         <template v-else>
           <p v-if="editingId" class="text-medium-emphasis mb-4">That routine is not here any more.</p>
-          <RoutineLibrary v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @start="start" />
+          <ShippedLibrary v-if="view === 'library'" v-model:query="libQuery" :sections="sections" @preview="(id) => (previewId = id)">
+            <v-btn-toggle :model-value="view" mandatory density="compact" variant="outlined" color="primary" divided class="mb-3" aria-label="Which routines" @update:model-value="setView">
+              <v-btn value="yours">Yours</v-btn>
+              <v-btn value="library">Library</v-btn>
+            </v-btn-toggle>
+          </ShippedLibrary>
+          <RoutineLibrary v-else v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @start="start">
+            <v-btn-toggle :model-value="view" mandatory density="compact" variant="outlined" color="primary" divided class="mb-3" aria-label="Which routines" @update:model-value="setView">
+              <v-btn value="yours">Yours</v-btn>
+              <v-btn value="library">Library</v-btn>
+            </v-btn-toggle>
+          </RoutineLibrary>
+          <LibraryPreviewSheet
+            :model-value="!!previewed"
+            :routine="previewed"
+            :rows="previewRows"
+            @update:model-value="(v) => { if (!v) previewId = null; }"
+            @copy="copyShipped"
+            @open-yours="openYours"
+          />
         </template>
       </template>
     </v-container>

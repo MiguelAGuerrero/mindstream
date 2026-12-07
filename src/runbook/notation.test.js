@@ -71,6 +71,21 @@ describe("reading lines", () => {
     expect(readNotation("List the {stories}\neach story\n  Tell {story}").tree[1]).toMatchObject({ item: "story", list: "stories" });
   });
 
+  it("nests a loop inside a loop, going through a list the outer loop's line wrote", () => {
+    const r = readNotation(["Pick a {feature}", "State {expectations}", "For each {expectation}:", "  Run through {expectation} and identify {issues}", "  For each {issue}:", "    Fix it"].join("\n"));
+    expect(r.problems).toEqual([]);
+    expect(r.tree[2]).toMatchObject({ item: "expectation", list: "expectations", children: [{ gives: "issues" }, { kind: "each", item: "issue", list: "issues", children: [{ words: "Fix it" }] }] });
+  });
+
+  it("reads any deeper indent as one level in, one space or four, and a line back at an earlier indent as that level", () => {
+    const lines = (pad1, pad2) => ["State {expectations}", "For each {expectation}:", `${pad1}Run through {expectation} and identify {issues}`, `${pad1}For each {issue}:`, `${pad2}Fix it`, "Wrap up"].join("\n");
+    for (const [a, b] of [[" ", "   "], ["    ", "        "], ["\t", "\t\t"], [" ", "  "]]) {
+      const r = readNotation(lines(a, b));
+      expect(r.problems).toEqual([]);
+      expect(r.lines.map((l) => l.level)).toEqual([0, 0, 1, 1, 2, 0]);
+    }
+  });
+
   it("flags a loop with no list above it, and keeps it from being saved", () => {
     const r = readNotation("For every banana:\n  Peel it");
     expect(r.blocking).toBe(true);
@@ -88,6 +103,29 @@ describe("reading lines", () => {
     const r = readNotation("Compare {pros} and {cons}");
     expect(r.tree[0]).toMatchObject({ words: "Compare pros and {cons}", gives: "pros" });
     expect(r.problems[0]).toMatchObject({ blocking: false });
+  });
+
+  it("reads what the routine takes from a first Takes line: in scope from the top, used, never written", () => {
+    const r = readNotation("Takes {aim}\nList the questions {aim} raises → {questions}\nName the one {aim} most depends on → {key question}");
+    expect(r.problems).toEqual([]);
+    expect(r.takes).toEqual(["aim"]);
+    expect(r.tree).toEqual([
+      { kind: "step", line: "List the questions {aim} raises → {questions}", words: "List the questions {aim} raises", gives: "questions" },
+      { kind: "step", line: "Name the one {aim} most depends on → {key question}", words: "Name the one {aim} most depends on", gives: "key question" },
+    ]);
+    expect(r.lines[0]).toMatchObject({ kind: "takes", parts: [{ text: "Takes ", kind: "text" }, { text: "aim", kind: "declared" }] });
+    expect(r.lines[1].parts.find((p) => p.text === "aim").kind).toBe("used");
+    expect(readNotation("Takes {aim} and {question}\nWrite {notes} on {aim} and {question}").takes).toEqual(["aim", "question"]);
+    expect(readNotation("Takes {aim}, {question} and {criterion}\nWrite {notes}").takes).toEqual(["aim", "question", "criterion"]);
+    // Nothing taken: none. What it takes is never what it gives by default.
+    expect(readNotation(BOOK).takes).toEqual([]);
+    expect(readNotation("Takes {aim}").gives).toBe("");
+    expect(readNotation("Takes {aim}\nUse {aim}").gives).toBe("");
+  });
+
+  it("flags a Takes line that is not the first, or names nothing", () => {
+    expect(readNotation("Pick a {book}\nTakes {aim}").problems[0]).toMatchObject({ blocking: true, text: expect.stringMatching(/first line/) });
+    expect(readNotation("Takes\nPick a {book}").blocking).toBe(true);
   });
 
   it("takes what it gives from a Gives line, or an arrow", () => {
@@ -114,7 +152,7 @@ describe("reading lines where values are already in hand (Focus's Break down)", 
   });
 });
 
-describe("routines written inside the lines, and lines that run one (Revision 102)", () => {
+describe("routines written inside the lines, and lines that run one (Revision 106)", () => {
   const LINES = "To test a {feature}:\n  Open {feature}\n  Note the {result}\nList the {tests}\nFor every test:\n  Test the {test}\nSum up the {results} into a {verdict}";
 
   it("a “To …:” block is a routine of the lines; a line saying its words runs it, handed its value", () => {
@@ -187,6 +225,15 @@ describe("writing lines into a routine", () => {
     expect(shape(back.data, id)).toEqual([["Pick a book", "book"]]);
   });
 
+  it("declares what a Takes line names as what the routine takes", () => {
+    const { data, id, apply } = world();
+    const w = writeNotation(data, id, readNotation("Takes {aim}\nList the questions {aim} raises → {questions}"), apply);
+    expect(w.ok).toBe(true);
+    expect(readRoutine(w.data, id).sig).toEqual({ takes: ["aim"], gives: ["questions"] });
+    expect(readRoutine(w.data, id).items[0].text).toBe("List the questions {aim} raises");
+    expect(printNotation(w.data, id, w.said).text).toBe("Takes {aim}\nList the questions {aim} raises → {questions}");
+  });
+
   it("writes nothing while a problem blocks it", () => {
     const { data, id, apply } = world();
     expect(writeNotation(data, id, readNotation("For every banana:\n  Peel it"), apply)).toMatchObject({ ok: false, data });
@@ -206,6 +253,21 @@ describe("printing a routine", () => {
     step("Choose one", "pick");
     step("Read {pick}");
     expect(printNotation(d, id).text).toBe("List the {chapters}\nChoose one → {pick}\nRead {pick}");
+  });
+
+  it("prints what the routine takes as a first Takes line, so a library routine reads with no problems and keeps its input", () => {
+    const lib = library().data;
+    const p = printNotation(lib, "way-question");
+    expect(p.text.split("\n")[0]).toBe("Takes {aim}");
+    const read = readNotation(p.text);
+    expect(read.problems).toEqual([]);
+    expect(read.takes).toEqual(["aim"]);
+    // Saved from Lines, the routine still takes its aim (it was set to take nothing before).
+    const { apply } = world();
+    const w = writeNotation(lib, "way-question", read, apply);
+    expect(w.ok).toBe(true);
+    expect(readRoutine(w.data, "way-question").sig.takes).toEqual(["aim"]);
+    expect(printNotation(lib, "way-guess").text.split("\n")[0]).toBe("Takes {question}");
   });
 
   it("names what the lines can't say yet", () => {

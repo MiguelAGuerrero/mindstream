@@ -327,6 +327,10 @@ describe('moving keeps values in their round (rows 5, 6, 7, 8, 10)', () => {
     d = walk(d, id, 'stepIn', 'next');
     d = typed(d, id, 'pick', 'blue');
     expect(entries(d, id)).toEqual(['0:pick=blue@b2']);
+    // (Revision 103: back on the step broken down first; it already reads what its smaller step gave.)
+    d = walk(d, id, 'next');
+    expect(here(d, id)).toBe('b');
+    expect(seen(d, id, 'pick')).toBe('blue');
     d = walk(d, id, 'next');
     expect(here(d, id)).toBe('z');
     expect(seen(d, id, 'pick')).toBe('blue');
@@ -409,9 +413,10 @@ describe('rounds (row 9, ruling 3)', () => {
     let { d, id } = start(d0, 'R');
     d = walk(d, id, 'stepIn');
     d = typed(d, id, 'a', '1');
-    d = walk(d, id, 'next', 'stepIn');
+    // (Revision 103: Next after a step broken down's last smaller step lands back on it; Next again goes on.)
+    d = walk(d, id, 'next', 'next', 'stepIn');
     d = typed(d, id, 'b', '2');
-    d = walk(d, id, 'next');
+    d = walk(d, id, 'next', 'next');
     expect(seen(d, id, 'b')).toBe('2');
     d = walk(d, id, 'next');
     expect([here(d, id), run(d, id).frames[0].round]).toEqual(['b1', 2]);

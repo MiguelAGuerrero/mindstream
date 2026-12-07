@@ -1074,6 +1074,36 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 103: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
+  "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
+    await newFocus(page, "Paint the fence");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    for (const w of ["Sand it", "Paint it"]) {
+      await page.getByLabel("A smaller step").fill(w);
+      await page.getByLabel("A smaller step").press("Enter");
+    }
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    const button = page.locator(".srun-resolve");
+    await page.locator(".srun-focus", { hasText: "Sand it" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, button);
+    await page.locator(".srun-focus", { hasText: "Paint it" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/^\s*Next\s*$/.test(await button.first().innerText()), `the last smaller step says ${await button.first().innerText()}, not Next`);
+    await shot(page, "last-smaller-step");
+    await tap(page, button);
+    await page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }).waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "done-with-focus");
+    check((await page.locator('[aria-label="End run"]').count()) > 0, "the run ended on its last smaller step");
+    // Walked away and reloaded: still listed, and back on the focus with Done with it.
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Paint the fence/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await tap(page, page.locator(".home-loops__row", { hasText: "Paint the fence" }));
+    await tap(page, page.locator(".srun-resolve", { hasText: "Done with Paint the fence" }));
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /Paint the fence/.test(r)), "Done with the focus did not end the run");
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Break down written as a routine (Revision 100's lines in Focus): a For every in place, done, and one walked away from.
   "Break down written with a For every runs each item, and one walked away from leaves the step as it was": async (page) => {
     await page.goto(`${BASE}/focus`);
@@ -1108,7 +1138,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 102: a routine written inside the breakdown ("To test a {feature}:") and run each round by its words;
+  // Revision 104: a routine written inside the breakdown ("To test a {feature}:") and run each round by its words;
   // a kept routine offered as a line, and the list closed with nothing added; one walked away from halfway.
   "Break down with a routine written inside it runs that routine each round, and one left halfway leaves the step as it was": async (page) => {
     await newRoutine(page, "Pack for the trip", ["Passport", "Charger"]);
@@ -1155,6 +1185,20 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Queue 20261207-focus-expand-in-menu: Expand and Collapse sit in the card's corner, one tap each, not behind ⋯.
+  "the step card expands and collapses from its corner, and expanded the run can still be ended": async (page) => {
+    await newFocus(page, "Fix the gate");
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await page.getByRole("button", { name: "Collapse step" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".run-outline").count()), "the outline is still shown when expanded");
+    await tap(page, page.getByRole("button", { name: "Collapse step" }));
+    await page.locator(".run-outline").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Fix the gate/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked ThinkPad for steps stops waiting when its context is ended": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();
@@ -1162,6 +1206,17 @@ const FLOWS = {
     await field.fill("Plan the move");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Break down" }));
+    // (Queue 20261207-think-it-through-no-redirect: pressing a source keeps the box focused, so on a phone the keyboard
+    // does not close under the tap and move the button away: one tap goes to ThinkPad.)
+    for (const source of [".composer-sources__think", ".composer-sources__pick"]) {
+      const box = await page.locator(source).first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      const kept = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      check(kept === "A smaller step", `pressing ${source} took focus from the box (${kept})`);
+    }
     await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });
     await page.waitForTimeout(1200);
@@ -1202,6 +1257,82 @@ const FLOWS = {
 
   // Revision 94: a routine's log. Each finished run adds an entry of what the routine gives; an entry left halfway
   // is a run in Focus, ended from Home, and keeps what was given.
+  // Routines' Library view: the routines that ship with the app, previewed and copied. A preview backed out of (Close, a
+  // tap outside, a reload) copies nothing; Copy makes the routine the person's, with Undo; one already theirs offers
+  // Open yours. Nothing here is listed on Home.
+  "the library's routines are previewed and copied from Routines; a preview backed out of copies nothing": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    const lib = page.locator('section[aria-label="Library"]');
+    await tap(page, page.getByRole("button", { name: "Library", exact: true }));
+    await lib.waitFor({ state: "visible", timeout: 8000 });
+    check(/view=library/.test(page.url()), `the Library view is not in the address: ${page.url()}`);
+    const row = lib.locator(".sh-lib__row", { hasText: "Find the real question" });
+    const sheet = page.locator(".lib-sheet");
+    const mine = async () => {
+      await page.goto(`${BASE}/workflows`);
+      await page.locator('section[aria-label="Routines"]').waitFor({ state: "visible", timeout: 8000 });
+      return page.locator(".rt-lib__row", { hasText: "Find the real question" }).count();
+    };
+    // Backed out of: Close, then a tap outside, then a reload with it open. Nothing is copied.
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    check(/Name the one of/.test(await sheet.innerText()), `the preview does not show its steps: ${await sheet.innerText()}`);
+    check(!/[{}]/.test(await sheet.innerText()), `the preview shows braces: ${await sheet.innerText()}`);
+    await shot(page, "library-preview");
+    await tap(page, sheet.getByRole("button", { name: "Close" }));
+    await sheet.waitFor({ state: "hidden", timeout: 8000 });
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await page.touchscreen.tap(195, 60);
+    await sheet.waitFor({ state: "hidden", timeout: 8000 });
+    await tap(page, row);
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await page.reload();
+    await lib.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await sheet.count()) || !(await sheet.isVisible()), "the preview came back after a reload");
+    await goHome(page);
+    check(!(await pickUp(page)).length, `a preview left rows on Home: ${JSON.stringify(await pickUp(page))}`);
+    check(!(await mine()), "a preview backed out of copied the routine");
+    // Do the thing: Copy opens the copy, with Undo; Undo takes it back.
+    await page.goto(`${BASE}/workflows?view=library`);
+    await tap(page, row);
+    await tap(page, sheet.getByRole("button", { name: "Copy to my routines" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/id=/.test(page.url()), `Copy did not open the copy: ${page.url()}`);
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.waitForTimeout(400);
+    check(!(await mine()), "Undo did not take the copy back");
+    // Copied again and kept: its row says so, and offers Open yours instead of Copy.
+    await page.goto(`${BASE}/workflows?view=library`);
+    await tap(page, row);
+    await tap(page, sheet.getByRole("button", { name: "Copy to my routines" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(400);
+    check(await mine(), "the copy is not in Routines");
+    await page.goto(`${BASE}/workflows?view=library`);
+    check(/yours/.test(await row.innerText()), `the copied routine's row does not say it is yours: ${await row.innerText()}`);
+    await tap(page, row);
+    check(!(await sheet.getByRole("button", { name: "Copy to my routines" }).count()), "a routine already theirs offers Copy");
+    await tap(page, sheet.getByRole("button", { name: "Open yours" }));
+    await page.getByRole("heading", { name: "Find the real question" }).waitFor({ state: "visible", timeout: 8000 });
+    // No qualifiers on screen (Revision 98): its names ("question · sub") are said plainly, in Lines and in Steps.
+    check(!/·/.test(await page.locator("main").innerText()), `Lines shows a qualifier: ${await page.locator("main").innerText()}`);
+    // What it takes is its first line, and no line is flagged for using it.
+    const lines = page.locator('section[aria-label="Lines"]');
+    check(/^Takes aim/.test((await lines.innerText()).trim()), `Lines does not say what it takes: ${await lines.innerText()}`);
+    check(!(await lines.locator(".nl-problem-line").count()), `Lines flags a line: ${await lines.innerText()}`);
+    // Edit, then Cancel: nothing changes, nothing is left open.
+    await tap(page, page.getByRole("button", { name: "Edit", exact: true }));
+    await tap(page, page.getByRole("button", { name: "Cancel", exact: true }));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Steps", exact: true }));
+    await page.waitForTimeout(300);
+    // (Steps uses " · " between a row's notes; the qualified name itself must not show.)
+    check(!/question · sub/.test(await page.locator("main").innerText()), `Steps shows a qualifier: ${await page.locator("main").innerText()}`);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a routine's log gains an entry per finished run; an entry left halfway is a run ended from Home, and keeps what was given": async (page) => {
     await newRoutine(page, "What I noticed", []);
     const what = page.getByLabel("New step: what to do");
