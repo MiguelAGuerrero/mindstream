@@ -45,7 +45,7 @@ function exportPad() {
   <component
     :is="props.compact ? 'div' : VAppBar"
     v-bind="props.compact ? {} : { flat: true, color: 'background', elevation: 0, height: smAndDown ? 44 : 52 }"
-    :class="props.compact ? 'thinkpad-appbar--compact' : undefined"
+    :class="props.compact ? 'thinkpad-appbar--compact' : 'ms-topbar'"
   >
     <!-- Phones: one thin bar. Home, the page's own actions (moved in from the
          page, see ThinkPadPanel), and New / Open / Export under a menu. -->

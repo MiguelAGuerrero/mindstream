@@ -51,7 +51,7 @@ function goHome() {
 
 <template>
   <v-app>
-    <v-app-bar class="ms-appbar" color="background" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
+    <v-app-bar class="ms-appbar" :class="{ 'ms-topbar': showAppBar }" color="background" :height="smAndDown ? 52 : 68" :model-value="showAppBar">
       <div class="ms-appbar-content">
         <div class="app-icon">
           <v-btn icon="mdi-brain" variant="text" title="Home" aria-label="Home" @click="goHome" />

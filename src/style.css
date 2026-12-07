@@ -177,6 +177,15 @@ html[data-swipe="back"]::view-transition-new(root) { animation-name: ms-swipe-fr
 @keyframes ms-swipe-to-right { to { transform: translateX(100%); } }
 @keyframes ms-swipe-from-left { from { transform: translateX(-100%); } }
 
+/* The top bar stays still while the content swipes under it: it is its own
+   layer in the transition, and changes from one bar to the next at once.
+   Only a bar on screen carries the name (App.vue, ThinkPadAppBar.vue); a
+   hidden one sits off the top and would otherwise slide. */
+.ms-topbar { view-transition-name: ms-topbar; }
+::view-transition-group(ms-topbar),
+::view-transition-new(ms-topbar) { animation: none; }
+::view-transition-old(ms-topbar) { display: none; }
+
 /* The page area takes its new top space at once when the bar comes or goes,
    instead of sliding down while the page swipes. */
 .v-main { transition: none !important; }
