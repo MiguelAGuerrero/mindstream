@@ -57,6 +57,8 @@ const props = defineProps({
   selecting: { type: Object, default: null },
   /** Syntheses of this level not yet in its text (Reflect), shown where they will land. */
   pendingSyntheses: { type: Array, default: () => [] },
+  /** Connections in this level's text (connectionsOf): [{ ideaId, picks }]; their marks are drawn in place. */
+  connections: { type: Array, default: () => [] },
   /** The synthesis whose idea is being written here (its thread id), or null. */
   composing: { type: String, default: null },
   /** Which pad this panel edits — null = root document, a frame id = that sub-pad.
@@ -375,7 +377,7 @@ function measureLines(el) {
     // non-editable while reflecting, so only widgets below it count.
     acceptNode: (n) => {
       if (!n.textContent.trim()) return NodeFilter.FILTER_REJECT;
-      if (n.parentElement?.closest(".thinkpad-staged-preview")) return NodeFilter.FILTER_ACCEPT;
+      if (n.parentElement?.closest(".thinkpad-staged-preview, .thinkpad-link__picks")) return NodeFilter.FILTER_ACCEPT;
       const widget = n.parentElement?.closest('[contenteditable="false"], button');
       return widget && widget !== root && root.contains(widget) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     },
@@ -474,6 +476,8 @@ watch(paged, (on) => {
   nextTick(measurePages);
 });
 watch(() => props.thinkPad?.text, () => nextTick(measurePages));
+// What a connection ties, opened or folded under it, changes how much each page holds.
+watch(openIdeas, () => nextTick(measurePages));
 let pageResize = null;
 onMounted(() => {
   const el = scrollRef.value;
@@ -796,9 +800,9 @@ const openInserts = computed(() => {
     .filter(Boolean);
 });
 
-watch([() => props.selecting, () => (props.reflectMode ? props.pendingSyntheses : []), () => props.composing, openIdeas, editor, openInserts],
-  ([select, pending, composing, open, ed, inserts]) => {
-    ed?.commands.setInPlace({ select, pending, composing, open, inserts });
+watch([() => props.selecting, () => (props.reflectMode ? props.pendingSyntheses : []), () => props.composing, openIdeas, editor, openInserts, () => props.connections],
+  ([select, pending, composing, open, ed, inserts, links]) => {
+    ed?.commands.setInPlace({ select, pending, composing, open, inserts, links });
   }, { immediate: true, deep: true });
 
 // Seed currentNodes once the editor is ready (useEditor resolves asynchronously).
@@ -2749,6 +2753,32 @@ defineExpose({ flushText, dismissSelection });
 .thinkpad-editor :deep(.thinkpad-synth--staged .thinkpad-synth__pick) { display: block; -webkit-line-clamp: none; }
 .thinkpad-editor :deep(.thinkpad-synth__under) { opacity: 0.7; font-size: 0.85em; }
 .thinkpad-editor :deep(.thinkpad-synth__idea) { margin: 0; }
+/* Connections (queue 20261206-connect-as-insertion): a ↔ mark on every paragraph a connection ties;
+   the connection's own paragraph opens with "↔ N", which shows them as they read when linked. */
+.thinkpad-editor :deep(p.thinkpad-linked)::before {
+  /* (At the line's start, not hanging in the margin: the text area clips anything left of it.) */
+  content: "↔";
+  margin-right: 0.4em;
+  color: rgb(var(--v-theme-primary));
+  opacity: 0.8;
+  font-size: 0.8em;
+  pointer-events: none;
+}
+.thinkpad-editor :deep(.thinkpad-link) { display: inline; }
+.thinkpad-editor :deep(.thinkpad-link__count) {
+  min-height: 28px;
+  min-width: 40px;
+  margin-right: 6px;
+  padding: 0 8px;
+  border: 1px solid rgba(var(--v-theme-primary), 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--v-theme-primary));
+  font-size: 0.8em;
+  cursor: pointer;
+}
+.thinkpad-editor :deep(.thinkpad-link__count--open) { background: rgba(var(--v-theme-primary), 0.08); }
+.thinkpad-editor :deep(.thinkpad-link__picks) { display: block; margin: 6px 0 8px; }
 .thinkpad-editor :deep(.thinkpad-synth__foot) { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
 .thinkpad-editor :deep(.thinkpad-synth__note) { flex: 1 1 auto; font-size: 0.75rem; opacity: 0.65; }
 .thinkpad-editor :deep(.thinkpad-synth__action) {

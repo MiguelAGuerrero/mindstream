@@ -55,7 +55,7 @@ export function stepsInto(data, seq, item, steps, env) {
 }
 
 /**
- * The person's kept routines as lines can run them (Revision 106): `[{ id, words, takes, gives }]`, each by its name,
+ * The person's kept routines as lines can run them (Revision 107): `[{ id, words, takes, gives }]`, each by its name,
  * what it takes and gives from its signature.
  */
 export function keptForLines(data) {
@@ -72,7 +72,7 @@ export function linesHaveShape(read) {
 }
 
 /**
- * The routines the lines write ("To test a {feature}:" blocks, Revision 106) made, each a routine of its own kept only
+ * The routines the lines write ("To test a {feature}:" blocks, Revision 107) made, each a routine of its own kept only
  * inside `owner` (`ownedBy`, and `local`: never listed in Routines or on Home), and the calls in `tree` pointed at
  * them. Answers { data, tree } (the tree with each call's `routine` set), or a refusal.
  */

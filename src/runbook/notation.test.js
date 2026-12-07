@@ -152,7 +152,7 @@ describe("reading lines where values are already in hand (Focus's Break down)", 
   });
 });
 
-describe("routines written inside the lines, and lines that run one (Revision 106)", () => {
+describe("routines written inside the lines, and lines that run one (Revision 107)", () => {
   const LINES = "To test a {feature}:\n  Open {feature}\n  Note the {result}\nList the {tests}\nFor every test:\n  Test the {test}\nSum up the {results} into a {verdict}";
 
   it("a “To …:” block is a routine of the lines; a line saying its words runs it, handed its value", () => {

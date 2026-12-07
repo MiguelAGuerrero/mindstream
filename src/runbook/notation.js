@@ -65,7 +65,7 @@ const GIVES = /^gives\s+(?:the\s+|my\s+)?(.+?)\s*\.?\s*$/i;
 const TAKES = /^takes(?:\s+(\{[^{}]+\}(?:\s*(?:,|and)\s*\{[^{}]+\})*))?\s*\.?\s*$/i;
 const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
-// "To test a {feature}:": a routine written inside the lines (Revision 106), run where a line says its words.
+// "To test a {feature}:": a routine written inside the lines (Revision 107), run where a line says its words.
 const DEF = /^to\s+(.+?)\s*:\s*$/i;
 const ARTICLES = new Set(["a", "an", "the", "my", "its", "their", "your", "this", "that"]);
 /** The names in braces in some words, in order. */

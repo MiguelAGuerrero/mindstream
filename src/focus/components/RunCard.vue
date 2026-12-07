@@ -40,7 +40,7 @@ const props = defineProps({
   decomposing: { type: Boolean, default: false },
   /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
-  /** The person's kept routines a line can run (Revision 106): [{ id, words, takes, gives }]. */
+  /** The person's kept routines a line can run (Revision 107): [{ id, words, takes, gives }]. */
   kept: { type: Array, default: () => [] },
   /** Where else steps can come from while decomposing: { pick, think }. */
   stepSources: { type: Object, default: () => ({ pick: false, think: false }) },
@@ -148,7 +148,7 @@ function removePart(i) {
   level.value = last ? last.level + (isLoop(last.text, last.level) ? 1 : 0) : 0;
 }
 
-// A kept routine as a line (Revision 106): its words, with what it takes braced where they name it, put in the box to
+// A kept routine as a line (Revision 107): its words, with what it takes braced where they name it, put in the box to
 // finish (the value it is handed is the person's to say). Closing the list adds nothing.
 const picking = ref(false);
 const findRoutine = ref("");
@@ -446,7 +446,7 @@ function submitParts() {
 .srun-v--declared { color: rgb(var(--v-theme-primary)); border: 1px solid rgb(var(--v-theme-primary)); }
 .srun-v--used { border: 1px solid rgba(var(--v-theme-on-surface), 0.45); border-radius: 999px; padding: 0 7px; }
 .srun-v--problem { color: rgb(var(--v-theme-warning)); border: 1px dashed rgb(var(--v-theme-warning)); }
-/* A line that runs a routine (Revision 106): its words in the accent, underlined, no box. */
+/* A line that runs a routine (Revision 107): its words in the accent, underlined, no box. */
 .srun-v--call { color: rgb(var(--v-theme-primary)); border-radius: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .srun-kept { display: grid; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
 .srun-kept__head { display: flex; align-items: center; justify-content: space-between; }

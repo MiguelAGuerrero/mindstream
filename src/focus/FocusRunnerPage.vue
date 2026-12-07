@@ -175,7 +175,7 @@ function confirmComposer() {
 // Decompose opens in the card (Revision 56); the lines typed there become the step's own steps.
 const decomposing = ref(false);
 watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
-/** The person's kept routines, as a line of a breakdown can run them (Revision 106). */
+/** The person's kept routines, as a line of a breakdown can run them (Revision 107). */
 const keptRoutines = computed(() => (decomposing.value ? keptForLines(rb.data) : []));
 // Lines with a shape ("For every test:" with lines under it, a {value} written at a step) are a routine written in
 // place (Revision 100's lines); plain lines stay plain steps, list markers and all.

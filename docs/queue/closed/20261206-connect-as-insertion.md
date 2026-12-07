@@ -1,13 +1,13 @@
 ---
 title: There is no way to make a connection; add Connect, which inserts a paragraph without moving what it ties together
 kind: improvement
-status: inbox
+status: done
 captured: 2026-12-06
 where: ThinkPad, Reflect, phone
-size:
+size: m
 until:
-investigated_at:
-files: []
+investigated_at: 98b0b59
+files: [src/thinkpad/domain/thinkPadModel.js, src/thinkpad/domain/padPersistenceMapper.js, src/thinkpad/store/padStore.js, src/thinkpad/ThinkPadPage.vue, src/thinkpad/components/ThinkPadPanel.vue, src/thinkpad/components/SelectionBar.vue, src/thinkpad/editor/thinkPadInPlaceExtension.js]
 ---
 
 ## Saw
@@ -36,8 +36,11 @@ May be a product decision (a new action in Reflect); triage decides whether to p
 Select three paragraphs with Connect, write a line, Insert: one new paragraph appears after the first pick, the picks are unmoved, ↔ 3 lists them; Undo removes it. Then start Connect, select, write a few words, back out with ✕ or Cancel, and check Home.
 
 ## Findings
+- Verified: Synthesize's in-place flow (ThinkPadPage selectMode → padStore.startSynthesis → composer widget → insertSynthesis stages it for the next draft) and the reveal's "annotate" write-back (spliceStepIntoPad inserts after the anchor, keeping it) together are Connect: a synthesis thread anchored on the first pick, written back as a new paragraph.
+- Miguel 2026-12-07: the operation is chosen after selecting.
 
 ## Log
 - 2026-12-06 captured
 - 2026-12-06 entry answered: aggregate operations share Synthesize's selection view
 - 2026-12-06 answered: waiting results can't be picked; picks get a ↔ margin mark
+- 2026-12-07 done (Revision 106): Select → Next → Connect or Synthesize; connection kept as `doc.connections`; ↔ marks

@@ -103,6 +103,7 @@ function normalizeThinkPadAnnotation(value, { now } = {}) {
     ...(insert ? { insert: true } : {}),
     ...(value.lost === true ? { lost: true } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
+    ...(value.synthesis === true && value.connect === true ? { connect: true } : {}),
     // The paragraphs a synthesis was opened on (Revision 80); older ones covered the whole draft.
     ...(value.synthesis === true && normalizePicks(value.picks) ? { picks: normalizePicks(value.picks) } : {}),
     ...(typeof value.originalText === "string" ? { originalText: value.originalText } : {}),
@@ -275,7 +276,19 @@ function normalizeDoc(value, { now } = {}) {
       : [],
     // An idea's evidence (Revision 81): { ideaId: [ideaIds] }. Saved before, a doc has none.
     ...(normalizeGroups(value.groups) ? { groups: normalizeGroups(value.groups) } : {}),
+    // A connection's paragraph → the picks as they read when linked (queue 20261206-connect-as-insertion).
+    ...(normalizeConnections(value.connections) ? { connections: normalizeConnections(value.connections) } : {}),
   };
+}
+
+function normalizeConnections(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out = {};
+  for (const [id, list] of Object.entries(value)) {
+    const picks = Array.isArray(list) ? list.filter((p) => p && typeof p.text === "string").map((p) => ({ ideaId: typeof p.ideaId === "string" ? p.ideaId : null, text: p.text })) : [];
+    if (id && picks.length) out[id] = picks;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function normalizeGroups(value) {
@@ -352,6 +365,7 @@ function normalizeThread(value, { now } = {}) {
     // The move a thread was opened with, and whether it is a synthesis (Revision 22).
     ...(typeof value.move === "string" && value.move ? { move: value.move } : {}),
     ...(value.synthesis === true ? { synthesis: true } : {}),
+    ...(value.synthesis === true && value.connect === true ? { connect: true } : {}),
     // The thesis being written on a synthesis board (Revision 56).
     ...(value.synthesis === true && typeof value.thesisDraft === "string" && value.thesisDraft ? { thesisDraft: value.thesisDraft } : {}),
     // The routine a thread is running and the view it shows through (Revision 79). A thread saved before has neither.
