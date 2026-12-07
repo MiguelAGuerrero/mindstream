@@ -1,5 +1,5 @@
 ---
-title: Focus step card's collapse, expand and highlighting are hidden behind a menu
+title: Focus step card's collapse and expand are hidden behind a menu
 kind: improvement
 status: inbox
 captured: 2026-12-07
@@ -13,10 +13,10 @@ files: []
 ## Saw
 "Another UX concern is that the collapse, expansion, and highlighting of the test runner prompt are hidden behind a context window, when normally that's something accessible in the corner of the screen."
 
-(At capture, Expand/Collapse was found in the card's ⋯ "More for this step" menu, `src/focus/components/RunCard.vue`. What "highlighting" refers to is not confirmed yet.)
+(At capture, Expand/Collapse was found in the card's ⋯ "More for this step" menu, `src/focus/components/RunCard.vue`.)
 
 ## Expected
-Expand/collapse (and highlighting) reachable directly in a corner of the card, not behind the ⋯ menu.
+Expand/collapse reachable directly in a corner of the card, not behind the ⋯ menu.
 
 ## Steps (phone)
 1. Focus, start a focus.
@@ -27,4 +27,5 @@ Expand/collapse (and highlighting) reachable directly in a corner of the card, n
 ## Findings
 
 ## Log
-- 2026-12-07 captured (said during the Revision 102 Done-button work); "highlighting" needs an answer
+- 2026-12-07 captured (said during the Revision 102 Done-button work)
+- 2026-12-07 Miguel: ignore "highlighting"; only expand/collapse is in scope
