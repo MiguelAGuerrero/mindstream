@@ -1135,6 +1135,20 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Queue 20261207-focus-expand-in-menu: Expand and Collapse sit in the card's corner, one tap each, not behind ⋯.
+  "the step card expands and collapses from its corner, and expanded the run can still be ended": async (page) => {
+    await newFocus(page, "Fix the gate");
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await page.getByRole("button", { name: "Collapse step" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".run-outline").count()), "the outline is still shown when expanded");
+    await tap(page, page.getByRole("button", { name: "Collapse step" }));
+    await page.locator(".run-outline").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Expand step" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Fix the gate/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked ThinkPad for steps stops waiting when its context is ended": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();

@@ -1,7 +1,7 @@
 ---
 title: Focus step card's collapse and expand are hidden behind a menu
 kind: improvement
-status: investigated
+status: done
 captured: 2026-12-07
 where: Focus, the run card (phone)
 size: s
@@ -34,3 +34,4 @@ In Focus, the step card has an Expand icon in its corner (no ⋯ needed); tappin
 - 2026-12-07 captured (said during the Revision 102 Done-button work)
 - 2026-12-07 Miguel: ignore "highlighting"; only expand/collapse is in scope
 - 2026-12-07 investigated
+- 2026-12-07 done: Expand step in the inline card's top-right corner; Collapse step in the expanded card's top row; both removed from ⋯; e2e flow added

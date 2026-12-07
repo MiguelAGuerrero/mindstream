@@ -151,11 +151,14 @@ function submitParts() {
 
 <template>
   <div class="srun-wrap">
-    <v-card class="srun-note" rounded="lg">
+    <v-card class="srun-note" :class="{ 'srun-note--inline': inline }" rounded="lg">
+      <!-- Expand / Collapse: in the card's corner, one tap, not behind ⋯ (queue 20261207-focus-expand-in-menu). -->
+      <v-btn v-if="inline" class="srun-expand" icon="mdi-arrow-expand" size="small" variant="text" aria-label="Expand step" title="Expand: this step alone" @click="emit('toggle-expand')" />
       <!-- trail + level controls -->
       <div v-if="!inline" class="srun-top">
         <div v-if="!inline" class="srun-trail" :title="c.trail">{{ c.trail }}</div>
         <v-spacer />
+        <v-btn v-if="expanded" icon="mdi-arrow-collapse" size="small" variant="text" aria-label="Collapse step" title="Collapse: back to the outline" @click="emit('toggle-expand')" />
         <v-btn icon="mdi-pause-circle-outline" size="small" variant="text" aria-label="Pause" title="Pause (it stays on the queue)" @click="emit('pause')" />
         <v-menu location="bottom end" offset="4">
           <template #activator="{ props: moreProps }">
@@ -165,7 +168,6 @@ function submitParts() {
             <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
             <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
             <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
-            <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
           </v-list>
         </v-menu>
         <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
@@ -323,7 +325,6 @@ function submitParts() {
               <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
               <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
               <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
-              <v-list-item :prepend-icon="expanded ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" :title="expanded ? 'Collapse' : 'Expand'" @click="emit('toggle-expand')" />
             </v-list>
           </v-menu>
       </div>
@@ -423,6 +424,11 @@ function submitParts() {
      outlined default; nothing raised, no coloured cap. */
 }
 
+
+.srun-note--inline { position: relative; }
+.srun-expand { position: absolute; top: 0.5rem; right: 0.5rem; }
+/* The step's words keep clear of the corner button. */
+.srun-note--inline .srun-focus { padding-right: 2rem; }
 
 .srun-top {
   display: flex;
