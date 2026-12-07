@@ -1974,7 +1974,8 @@ const FLOWS = {
     check((await pickUp(page)).some((r) => /Editing: 3 unsaved changes/.test(r)), "the draft did not survive a reload");
     // It opens where it is edited, with its Cancel there too.
     await tap(page, page.locator(".home-loops__row", { hasText: "Edit the photos" }));
-    await page.locator(".rt-row", { hasText: "For each photo in photos" }).waitFor({ state: "visible", timeout: 8000 });
+    // (Revision 100: it reopens as lines, the For each read as its loop.)
+    await page.locator(".nl-line", { hasText: "For every photo" }).waitFor({ state: "visible", timeout: 8000 });
     check(await page.getByRole("button", { name: "Cancel" }).count(), "no Cancel where the draft opens");
     await goHome(page);
     await tap(page, page.getByRole("button", { name: "Cancel edit" }));

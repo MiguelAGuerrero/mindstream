@@ -157,6 +157,14 @@ describe("printing a routine", () => {
     expect(printNotation(d, id).cannot).toEqual(["a wait"]);
   });
 
+  it("leaves a choice between options to Steps", () => {
+    const { data, id, apply } = world();
+    let d = apply(data, id, { kind: "addStep", text: "Choose how" }).data;
+    const item = readRoutine(d, id).items[0].id;
+    d = { ...d, routines: { ...d.routines, [id]: { ...d.routines[id], items: d.routines[id].items.map((i) => (i.id === item ? { ...i, expects: "decide", options: ["A", "B"] } : i)) } } };
+    expect(printNotation(d, id).cannot).toEqual(["a choice between options"]);
+  });
+
   it("reads every shipped routine it can print back as the same steps", () => {
     const lib = library().data;
     let checked = 0;

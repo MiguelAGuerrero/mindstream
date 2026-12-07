@@ -261,7 +261,7 @@ function stepLine(words, out) {
 const loopLine = (each) => (pluralsOf(each.item).includes(nameKey(each.list)) ? `For every ${each.item}:` : `For each ${each.item} in {${each.list}}:`);
 
 /** What the lines can't say yet, by kind, in the words the editor uses. */
-const KIND = { wait: "a wait", call: "another routine run as a step", any: "an In any order block", broken: "a step broken down", own: "a For each over a list of its own", repeat: "a Repeat" };
+const KIND = { choice: "a choice between options", wait: "a wait", call: "another routine run as a step", any: "an In any order block", broken: "a step broken down", own: "a For each over a list of its own", repeat: "a Repeat" };
 
 /**
  * The routine as lines. `said`: sentences kept for items not saved yet (the draft's, by item id). Answers `{ text,
@@ -281,6 +281,7 @@ export function printNotation(data, routineId, said = {}) {
       const kept = own(said, i.id) ?? raw.said;
       if (isStep(i) && !raw.slot) {
         const o = outOf(i);
+        if (raw.expects === "decide" || raw.expects === "call") cannot.add(KIND.choice);
         const same = kept && typeof kept.line === "string" && kept.words === i.text && (kept.out ?? "") === (o ?? "");
         out.push(pad + (same ? kept.line : stepLine(i.text, o)));
       } else if (isRef(i)) {
