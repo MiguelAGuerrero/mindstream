@@ -1,0 +1,64 @@
+// ---------------------------------------------------------------------------
+// The lines editor's view of the text as typed (roadmap Revision 100): where
+// each name stands and how it is read (written here, used, a problem), which
+// lines have a problem, and what Enter writes. Pure, read from readNotation,
+// so the editor marks exactly what Save would write.
+// ---------------------------------------------------------------------------
+import { readNotation } from "./notation";
+
+const tidy = (s) => String(s ?? "").trim().replace(/\s+/g, " ");
+
+/**
+ * The marks over the text as typed: `{ marks: [{ from, to, kind }], problems: [{ line, text, blocking }] }`, `kind`
+ * "declared" | "used" | "problem", offsets into `text` (a name in braces is marked with its braces), `line` 0-based.
+ * `options` are readNotation's.
+ */
+export function marksOf(text, options) {
+  const src = String(text ?? "").replace(/\r\n?/g, "\n");
+  const read = readNotation(src, options);
+  const starts = [0];
+  for (let i = 0; i < src.length; i++) if (src[i] === "\n") starts.push(i + 1);
+  const marks = [];
+  for (const line of read.lines) {
+    const from = starts[line.n];
+    const raw = src.slice(from, line.n + 1 < starts.length ? starts[line.n + 1] - 1 : src.length);
+    let cursor = 0;
+    for (const p of line.parts) {
+      if (p.kind === "text") continue;
+      const want = p.kind === "problem" && p.text === "{}" ? "" : tidy(p.text).toLowerCase();
+      // The next name in braces that says it, else the word itself (a loop's "For every chunk:").
+      const braces = /\{[^{}]*\}/g;
+      braces.lastIndex = cursor;
+      let hit = null;
+      for (let m = braces.exec(raw); m; m = braces.exec(raw)) {
+        if (tidy(m[0].slice(1, -1)).toLowerCase() === want) {
+          hit = [m.index, m.index + m[0].length];
+          break;
+        }
+      }
+      if (!hit && want) {
+        const k = raw.toLowerCase().indexOf(want, cursor);
+        if (k >= 0) hit = [k, k + want.length];
+      }
+      if (!hit) continue;
+      marks.push({ from: from + hit[0], to: from + hit[1], kind: p.kind });
+      cursor = hit[1];
+    }
+  }
+  return { marks, problems: read.problems.map((p) => ({ line: p.n, text: p.text, blocking: p.blocking })) };
+}
+
+/** Whether a line, alone, is a loop line ("For every chunk:"). */
+const isLoopLine = (line) => readNotation(`${line.trim()}\n  x`).lines[0]?.kind === "each";
+
+/** What Enter writes at `pos`: a new line at the same indent, one level in after a loop line ended there. */
+export function newLineAt(text, pos) {
+  const v = String(text ?? "");
+  const start = v.lastIndexOf("\n", pos - 1) + 1;
+  const endAt = v.indexOf("\n", pos);
+  const line = v.slice(start, endAt < 0 ? v.length : endAt);
+  const lead = /^[ \t]*/.exec(line)[0];
+  const before = v.slice(start, pos);
+  const deeper = before.trim() && !v.slice(pos, endAt < 0 ? v.length : endAt).trim() && isLoopLine(before);
+  return `\n${lead.slice(0, Math.min(lead.length, before.length))}${deeper ? "  " : ""}`;
+}

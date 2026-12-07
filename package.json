@@ -12,6 +12,10 @@
     "typecheck:engine": "tsc -p tsconfig.engine.json"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@mdi/font": "^7.4.47",
     "@tiptap/core": "^3.25.0",
     "@tiptap/extension-document": "^3.25.0",

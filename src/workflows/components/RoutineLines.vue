@@ -3,13 +3,15 @@
 // braces where it is first written, indented lines under "For every …:". Read,
 // it shows each line with its values marked (written here: outlined in the
 // accent; used: a plain outline; a problem: dashed). In Edit, the lines are
-// typed in one box, with Indent and Outdent for the line the cursor is on and
-// the lines read back beneath as they are typed; what each name of the
+// typed in a text editor (LinesEditor: line numbers, Tab to indent, names
+// coloured as read), with Indent and Outdent for the lines the cursor is on
+// and the lines read back beneath as they are typed; what each name of the
 // cursor's line is read as is said under it. The text is kept in the draft as
 // it is typed (keepLines); Save writes it (src/runbook/notation.js).
-import { computed, nextTick, ref, watch } from "vue";
-import { indentLines, readNotation } from "../../runbook/notation";
+import { computed, ref, watch } from "vue";
+import { readNotation } from "../../runbook/notation";
 import { sayQualified } from "../../runbook/editorWords";
+import LinesEditor from "./LinesEditor.vue";
 
 const props = defineProps({
   text: { type: String, default: "" },
@@ -25,7 +27,7 @@ let touched = false;
 watch(
   () => props.text,
   (t) => {
-    if (t !== typed.value && (!touched || document.activeElement !== textarea())) typed.value = t;
+    if (t !== typed.value && (!touched || !box.value?.$el?.contains(document.activeElement))) typed.value = t;
   },
 );
 const shown = computed(() => (props.editing ? typed.value : props.text));
@@ -48,32 +50,15 @@ const rows = computed(() =>
   ),
 );
 
-function textarea() {
-  return box.value?.$el?.querySelector("textarea") ?? null;
-}
 function onInput(v) {
+  if (v === typed.value) return;
   touched = true;
   typed.value = v;
   emit("input", v);
-  whereAmI();
-}
-function whereAmI() {
-  const t = textarea();
-  if (!t) return;
-  caretLine.value = t.value.slice(0, t.selectionStart).split("\n").length - 1;
 }
 
 /** Indent (by = 1) or outdent (by = -1) every line the selection touches, snapped to two spaces a level. */
-async function shift(by) {
-  const t = textarea();
-  if (!t) return;
-  const { text: out, caret, end } = indentLines(typed.value, t.selectionStart, t.selectionEnd, by);
-  if (out === typed.value) return;
-  onInput(out);
-  await nextTick();
-  t.focus();
-  t.setSelectionRange(caret, end);
-}
+const shift = (by) => box.value?.shift(by);
 
 const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:\n  Write its {main idea}\nJoin the {main ideas} into {notes}";
 </script>
@@ -86,23 +71,14 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
     </div>
 
     <template v-if="editing && !cannot.length">
-      <v-textarea
+      <LinesEditor
         ref="box"
         :model-value="typed"
-        variant="outlined"
-        auto-grow
-        rows="5"
-        hide-details
         :placeholder="PLACEHOLDER"
-        autocapitalize="sentences"
-        spellcheck="true"
-        aria-label="The steps, one a line"
-        class="nl-box"
+        label="The steps, one a line"
         :autofocus="!typed"
         @update:model-value="onInput"
-        @click="whereAmI"
-        @keyup="whereAmI"
-        @focus="whereAmI"
+        @caret="(n) => (caretLine = n)"
       />
       <div class="nl-bar" role="toolbar" aria-label="Indent">
         <v-btn variant="outlined" prepend-icon="mdi-format-indent-decrease" @mousedown.prevent @click="shift(-1)">Outdent</v-btn>
@@ -141,11 +117,6 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
   gap: 8px;
   font-size: 0.875rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-.nl-box :deep(textarea) {
-  font-size: 1rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
 }
 .nl-bar {
   display: flex;

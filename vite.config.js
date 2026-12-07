@@ -46,6 +46,11 @@ export default defineConfig({
       },
     }),
   ],
+  // The routine lines editor (CodeMirror) is only reached through a lazy page; bundled up front, a cold dev
+  // server (the browser check, CI) does not reload the page halfway through when it first finds it.
+  optimizeDeps: {
+    include: ['@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language'],
+  },
   server: {
     host: true, // listen on 0.0.0.0 so devices on your LAN can connect
     // 5273 instead of Vite's default 5173: on this machine other projects squat

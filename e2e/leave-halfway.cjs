@@ -151,17 +151,21 @@ const FLOWS = {
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
     const box = page.getByLabel("The steps, one a line");
     await box.waitFor({ state: "visible", timeout: 8000 });
+    // The box is a text editor (CodeMirror): its lines are read as typed.
+    const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
     await box.fill(["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "Write its {main idea}", "Join the {main ideas} into {notes}"].join("\n"));
-    // The fourth line indented by the bar, the cursor on it.
-    await box.evaluate((t) => {
-      const at = t.value.indexOf("Write its");
-      t.focus();
-      t.setSelectionRange(at + 2, at + 2);
-    });
+    // The fourth line indented by the bar, after a tap on it.
+    await tap(page, box.locator(".cm-line", { hasText: "Write its" }));
     await tap(page, page.getByRole("button", { name: "Indent" }));
-    check((await box.inputValue()).includes("\n  Write its {main idea}"), "Indent did not indent the line the cursor is on");
+    check((await typed()).includes("\n  Write its {main idea}"), "Indent did not indent the line the cursor is on");
+    // Enter keeps the indent under the loop; the names are coloured in the box as they are read.
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Write one {question}");
+    check((await typed()).includes("\n  Write its {main idea}\n  Write one {question}\n"), "Enter did not keep the line's indent");
+    check((await box.locator(".cm-ms-declared").allInnerTexts()).join("|") === "{book}|{chunks}|{main idea}|{question}|{notes}", "the box does not colour the values written");
     const read = page.locator(".nl-lines");
-    check((await read.locator(".nl-words .nl-declared").allInnerTexts()).join("|") === "book|chunks|main idea|notes", "the values written are not marked where they first appear");
+    check((await read.locator(".nl-words .nl-declared").allInnerTexts()).join("|") === "book|chunks|main idea|question|notes", "the values written are not marked where they first appear");
     check(!(await page.locator(".nl-problem-line").count()), "the lines show a problem");
     await page.waitForTimeout(400);
 
@@ -171,13 +175,13 @@ const FLOWS = {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByText("Read a book").first());
     await box.waitFor({ state: "visible", timeout: 8000 });
-    check((await box.inputValue()).includes("  Write its {main idea}"), "the typed lines were lost on leaving");
+    check((await typed()).includes("  Write its {main idea}"), "the typed lines were lost on leaving");
 
     await tap(page, page.getByRole("button", { name: "Save" }));
     await page.waitForTimeout(400);
     check(!(await box.count()), "Save did not end the edit");
     check((await read.locator(".nl-words").first().innerText()).trim() === "Pick a book", "the saved routine does not read as its first line");
-    check((await read.locator(".nl-line--in").count()) === 1, "the loop's line is not shown under it");
+    check((await read.locator(".nl-line--in").count()) === 2, "the loop's lines are not shown under it");
     await assertEveryRowCanBeEnded(page);
 
     // An edit backed out of.
