@@ -9,6 +9,7 @@ import { partsText, runnerView, seeItAll, sinceWords } from "../../engine/runVie
 import { shownPlace } from "../../engine/places";
 import { givenOf } from "../../runbook/asks";
 import { getTool } from "../../handoff/toolRegistry.js";
+import { lineAsWritten } from "../../runbook/notation";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const focusOf = (data, runId) => {
@@ -103,9 +104,12 @@ export function runSteps(data, runId) {
   return {
     name: all.name,
     levels: all.levels,
-    rows: all.rows.map((r) => ({ ...r, key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
+    rows: all.rows.map((r) => ({ ...r, words: plainWords(lineAsWritten(data, r.seq, r.itemId) ?? r.words), key: r.path.join("/"), done: behind.has(r.path.join("/")) })),
   };
 }
+
+/** A row's words as a person reads them (queue 20261207-focus-shows-braces): no braces, no line-ending ":" of a For every. */
+const plainWords = (words) => String(words ?? "").replace(/\{([^{}]*)\}/g, "$1").replace(/:\s*$/, "").trim();
 
 /** The item record of the step a run is on (for what the engine does not read: a decision's options). */
 function stepRecord(data, v) {

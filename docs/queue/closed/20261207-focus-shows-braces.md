@@ -1,7 +1,7 @@
 ---
 title: Focus's outline shows a routine's stored words with braces, not the sentence it was written as
 kind: improvement
-status: investigated
+status: done
 captured: 2026-12-07
 where: Focus, a run's outline, phone
 size: s
@@ -31,3 +31,4 @@ The same routine started in Focus lists its upcoming steps without braces and wi
 ## Log
 - 2026-12-07 captured
 - 2026-12-07 investigated
+- 2026-12-07 done: runSteps shows each row as written in Lines while that line is current (`lineAsWritten`, sharing printNotation's check), else its own words; braces and a For every's ":" dropped. Test in runViews.test.js

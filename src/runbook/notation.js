@@ -270,6 +270,24 @@ const KIND = { choice: "a choice between options", wait: "a wait", call: "anothe
  * cannot: [words] }`; `cannot` names what the lines can't say yet (those rows are printed as a note and the lines
  * are not offered for writing).
  */
+/**
+ * The line `item` was written as (`kept`: its `said`), while it still says what the item does: a step's words and what
+ * it gives unchanged, a For each's item and list unchanged. Undefined otherwise (edited since, or never written as lines).
+ */
+function keptLine(data, item, kept) {
+  if (!kept || typeof kept.line !== "string") return undefined;
+  if (isStep(item)) return kept.words === item.text && (kept.out ?? "") === (outOf(item) ?? "") ? kept.line : undefined;
+  const sub = isRef(item) ? readRoutine(data, item.ref) : undefined;
+  return sub?.each && kept.item === sub.each.item && kept.list === sub.each.list ? kept.line : undefined;
+}
+
+/** A step or For each row of `seq` as it was written in Lines, when that is still what it does (see `keptLine`). */
+export function lineAsWritten(data, seq, itemId) {
+  const i = readRoutine(data, seq)?.items.find((x) => x.id === itemId);
+  const raw = i && rawItem(data, seq, itemId);
+  return i && raw ? keptLine(data, i, raw.said) : undefined;
+}
+
 export function printNotation(data, routineId, said = {}) {
   const out = [];
   const cannot = new Set();
@@ -284,13 +302,11 @@ export function printNotation(data, routineId, said = {}) {
       if (isStep(i) && !raw.slot) {
         const o = outOf(i);
         if (raw.expects === "decide" || raw.expects === "call") cannot.add(KIND.choice);
-        const same = kept && typeof kept.line === "string" && kept.words === i.text && (kept.out ?? "") === (o ?? "");
-        out.push(pad + (same ? kept.line : stepLine(i.text, o)));
+        out.push(pad + (keptLine(data, i, kept) ?? stepLine(i.text, o)));
       } else if (isRef(i)) {
         const sub = readRoutine(data, i.ref);
         if (sub?.each && !sub.each.own && !sub.named) {
-          const same = kept && typeof kept.line === "string" && kept.item === sub.each.item && kept.list === sub.each.list;
-          out.push(pad + (same ? kept.line : loopLine(sub.each)));
+          out.push(pad + (keptLine(data, i, kept) ?? loopLine(sub.each)));
           walk(sub.id, level + 1);
         } else {
           const kind = sub?.named ? KIND.call : sub?.any ? KIND.any : sub?.each ? KIND.own : KIND.broken;
