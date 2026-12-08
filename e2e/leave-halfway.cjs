@@ -1283,13 +1283,14 @@ const FLOWS = {
     await field.fill("Clear the garage");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await page.getByLabel("A smaller step").fill("Sort the boxes");
-    await page.getByLabel("A smaller step").press("Enter");
-    check(await page.locator(".srun-part-new__words", { hasText: "Sort the boxes" }).count(), "the typed step is not listed");
+    const steps = page.getByLabel("The smaller steps");
+    await steps.fill("Sort the boxes");
+    check(await page.locator(".srun-parts-new .cm-line", { hasText: "Sort the boxes" }).count(), "the typed step is not in the box");
     await tap(page, page.getByRole("button", { name: "Cancel break down" }));
     check(!(await page.locator(".srun-parts-new").count()), "Decompose did not close");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await page.getByLabel("A smaller step").fill("Sweep");
+    check(!(await page.locator(".srun-parts-new .cm-line", { hasText: "Sort the boxes" }).count()), "Break down opened again with the cancelled lines");
+    await steps.fill("Sweep");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Clear the garage/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Clear the garage" }));
@@ -1303,10 +1304,7 @@ const FLOWS = {
   "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
     await newFocus(page, "Paint the fence");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    for (const w of ["Sand it", "Paint it"]) {
-      await page.getByLabel("A smaller step").fill(w);
-      await page.getByLabel("A smaller step").press("Enter");
-    }
+    await page.getByLabel("The smaller steps").fill("Sand it\nPaint it");
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     const button = page.locator(".srun-resolve");
     await page.locator(".srun-focus", { hasText: "Sand it" }).waitFor({ state: "visible", timeout: 8000 });
@@ -1338,25 +1336,29 @@ const FLOWS = {
     await field.press("Enter");
     // Started, then walked away from halfway through a For every.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    const line = page.getByLabel("A smaller step");
-    await line.fill("List the {tests}");
-    await line.press("Enter");
-    await line.fill("For every test:");
-    await line.press("Enter");
+    const line = page.getByLabel("The smaller steps");
+    await line.fill("List the {tests}\nFor every test:\n  ");
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
-    // Done: the lines become a list step and a For every over it.
+    // Done, typed key by key: Enter after "For every test:" goes in a level; the lines become a list step and a For every over it.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await line.fill("List the {tests}");
-    await line.press("Enter");
-    await line.fill("For every test:");
-    await line.press("Enter");
-    check(await page.getByRole("button", { name: "Out of the For every" }).count(), "no way out of the For every");
-    await line.fill("Run {test}");
-    await line.press("Enter");
-    check(await page.locator(".srun-v--used", { hasText: "test" }).count(), "the test is not read as a value");
+    await tap(page, line);
+    await page.keyboard.type("List the {tests}");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("For every test:");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Run {test}");
+    const typed = await page.locator(".srun-parts-new .cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    check(typed === "List the {tests}\nFor every test:\n  Run {test}", `Enter did not keep the lines and indent: ${JSON.stringify(typed)}`);
+    for (const name of ["Outdent", "Indent"]) {
+      const b = await page.getByRole("button", { name, exact: true }).boundingBox();
+      check(b && b.x >= 0 && b.x + b.width <= 390, `${name} is not on the screen: ${JSON.stringify(b)}`);
+    }
+    check(await page.locator(".srun-parts-new .cm-ms-used", { hasText: "test" }).count(), "the test is not read as a value");
+    const start = await page.getByRole("button", { name: "Start the first smaller step" }).boundingBox();
+    check(start && start.x + start.width <= 390, `Start is pushed off the screen: ${JSON.stringify(start)}`);
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
     await endRun(page);
@@ -1373,32 +1375,32 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Test the release");
     await field.press("Enter");
-    const line = page.getByLabel("A smaller step");
-    const add = async (...texts) => {
-      for (const t of texts) {
-        await line.fill(t);
-        await line.press("Enter");
-      }
-    };
+    const line = page.getByLabel("The smaller steps");
+    const typed = () => page.locator(".srun-parts-new .cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
     // Walked away from halfway through the routine written inside it.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await add("To test a {feature}:", "Open {feature}");
+    await line.fill("To test a {feature}:\n  Open {feature}");
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
     // A kept routine offered as a line: the list closed adds nothing.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await add("List the {tests}");
+    await line.fill("List the {tests}");
+    const kept = page.getByRole("dialog", { name: "Run one of your routines" });
     await tap(page, page.getByRole("button", { name: "Run a routine here" }));
-    await page.getByRole("dialog", { name: "Run one of your routines" }).getByText("Pack for the trip").waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.getByRole("dialog", { name: "Run one of your routines" }).getByRole("button", { name: "Close" }));
-    check((await line.inputValue()) === "", "closing the list put a line in");
+    await kept.getByText("Pack for the trip").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, kept.getByRole("button", { name: "Close" }));
+    await page.waitForTimeout(300);
+    check((await typed()) === "List the {tests}", `closing the list changed the lines: ${JSON.stringify(await typed())}`);
+    // Picked, it goes on its own line under the caret's.
+    await tap(page, page.getByRole("button", { name: "Run a routine here" }));
+    await tap(page, kept.getByText("Pack for the trip"));
+    await page.waitForTimeout(300);
+    check((await typed()) === "List the {tests}\nPack for the trip", `the picked routine is not put in as a line: ${JSON.stringify(await typed())}`);
     // Done: the routine is written, then run each round by its words.
-    await add("", "To test a {feature}:", "Open {feature}", "Note the {result}", "");
-    check(await page.getByPlaceholder("A step of this routine").count() === 0, "still inside the routine after an empty Enter");
-    await add("For every test:", "Test the {test}");
-    check(await page.locator(".srun-v--call", { hasText: "Test the" }).count(), "the line is not read as running the routine");
+    await line.fill("List the {tests}\nTo test a {feature}:\n  Open {feature}\n  Note the {result}\nFor every test:\n  Test the {test}");
+    check(await page.locator(".srun-parts-new .cm-ms-call", { hasText: "Test the" }).count(), "the line is not read as running the routine");
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
     await page.getByLabel("tests 1").fill("login");
@@ -1440,7 +1442,7 @@ const FLOWS = {
       const kept = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
       await page.mouse.move(0, 0);
       await page.mouse.up();
-      check(kept === "A smaller step", `pressing ${source} took focus from the box (${kept})`);
+      check(kept === "The smaller steps", `pressing ${source} took focus from the box (${kept})`);
     }
     await tap(page, page.locator(".composer-sources__think")); // think it through elsewhere
     await page.waitForURL(/thinkpad/, { timeout: 8000 });

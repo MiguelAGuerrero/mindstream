@@ -13,7 +13,7 @@ import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightAc
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { indentLines } from "../../runbook/notation";
-import { marksOf, newLineAt } from "../../runbook/notationMarks";
+import { lineInto, marksOf, newLineAt } from "../../runbook/notationMarks";
 
 const props = defineProps({
   modelValue: { type: String, default: "" },
@@ -27,6 +27,9 @@ const emit = defineEmits(["update:modelValue", "caret"]);
 
 const host = ref(null);
 let view = null;
+// What the box itself sent up comes back down a moment later; by then more may have been typed (an Enter straight after
+// a word), so an echo of the box's own text is never taken in: it would undo what was typed since.
+const sent = new Set();
 
 /** The decorations for a document: the names marked, problem lines tinted, and the guides in each indent. */
 function decorate(doc) {
@@ -100,6 +103,8 @@ const theme = EditorView.theme({
   ".cm-ms-declared": { color: "rgb(var(--v-theme-primary))", fontWeight: "600" },
   ".cm-ms-used": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline", textDecorationColor: "rgba(var(--v-theme-primary), 0.45)", textUnderlineOffset: "3px" },
   ".cm-ms-problem": { color: "rgb(var(--v-theme-warning))", textDecoration: "underline wavy", textDecorationColor: "rgb(var(--v-theme-warning))", textUnderlineOffset: "3px" },
+  // A line that runs one of the person's routines (Revision 107): its words in the accent, underlined.
+  ".cm-ms-call": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline", textUnderlineOffset: "3px" },
   ".cm-ms-problem-line": { backgroundColor: "rgba(var(--v-theme-warning), 0.08)" },
   // A guide every two spaces of indent, at the left of each level.
   ".cm-ms-lead": { backgroundImage: "repeating-linear-gradient(to right, var(--ms-border-color) 0 1px, transparent 1px 2ch)" },
@@ -131,7 +136,11 @@ onMounted(() => {
         marksField,
         theme,
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) emit("update:modelValue", u.state.doc.toString());
+          if (u.docChanged) {
+            const t = u.state.doc.toString();
+            sent.add(t);
+            emit("update:modelValue", t);
+          }
           if (u.docChanged || u.selectionSet || u.focusChanged) emit("caret", u.state.doc.lineAt(u.state.selection.main.head).number - 1);
         }),
       ],
@@ -149,12 +158,24 @@ watch(
   () => props.modelValue,
   (t) => {
     if (!view) return;
+    const echo = sent.has(t);
+    sent.clear();
+    if (echo) return;
     const doc = view.state.doc.toString();
     if (t !== doc) view.dispatch({ changes: changeBetween(doc, t ?? "") });
   },
 );
 
-defineExpose({ shift, focus: () => view?.focus() });
+/** Put a whole line in at the caret (lineInto): Break down's "Run one of your routines" uses it. */
+function putLine(line) {
+  if (!view) return;
+  const doc = view.state.doc.toString();
+  const r = lineInto(doc, view.state.selection.main.head, line);
+  view.dispatch({ changes: changeBetween(doc, r.text), selection: EditorSelection.cursor(r.caret), scrollIntoView: true, userEvent: "input" });
+  view.focus();
+}
+
+defineExpose({ shift, putLine, focus: () => view?.focus() });
 </script>
 
 <template>

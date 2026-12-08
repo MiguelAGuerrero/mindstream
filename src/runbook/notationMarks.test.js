@@ -1,6 +1,18 @@
 // Where the lines editor marks things in the text as typed, and what Enter writes (roadmap Revision 100).
 import { describe, expect, it } from "vitest";
-import { marksOf, newLineAt } from "./notationMarks";
+import { lineInto, marksOf, newLineAt } from "./notationMarks";
+
+describe("lineInto: a line put in at the caret (a kept routine picked in Break down)", () => {
+  it("fills a blank line, keeping its indent", () => {
+    expect(lineInto("", 0, "Pack for the trip")).toEqual({ text: "Pack for the trip", caret: 17 });
+    const t = "For every test:\n  ";
+    expect(lineInto(t, t.length, "Run {test}")).toEqual({ text: "For every test:\n  Run {test}", caret: 28 });
+  });
+  it("goes on a new line under a written one, at its indent", () => {
+    const t = "For every test:\n  Open {test}\nSay done";
+    expect(lineInto(t, 20, "Run {test}")).toEqual({ text: "For every test:\n  Open {test}\n  Run {test}\nSay done", caret: 42 });
+  });
+});
 
 const at = (text, marks) => marks.map((m) => [text.slice(m.from, m.to), m.kind]);
 

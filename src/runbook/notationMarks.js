@@ -52,6 +52,25 @@ export function marksOf(text, options) {
 const isLoopLine = (line) => readNotation(`${line.trim()}\n  x`).lines[0]?.kind === "each";
 
 /** What Enter writes at `pos`: a new line at the same indent, one level in after a loop line ended there. */
+/**
+ * A whole line put in at the caret (pos): into the caret's line when it is blank (its indent kept), else as a new line
+ * after it at the same indent. Returns the text and where the caret goes (the end of the line put in).
+ */
+export function lineInto(text, pos, line) {
+  const v = String(text ?? "");
+  const start = v.lastIndexOf("\n", pos - 1) + 1;
+  const endAt = v.indexOf("\n", pos);
+  const end = endAt < 0 ? v.length : endAt;
+  const here = v.slice(start, end);
+  const lead = /^[ \t]*/.exec(here)[0];
+  if (!here.trim()) {
+    const at = start + lead.length;
+    return { text: `${v.slice(0, at)}${line}${v.slice(end)}`, caret: at + line.length };
+  }
+  const put = `\n${lead}${line}`;
+  return { text: `${v.slice(0, end)}${put}${v.slice(end)}`, caret: end + put.length };
+}
+
 export function newLineAt(text, pos) {
   const v = String(text ?? "");
   const start = v.lastIndexOf("\n", pos - 1) + 1;

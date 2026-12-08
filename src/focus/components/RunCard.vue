@@ -23,6 +23,7 @@ import { VBottomSheet } from "vuetify/components";
 import ListField from "./ListField.vue";
 import { readNotation } from "../../runbook/notation";
 import { linesHaveShape } from "../../runbook/fromSteps";
+import LinesEditor from "../../workflows/components/LinesEditor.vue";
 
 const props = defineProps({
   /** The card (runViews.runCard): the engine's runnerView plus Focus's own lines. */
@@ -87,69 +88,25 @@ const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.
 const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
 const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
-// Decompose in the card: each line typed becomes one of this step's own steps. The lines are read as a routine
-// (Revision 100's lines): "For every test:" goes through the run's tests, or a list a line above writes ({tests}), and
-// the lines after it are indented under it until an empty Enter or Outdent steps back out.
-const parts = ref([]); // { text, level }
-const draft = ref("");
-const level = ref(0);
-const partField = ref(null);
+// Decompose in the card: the smaller steps written as lines in the lines editor (Revision 100's notation, Revision 107's
+// "To …:" blocks; the same editor as a routine's lines and the Document view's Break down), read with the values the run
+// already has where this step stands. "For every test:" goes through the run's tests, or a list a line above writes.
+const lines = ref("");
+const linesBox = ref(null);
 watch(() => props.decomposing, (on) => {
-  parts.value = [];
-  draft.value = "";
-  level.value = 0;
-  if (on) nextTick(() => partField.value?.focus());
+  lines.value = "";
+  if (on) nextTick(() => linesBox.value?.focus());
 });
 /** What the run already has where this step stands: a line may use it, or go through it. */
 const known = computed(() => [...new Set([...c.value.values.map((v) => v.name), ...c.value.fields.map((f) => f.name)])]);
-const asText = (list) => list.map((p) => `${"  ".repeat(p.level)}${p.text}`).join("\n");
-const read = computed(() => readNotation(asText(parts.value), { known: known.value, routines: props.kept, inline: true }));
+const reading = computed(() => ({ known: known.value, routines: props.kept, inline: true }));
+const read = computed(() => readNotation(lines.value, reading.value));
 const shaped = computed(() => linesHaveShape(read.value));
-const rows = computed(() => {
-  const problems = new Map();
-  const last = parts.value.length - 1;
-  for (const p of read.value.problems) {
-    // A For every just typed has nothing under it yet: the next line goes there, so that is not a problem yet.
-    if (p.n === last && level.value > parts.value[last].level && /^Nothing is written under/.test(p.text)) continue;
-    problems.set(p.n, [...(problems.get(p.n) ?? []), p.text]);
-  }
-  return parts.value.map((p, i) => ({ ...p, parts: read.value.lines[i]?.parts ?? [{ text: p.text, kind: "text" }], problems: problems.get(i) ?? [] }));
-});
-/** A line the next lines go under: a For every, or (at the top) a "To …:" routine written here. */
-const opens = (text, at) => ["each", ...(at === 0 ? ["def"] : [])].includes(readNotation(`${text}\n  x`, { inline: true }).lines[0]?.kind);
-const isLoop = (text, at = 1) => opens(text, at);
-function addPart() {
-  const raw = draft.value.split("\n");
-  const lines = raw.filter((l) => l.trim());
-  if (!lines.length) {
-    // An empty Enter steps out of a For every.
-    if (level.value > 0) level.value--;
-    return;
-  }
-  // A pasted outline keeps its indentation, under where the cursor stands.
-  const base = level.value;
-  const lead = Math.min(...lines.map((l) => /^[ \t]*/.exec(l)[0].replace(/\t/g, "  ").length));
-  for (const l of lines) {
-    const extra = Math.floor((/^[ \t]*/.exec(l)[0].replace(/\t/g, "  ").length - lead) / 2);
-    const text = l.trim();
-    parts.value.push({ text, level: base + extra });
-    level.value = base + extra + (isLoop(text, base + extra) ? 1 : 0);
-  }
-  draft.value = "";
-  nextTick(() => partField.value?.focus());
-}
-function outdent() {
-  if (level.value > 0) level.value--;
-  nextTick(() => partField.value?.focus());
-}
-function removePart(i) {
-  parts.value.splice(i, 1);
-  const last = parts.value[parts.value.length - 1];
-  level.value = last ? last.level + (isLoop(last.text, last.level) ? 1 : 0) : 0;
-}
+const problems = computed(() => (shaped.value ? read.value.problems : []));
+const lineAt = (n) => lines.value.split("\n")[n]?.trim() ?? "";
 
-// A kept routine as a line (Revision 107): its words, with what it takes braced where they name it, put in the box to
-// finish (the value it is handed is the person's to say). Closing the list adds nothing.
+// A kept routine as a line (Revision 107): its words, with what it takes braced where they name it, put in at the caret
+// to finish (the value it is handed is the person's to say). Closing the list adds nothing.
 const picking = ref(false);
 const findRoutine = ref("");
 const fold = (s) => String(s ?? "").toLowerCase();
@@ -164,23 +121,12 @@ function lineFor(r) {
 }
 function pickRoutine(r) {
   picking.value = false;
-  draft.value = lineFor(r);
-  nextTick(() => partField.value?.focus());
+  nextTick(() => linesBox.value?.putLine(lineFor(r)));
 }
 watch(picking, (open) => { if (open) findRoutine.value = ""; });
 const blocked = computed(() => shaped.value && read.value.blocking);
-/** What the box is for: the first step, a step of the For every or the "To …:" routine it stands under, or nothing. */
-const placeholder = computed(() => {
-  if (!parts.value.length) return "A smaller step";
-  if (!level.value) return "";
-  const k = parts.value.map((p) => p.level).lastIndexOf(level.value - 1);
-  const under = read.value.lines[k];
-  if (under?.kind === "def") return "A step of this routine";
-  return `A step for each ${under?.notes[0]?.name ?? "one"}`;
-});
 function submitParts() {
-  addPart();
-  if (parts.value.length && !blocked.value) emit("decompose-submit", { text: asText(parts.value), known: known.value });
+  if (lines.value.trim() && !blocked.value) emit("decompose-submit", { text: lines.value, known: known.value });
 }
 </script>
 
@@ -235,38 +181,25 @@ function submitParts() {
         </div>
         <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
         <h2 class="srun-focus">{{ c.shown }}</h2>
-        <!-- Decompose, in the card: the smaller steps grow under this one. -->
+        <!-- Decompose, in the card: the smaller steps written as lines under this one. -->
         <div v-if="decomposing" class="srun-parts-new" role="group" aria-label="Smaller steps">
-          <div v-for="(p, i) in rows" :key="i" class="srun-part-new-row" :style="{ paddingLeft: `${p.level * 20}px` }">
-            <div class="srun-part-new">
-              <span class="srun-part-new__dot" aria-hidden="true" />
-              <span class="srun-part-new__words"><template v-for="(x, k) in p.parts" :key="k"><span v-if="x.kind === 'text'">{{ x.text }}</span><span v-else :class="`srun-v srun-v--${x.kind}`">{{ x.text }}</span></template></span>
-              <v-btn icon="mdi-close" size="small" variant="text" :aria-label="`Remove ${p.text}`" @click="removePart(i)" />
-            </div>
-            <p v-for="(msg, k) in p.problems" :key="k" class="srun-part-new__problem">{{ msg }}</p>
-          </div>
-          <div class="srun-part-new" :style="{ paddingLeft: `${level * 20}px` }">
-            <span class="srun-part-new__dot" aria-hidden="true" />
-            <textarea
-              ref="partField"
-              v-model="draft"
-              rows="1"
-              class="srun-part-new__field"
-              :placeholder="placeholder"
-              aria-label="A smaller step"
-              @keydown.enter.exact.prevent="addPart"
-              @paste="$nextTick(() => draft.includes('\n') && addPart())"
-            />
-            <v-btn v-if="level > 0" icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Out of the For every" title="Out of the For every" @mousedown.prevent @click="outdent" />
-            <v-btn v-if="kept.length && (parts.length || draft)" icon="mdi-play-box-outline" size="small" variant="text" aria-label="Run a routine here" title="Run one of your routines here" @mousedown.prevent @click="picking = true" />
-            <span v-if="!parts.length && !draft" class="srun-part-new__sources">
+          <span class="srun-parts-new__label">One step a line. “For every …:” and “To …:” take the lines indented under them.</span>
+          <LinesEditor ref="linesBox" v-model="lines" class="srun-parts-new__lines" label="The smaller steps" placeholder="Find a passage that answers it: {passage}&#10;Say my {answer}" :reading="reading" autofocus />
+          <ul v-if="problems.length" class="srun-parts-new__problems" aria-live="polite">
+            <li v-for="(p, i) in problems" :key="i"><span class="srun-parts-new__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>
+          </ul>
+          <div class="srun-parts-new__foot">
+            <v-btn icon="mdi-format-indent-decrease" size="small" variant="text" aria-label="Outdent" title="Outdent" @mousedown.prevent @click="linesBox?.shift(-1)" />
+            <v-btn icon="mdi-format-indent-increase" size="small" variant="text" aria-label="Indent" title="Indent" @mousedown.prevent @click="linesBox?.shift(1)" />
+            <v-btn v-if="kept.length" icon="mdi-play-box-outline" size="small" variant="text" aria-label="Run a routine here" title="Run one of your routines here" @mousedown.prevent @click="picking = true" />
+            <template v-if="!lines.trim()">
               <v-btn v-if="stepSources.pick" icon="mdi-format-list-numbered" size="small" variant="text" aria-label="Steps from a routine" title="Steps from a routine" class="composer-sources__pick" @mousedown.prevent @click="emit('decompose-source', 'pick')" />
               <v-btn v-if="stepSources.think" icon="mdi-notebook-outline" size="small" variant="text" aria-label="Think it through in ThinkPad" title="Think it through in ThinkPad" class="composer-sources__think" @mousedown.prevent @click="emit('decompose-source', 'decompose')" />
+            </template>
+            <span class="srun-parts-new__end">
+              <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel break down" @click="emit('decompose-cancel')" />
+              <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="!lines.trim() || blocked" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
             </span>
-          </div>
-          <div class="srun-parts-new__foot">
-            <v-btn icon="mdi-close" size="small" variant="text" aria-label="Cancel break down" @click="emit('decompose-cancel')" />
-            <v-btn color="primary" variant="flat" size="small" prepend-icon="mdi-check" :disabled="(!parts.length && !draft.trim()) || blocked" aria-label="Start the first smaller step" @click="submitParts">Start</v-btn>
           </div>
           <VBottomSheet v-model="picking" inset>
             <v-card class="srun-kept" flat role="dialog" aria-label="Run one of your routines">
@@ -393,6 +326,53 @@ function submitParts() {
 /* Long words stay inside the card: a waiting chip is cut short, never wider
    than the screen (Revision 60). */
 .srun-wrap, .srun-note { min-width: 0; max-width: 100%; }
+.srun-ask { max-width: 100%; }
+.srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }
+.srun-ask__text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A long level name is cut, not pushed off the card (the filled button's "Done with <step>" too). */
+.srun-resolve { max-width: 100%; }
+.srun-resolve :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.srun-finish { max-width: 100%; }
+.srun-finish :deep(.v-btn__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The card sits at the top, where the eye starts (Revision 56); it no longer
+   floats in the middle of the screen. */
+.srun-wrap {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.srun-parts-new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 8px 0 4px;
+}
+.srun-parts-new__label { font-size: 0.75rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+/* The editor grows with its lines, up to about half the screen, then scrolls inside: Start stays in reach. */
+.srun-parts-new__lines :deep(.cm-scroller) { max-height: 50dvh; overflow: auto; }
+.srun-parts-new__problems { margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; line-height: 1.25; color: rgb(var(--v-theme-warning)); }
+.srun-parts-new__problem-line { font-weight: 500; }
+.srun-kept { display: grid; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
+.srun-kept__head { display: flex; align-items: center; justify-content: space-between; }
+.srun-kept__heading { font-weight: 600; }
+.srun-kept__find { min-height: 44px; padding: 8px 12px; border: var(--ms-border); border-radius: 8px; font: inherit; color: inherit; background: transparent; }
+.srun-kept__list { display: grid; gap: 4px; max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.srun-kept__row { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; font: inherit; color: inherit; text-align: left; background: rgba(var(--v-theme-on-surface), 0.04); cursor: pointer; }
+.srun-kept__none { margin: 0; font-size: 0.875rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+/* Cancel and Start keep together at the end; on a narrow card they wrap to their own line rather than off the edge. */
+.srun-parts-new__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.srun-parts-new__end { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.srun-note { min-width: 0; max-width: 100%; }
 .srun-ask { max-width: 100%; }
 .srun-ask :deep(.v-chip__content) { min-width: 0; overflow: hidden; }
 .srun-ask__text { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
