@@ -284,8 +284,20 @@ const FLOWS = {
     await lines.waitFor({ state: "visible", timeout: 8000 });
     await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds"].join("\n"));
     await page.waitForTimeout(300);
-    check(!(await doc.locator(".inline-step__problems").count()), "a value the run has was flagged in Break down");
+    check(!(await doc.locator(".inline-step__problems li").count()), "a value the run has was flagged in Break down");
+    // The editor is most of the screen, and the buttons stay put as lines and problems come and go.
+    const edBox = await doc.locator(".inline-step__lines").boundingBox();
+    check(edBox && edBox.height >= 844 * 0.5 && edBox.y + edBox.height <= 844, `the editor is not the screen's height (${JSON.stringify(edBox)})`);
+    const startAt = async () => (await doc.getByRole("button", { name: "Start the first smaller step" }).boundingBox()).y;
+    const y0 = await startAt();
+    const sb = await doc.getByRole("button", { name: "Start the first smaller step" }).boundingBox();
+    check(sb.y + sb.height <= 844 - 4, `Start is not wholly on the screen (${JSON.stringify(sb)})`);
     await shot(page, "run-document-break-down");
+    await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds", "Ask what {nothing} says", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"].join("\n"));
+    await page.waitForTimeout(300);
+    check(Math.abs((await startAt()) - y0) < 1, "Start moved as lines and problems were written");
+    await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds"].join("\n"));
+    await page.waitForTimeout(300);
     await tap(page, doc.getByRole("button", { name: "Start the first smaller step" }));
     await doc.getByLabel("claim", { exact: true }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await lines.count()), "Break down stayed open after Start");

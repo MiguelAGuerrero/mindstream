@@ -4,7 +4,7 @@
 // and a slim Back · Next · ⋯ line. Enter goes on where going on needs nothing but writing, Backspace in an empty
 // first field goes back (src/focus/model/flow.js); at the run's last step Next opens the review. What this form does
 // not hold (Break down, a part to pick, a request to another tool) is the card's: the page shows the card for those.
-import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
 import { say } from "../../runbook/editorWords";
 import { readNotation } from "../../runbook/notation";
@@ -100,7 +100,32 @@ function startParts() {
   emit("decompose-submit", { text: lines.value, known: known.value });
 }
 
+// The editor is the screen's height under the step's prompt, so the step is brought to the top when it opens; Start,
+// Cancel, Out and In stay where they are however many lines are written or problems shown.
+const root = ref(null);
+const parts = ref(null);
+const partsHeight = ref(0);
+// The room under the prompt once the step is at the top: to the bottom of what is seen (the visual viewport, so an
+// on-screen keyboard is allowed for), less a small gap. Measured, as the page scrolls inside its own frame under a header.
+function fitParts() {
+  const el = parts.value;
+  if (!el || typeof window === "undefined") return;
+  const seen = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight;
+  partsHeight.value = Math.max(260, Math.floor(seen - el.getBoundingClientRect().top - 8));
+}
+// After the editor has taken the focus (which scrolls the caret into view), in one move.
+function bringUp() {
+  const up = () => { root.value?.scrollIntoView?.({ block: "start" }); fitParts(); };
+  if (typeof requestAnimationFrame === "undefined") return up();
+  requestAnimationFrame(() => requestAnimationFrame(up));
+}
+const refit = () => { if (props.decomposing) fitParts(); };
+onMounted(() => window.visualViewport?.addEventListener("resize", refit));
+onBeforeUnmount(() => window.visualViewport?.removeEventListener("resize", refit));
+watch(() => props.decomposing, (on) => { if (on) nextTick(bringUp); });
+
 onMounted(() => {
+  if (props.decomposing) nextTick(bringUp);
   for (const el of boxes.value) fit(el);
   if (!props.autofocus) return;
   nextTick(() => {
@@ -113,18 +138,18 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="inline-step" aria-label="The step you are on">
+  <section ref="root" class="inline-step" aria-label="The step you are on">
     <p v-if="where" class="inline-step__where">{{ where }}</p>
     <p class="inline-step__prompt">{{ c.shown }}</p>
     <p v-if="c.reason" class="inline-step__where">Was waiting on: {{ c.reason }}</p>
 
-    <div v-if="decomposing" class="inline-step__parts" role="group" aria-label="Smaller steps">
+    <div v-if="decomposing" ref="parts" class="inline-step__parts" :style="partsHeight ? { height: `${partsHeight}px` } : null" role="group" aria-label="Smaller steps">
       <span class="inline-step__label">Break it down: one step a line. “For every …:” and “To …:” take the lines indented under them.</span>
-      <LinesEditor ref="linesBox" v-model="lines" label="The smaller steps" placeholder="Find a passage that answers it: {passage}&#10;Say my {answer}" :reading="reading" autofocus />
-      <ul v-if="problems.length" class="inline-step__problems">
+      <LinesEditor ref="linesBox" v-model="lines" class="inline-step__lines" label="The smaller steps" placeholder="Find a passage that answers it: {passage}&#10;Say my {answer}" :reading="reading" autofocus />
+      <ul class="inline-step__problems" aria-live="polite">
         <li v-for="(p, i) in problems" :key="i"><span class="inline-step__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>
       </ul>
-      <div class="inline-step__line">
+      <div class="inline-step__line inline-step__parts-bar">
         <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-decrease" aria-label="Outdent" @mousedown.prevent @click="linesBox?.shift(-1)">Out</v-btn>
         <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-increase" aria-label="Indent" @mousedown.prevent @click="linesBox?.shift(1)">In</v-btn>
         <v-spacer />
@@ -248,8 +273,15 @@ onMounted(() => {
   gap: 4px;
   margin-top: 6px;
 }
-.inline-step__parts { margin-top: 6px; display: grid; gap: 6px; min-width: 0; }
-.inline-step__problems { margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; color: rgb(var(--v-theme-error)); }
+/* Under the prompt, the rest of the screen (measured in fitParts(); this is before it is): the editor takes what is left,
+   problems a set strip, the buttons a set line at the bottom, so nothing moves as lines are written. */
+.inline-step { scroll-margin-top: 72px; }
+.inline-step__parts { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 0; height: calc(100dvh - 160px); min-height: 260px; }
+.inline-step__lines { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.inline-step__lines :deep(.cm-editor) { flex: 1 1 auto; min-height: 0; }
+.inline-step__lines :deep(.cm-scroller) { overflow: auto; }
+.inline-step__problems { flex: 0 0 auto; height: 3.6em; overflow-y: auto; margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; line-height: 1.2; color: rgb(var(--v-theme-error)); }
+.inline-step__parts-bar { flex: 0 0 auto; margin-top: 0; }
 .inline-step__problem-line { font-weight: 500; }
 .inline-step__enter { margin-left: 6px; opacity: 0.8; }
 </style>
