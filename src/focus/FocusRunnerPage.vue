@@ -25,6 +25,7 @@ import ContextBoard from "./components/ContextBoard.vue";
 import RunOutline from "./components/RunOutline.vue";
 import RunCard from "./components/RunCard.vue";
 import InlineStep from "./components/InlineStep.vue";
+import BreakDownView from "./components/BreakDownView.vue";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
@@ -93,8 +94,6 @@ const inlineOn = {
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
   flow: (on) => setFlow(on),
-  "decompose-submit": (e) => { typedOn.value = true; handleDecomposeSubmit(e); },
-  "decompose-cancel": () => { decomposing.value = false; },
 };
 function confirmReview() {
   reviewing.value = false;
@@ -247,18 +246,19 @@ const cardProps = computed(() => ({
   backTo: backTo.value?.name ?? "",
   canAsk: handoff.askOptions.value.length > 0,
   decomposing: decomposing.value,
-  kept: keptRoutines.value,
-  stepSources: { pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value },
 }));
+// Break down, in its own view over the screen (Revision 114), from the card or the document alike.
+const breakDownOn = {
+  submit: (e) => { typedOn.value = true; handleDecomposeSubmit(e); },
+  cancel: () => { decomposing.value = false; },
+  source: (kind) => handleDecomposeSource(kind),
+};
 const cardOn = {
   next: () => handleNext(),
   back: () => said(rb.backTo({ runId: card.value.runId })),
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
   decompose: () => { decomposing.value = true; },
-  "decompose-submit": (text) => handleDecomposeSubmit(text),
-  "decompose-cancel": () => { decomposing.value = false; },
-  "decompose-source": (kind) => handleDecomposeSource(kind),
   pause: () => handlePause(),
   end: () => { ending.value = true; },
   send: () => { sendText.value = card.value.step.words; },
@@ -528,13 +528,21 @@ function handleUndo() {
             @end="ending = true"
           >
             <template #here>
-              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :decomposing="decomposing" :kept="keptRoutines" :autofocus="typedOn" v-on="inlineOn" />
+              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :autofocus="typedOn" v-on="inlineOn" />
               <RunCard v-else :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>
           <Transition v-else name="focus-pop" mode="out-in">
             <RunCard :key="cardKey" v-bind="cardProps" v-on="cardOn" />
           </Transition>
+          <BreakDownView
+            v-if="decomposing && card"
+            :key="`break-down:${cardKey}`"
+            :card="card"
+            :kept="keptRoutines"
+            :step-sources="{ pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value }"
+            v-on="breakDownOn"
+          />
         </template>
 
         <div v-else-if="loaded" class="session-runner__pick">

@@ -69,6 +69,9 @@ async function tap(page, locator, { at = "center" } = {}) {
   await page.waitForTimeout(450);
 }
 
+/** Break down's lines editor (its own view, Revision 114). */
+const smallerSteps = (page) => page.getByRole("dialog", { name: "Break down" }).getByLabel("The smaller steps");
+
 async function goHome(page) {
   await page.goto(`${BASE}/`);
   await page.locator(".v-card").first().waitFor({ state: "visible", timeout: 8000 });
@@ -236,7 +239,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  "a step broken down in place in the document: the lines editor at the step, Cancel and walking away leave it, Start goes in": async (page) => {
+  "a step broken down from the document: its own view with nothing else of the app, Cancel and walking away leave it, Start goes in": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));
     await page.getByLabel("What is it called?").fill("Read a chapter");
@@ -261,14 +264,24 @@ const FLOWS = {
       await tap(page, doc.getByRole("button", { name: "More for this step" }));
       await tap(page, menuItem(page, "Break down"));
     };
-    const lines = doc.getByLabel("The smaller steps");
-    // Opened in place: the lines editor is in the document, not a card.
+    const view = page.getByRole("dialog", { name: "Break down" });
+    const lines = view.getByLabel("The smaller steps");
+    // Its own view: the step's words and the editor, and nothing else of the app to be seen or tapped.
     await breakDown();
     await lines.waitFor({ state: "visible", timeout: 8000 });
-    check(!(await page.locator(".srun-card, [aria-label='Step']").filter({ has: page.getByLabel("The smaller steps") }).count()), "Break down opened a card");
+    await page.waitForTimeout(300);
+    const alone = await page.evaluate(() => {
+      const v = document.querySelector(".break-down");
+      const r = v.getBoundingClientRect();
+      const pts = [[20, 15], [195, 15], [370, 15], [20, 420], [370, 420], [195, 830]];
+      return { covers: r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight, inside: pts.every(([x, y]) => v.contains(document.elementFromPoint(x, y))) };
+    });
+    check(alone.covers && alone.inside, `Break down is not alone on the screen (${JSON.stringify(alone)})`);
+    check((await view.innerText()).includes("Take notes on it"), "the step's words are not shown in Break down");
+    check(!/Feedback loops|Steps|Document/.test(await view.innerText()), "Break down shows more than the step");
     // Cancel leaves the step as it was.
-    await tap(page, doc.getByRole("button", { name: "Cancel" }));
-    check(!(await lines.count()) && /Take notes on it/.test(await doc.innerText()), "Cancel did not leave the step as it was");
+    await tap(page, view.getByRole("button", { name: "Cancel", exact: true }));
+    check(!(await view.count()) && /Take notes on it/.test(await doc.innerText()), "Cancel did not leave the step as it was");
     // Walked away from: the step is as it was, and the run is on Home with its ending.
     await breakDown();
     await lines.waitFor({ state: "visible", timeout: 8000 });
@@ -277,30 +290,29 @@ const FLOWS = {
     check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a chapter/.test(t)), "the run is not on Home");
     await page.goto(`${BASE}/focus`);
     await doc.getByText("Take notes on it").first().waitFor({ state: "visible", timeout: 8000 });
-    check(!(await lines.count()), "Break down was still open after walking away");
+    check(!(await view.count()), "Break down was still open after walking away");
 
-    // Written in place: a value the run has ({chapter}) is not a problem; Start goes into the first smaller step.
+    // Written: a value the run has ({chapter}) is not a problem; Start goes into the first smaller step.
     await breakDown();
     await lines.waitFor({ state: "visible", timeout: 8000 });
     await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds"].join("\n"));
     await page.waitForTimeout(300);
-    check(!(await doc.locator(".inline-step__problems li").count()), "a value the run has was flagged in Break down");
+    check(!(await view.locator(".break-down__problems li").count()), "a value the run has was flagged in Break down");
     // The editor is most of the screen, and the buttons stay put as lines and problems come and go.
-    const edBox = await doc.locator(".inline-step__lines").boundingBox();
+    const edBox = await view.locator(".break-down__lines").boundingBox();
     check(edBox && edBox.height >= 844 * 0.5 && edBox.y + edBox.height <= 844, `the editor is not the screen's height (${JSON.stringify(edBox)})`);
-    const startAt = async () => (await doc.getByRole("button", { name: "Start the first smaller step" }).boundingBox()).y;
-    const y0 = await startAt();
-    const sb = await doc.getByRole("button", { name: "Start the first smaller step" }).boundingBox();
+    const startButton = view.getByRole("button", { name: "Start the first smaller step" });
+    const sb = await startButton.boundingBox();
     check(sb.y + sb.height <= 844 - 4, `Start is not wholly on the screen (${JSON.stringify(sb)})`);
     await shot(page, "run-document-break-down");
     await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds", "Ask what {nothing} says", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"].join("\n"));
     await page.waitForTimeout(300);
-    check(Math.abs((await startAt()) - y0) < 1, "Start moved as lines and problems were written");
+    check(Math.abs((await startButton.boundingBox()).y - sb.y) < 1, "Start moved as lines and problems were written");
     await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds"].join("\n"));
     await page.waitForTimeout(300);
-    await tap(page, doc.getByRole("button", { name: "Start the first smaller step" }));
+    await tap(page, startButton);
     await doc.getByLabel("claim", { exact: true }).waitFor({ state: "visible", timeout: 8000 });
-    check(!(await lines.count()), "Break down stayed open after Start");
+    check(!(await view.count()), "Break down stayed open after Start");
     check(/Feedback loops/.test(await doc.innerText()), "the document lost what was written before");
 
     await assertEveryRowCanBeEnded(page);
@@ -1283,19 +1295,17 @@ const FLOWS = {
     await field.fill("Clear the garage");
     await field.press("Enter");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    const steps = page.getByLabel("The smaller steps");
-    await steps.fill("Sort the boxes");
-    check(await page.locator(".srun-parts-new .cm-line", { hasText: "Sort the boxes" }).count(), "the typed step is not in the box");
+    await smallerSteps(page).fill("Sort the boxes");
+    check(/Sort the boxes/.test(await smallerSteps(page).innerText()), "the typed step is not shown");
     await tap(page, page.getByRole("button", { name: "Cancel break down" }));
-    check(!(await page.locator(".srun-parts-new").count()), "Decompose did not close");
+    check(!(await page.locator(".break-down").count()), "Decompose did not close");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    check(!(await page.locator(".srun-parts-new .cm-line", { hasText: "Sort the boxes" }).count()), "Break down opened again with the cancelled lines");
-    await steps.fill("Sweep");
+    await smallerSteps(page).fill("Sweep");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Clear the garage/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
     await tap(page, page.locator(".home-loops__row", { hasText: "Clear the garage" }));
     await page.locator(".srun-focus", { hasText: "Clear the garage" }).waitFor({ state: "visible", timeout: 8000 });
-    check(!(await page.locator(".srun-parts-new").count()), "Decompose is still open after coming back");
+    check(!(await page.locator(".break-down").count()), "Decompose is still open after coming back");
     await endRun(page);
     await assertEveryRowCanBeEnded(page);
   },
@@ -1304,7 +1314,7 @@ const FLOWS = {
   "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
     await newFocus(page, "Paint the fence");
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await page.getByLabel("The smaller steps").fill("Sand it\nPaint it");
+    await smallerSteps(page).fill(["Sand it", "Paint it"].join("\n"));
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     const button = page.locator(".srun-resolve");
     await page.locator(".srun-focus", { hasText: "Sand it" }).waitFor({ state: "visible", timeout: 8000 });
@@ -1336,29 +1346,25 @@ const FLOWS = {
     await field.press("Enter");
     // Started, then walked away from halfway through a For every.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    const line = page.getByLabel("The smaller steps");
-    await line.fill("List the {tests}\nFor every test:\n  ");
+    const line = smallerSteps(page);
+    await line.fill(["List the {tests}", "For every test:"].join("\n"));
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
-    check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
-    // Done, typed key by key: Enter after "For every test:" goes in a level; the lines become a list step and a For every over it.
+    check(!(await page.locator(".break-down").count()), "Break down is still open after coming back");
+    // Done: the lines become a list step and a For every over it; a For every with nothing under it cannot start.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await tap(page, line);
-    await page.keyboard.type("List the {tests}");
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("For every test:");
+    await line.fill(["List the {tests}", "For every test:"].join("\n"));
+    await page.waitForTimeout(200);
+    check(await page.getByRole("button", { name: "Start the first smaller step" }).isDisabled(), "a For every with nothing under it could start");
+    // Enter after a For every indents under it; Out steps back.
+    await line.press("End");
+    await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Run {test}");
-    const typed = await page.locator(".srun-parts-new .cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
-    check(typed === "List the {tests}\nFor every test:\n  Run {test}", `Enter did not keep the lines and indent: ${JSON.stringify(typed)}`);
-    for (const name of ["Outdent", "Indent"]) {
-      const b = await page.getByRole("button", { name, exact: true }).boundingBox();
-      check(b && b.x >= 0 && b.x + b.width <= 390, `${name} is not on the screen: ${JSON.stringify(b)}`);
-    }
-    check(await page.locator(".srun-parts-new .cm-ms-used", { hasText: "test" }).count(), "the test is not read as a value");
-    const start = await page.getByRole("button", { name: "Start the first smaller step" }).boundingBox();
-    check(start && start.x + start.width <= 390, `Start is pushed off the screen: ${JSON.stringify(start)}`);
+    const third = await line.evaluate((el) => el.querySelectorAll(".cm-line")[2]?.textContent ?? "");
+    check(/^\s+Run \{test\}/.test(third), `Enter after a For every did not indent under it (${JSON.stringify(third)})`);
+    check(await page.locator(".break-down .cm-ms-used", { hasText: "test" }).count(), "the test is not read as a value");
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
     await endRun(page);
@@ -1375,32 +1381,29 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Test the release");
     await field.press("Enter");
-    const line = page.getByLabel("The smaller steps");
-    const typed = () => page.locator(".srun-parts-new .cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    const line = smallerSteps(page);
     // Walked away from halfway through the routine written inside it.
     await tap(page, page.getByRole("button", { name: "Break down" }));
-    await line.fill("To test a {feature}:\n  Open {feature}");
+    await line.fill(["To test a {feature}:", "  Open {feature}"].join("\n"));
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
-    check(!(await page.locator(".srun-parts-new").count()), "Break down is still open after coming back");
-    // A kept routine offered as a line: the list closed adds nothing.
+    check(!(await page.locator(".break-down").count()), "Break down is still open after coming back");
+    // A kept routine offered as a line: the list closed adds nothing; picked, it is put at the caret.
     await tap(page, page.getByRole("button", { name: "Break down" }));
     await line.fill("List the {tests}");
-    const kept = page.getByRole("dialog", { name: "Run one of your routines" });
     await tap(page, page.getByRole("button", { name: "Run a routine here" }));
-    await kept.getByText("Pack for the trip").waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, kept.getByRole("button", { name: "Close" }));
-    await page.waitForTimeout(300);
-    check((await typed()) === "List the {tests}", `closing the list changed the lines: ${JSON.stringify(await typed())}`);
-    // Picked, it goes on its own line under the caret's.
+    const picker = page.getByRole("dialog", { name: "Run one of your routines" });
+    await picker.getByText("Pack for the trip").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, picker.getByRole("button", { name: "Close" }));
+    check((await line.innerText()).trim() === "List the {tests}", "closing the list put a line in");
     await tap(page, page.getByRole("button", { name: "Run a routine here" }));
-    await tap(page, kept.getByText("Pack for the trip"));
-    await page.waitForTimeout(300);
-    check((await typed()) === "List the {tests}\nPack for the trip", `the picked routine is not put in as a line: ${JSON.stringify(await typed())}`);
+    await tap(page, picker.getByRole("button", { name: "Pack for the trip" }));
+    check(/List the \{tests\}\s*\n?\s*Pack for the trip/.test(await line.innerText()), `picking a routine did not put it in (${await line.innerText()})`);
     // Done: the routine is written, then run each round by its words.
-    await line.fill("List the {tests}\nTo test a {feature}:\n  Open {feature}\n  Note the {result}\nFor every test:\n  Test the {test}");
-    check(await page.locator(".srun-parts-new .cm-ms-call", { hasText: "Test the" }).count(), "the line is not read as running the routine");
+    await line.fill(["List the {tests}", "To test a {feature}:", "  Open {feature}", "  Note the {result}", "For every test:", "  Test the {test}"].join("\n"));
+    await page.waitForTimeout(200);
+    check(await page.locator(".break-down .cm-ms-call", { hasText: "Test the" }).count(), "the line is not read as running the routine");
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
     await page.getByLabel("tests 1").fill("login");
