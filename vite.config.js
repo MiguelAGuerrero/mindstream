@@ -2,8 +2,39 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
 import { VitePWA } from 'vite-plugin-pwa'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
-// https://vite.dev/config/
+// The Vuetify components the app's templates use, prepared before the first page load. The Vuetify plugin imports
+// each component from its own path as a page first uses it; a dev server seeing one late re-optimizes and reloads the
+// page, which cuts a browser check short wherever a component first shows mid-flow (the run's Steps · Document
+// toggle did, on a cold server in CI). Found from the templates: a tag <v-list-item> is VListItem, in VList/.
+const vuetifyDir = fileURLToPath(new URL('./node_modules/vuetify/lib/components', import.meta.url))
+const srcDir = fileURLToPath(new URL('./src', import.meta.url))
+function vuetifyUsed() {
+  if (!existsSync(vuetifyDir)) return []
+  const home = new Map()
+  for (const d of readdirSync(vuetifyDir, { withFileTypes: true })) {
+    if (!d.isDirectory() || !existsSync(`${vuetifyDir}/${d.name}/index.js`)) continue
+    for (const f of readdirSync(`${vuetifyDir}/${d.name}`)) if (/^V\w+\.js$/.test(f)) home.set(f.slice(0, -3), d.name)
+  }
+  const used = new Set()
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(`${dir}/${e.name}`)
+      else if (e.name.endsWith('.vue')) {
+        for (const m of readFileSync(`${dir}/${e.name}`, 'utf8').matchAll(/<(v-[a-z-]+)/g)) {
+          const name = m[1].replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase())
+          if (home.has(name)) used.add(home.get(name))
+        }
+      }
+    }
+  }
+  walk(srcDir)
+  return [...used].sort().map((d) => `vuetify/components/${d}`)
+}
+const vuetifyComponents = vuetifyUsed()
+
 export default defineConfig({
   // GitHub Pages serves the app under /<repo>/; the Pages workflow sets BASE_PATH.
   // Local dev and plain builds stay at the root.
@@ -49,7 +80,7 @@ export default defineConfig({
   // The routine lines editor (CodeMirror) is only reached through a lazy page; bundled up front, a cold dev
   // server (the browser check, CI) does not reload the page halfway through when it first finds it.
   optimizeDeps: {
-    include: ['@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language'],
+    include: ['@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language', 'vuetify/components/transitions', ...vuetifyComponents],
   },
   server: {
     host: true, // listen on 0.0.0.0 so devices on your LAN can connect
