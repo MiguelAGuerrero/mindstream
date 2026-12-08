@@ -70,6 +70,16 @@ function shift(by) {
   view.focus();
   return true;
 }
+/** Put a line at the caret: in place of an empty line, else on a new line after it at the same indent. */
+function insertLine(text) {
+  if (!view) return false;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const lead = /^[ \t]*/.exec(line.text)[0];
+  const change = line.text.trim() ? { from: line.to, insert: `\n${lead}${text}` } : { from: line.from, to: line.to, insert: `${lead}${text}` };
+  view.dispatch({ changes: change, selection: EditorSelection.cursor(change.from + change.insert.length), scrollIntoView: true, userEvent: "input" });
+  view.focus();
+  return true;
+}
 // A line break typed any other way (a phone keyboard's Enter often arrives as text, not as a key) is given the same indent.
 const indentTypedBreak = EditorView.inputHandler.of((v, from, to, text) => {
   if (text !== "\n") return false;
@@ -99,6 +109,7 @@ const theme = EditorView.theme({
   ".cm-placeholder": { color: "rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity))" },
   ".cm-ms-declared": { color: "rgb(var(--v-theme-primary))", fontWeight: "600" },
   ".cm-ms-used": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline", textDecorationColor: "rgba(var(--v-theme-primary), 0.45)", textUnderlineOffset: "3px" },
+  ".cm-ms-call": { color: "rgb(var(--v-theme-primary))", fontStyle: "italic" },
   ".cm-ms-problem": { color: "rgb(var(--v-theme-warning))", textDecoration: "underline wavy", textDecorationColor: "rgb(var(--v-theme-warning))", textUnderlineOffset: "3px" },
   ".cm-ms-problem-line": { backgroundColor: "rgba(var(--v-theme-warning), 0.08)" },
   // A guide every two spaces of indent, at the left of each level.
@@ -154,7 +165,7 @@ watch(
   },
 );
 
-defineExpose({ shift, focus: () => view?.focus() });
+defineExpose({ shift, insertLine, focus: () => view?.focus() });
 </script>
 
 <template>
