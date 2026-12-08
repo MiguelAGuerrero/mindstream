@@ -33,6 +33,16 @@ async function tap(page, locator, { at = "center" } = {}) {
   await locator.first().waitFor({ state: "visible", timeout: 8000 });
   let box = await locator.first().boundingBox();
   check(box, `nothing to tap: ${locator}`);
+  // Still moving (a page coming in while the last one fades out above it): wait until it stands still, as a person
+  // does, so the tap lands where the control is and not where it was.
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(100);
+    const now = await locator.first().boundingBox();
+    if (!now) break;
+    const still = Math.abs(now.x - box.x) < 1 && Math.abs(now.y - box.y) < 1;
+    box = now;
+    if (still) break;
+  }
   // Below the fold: scroll to it first, as a person would.
   const { height } = page.viewportSize();
   if (box.y < 0 || box.y + box.height > height) {
