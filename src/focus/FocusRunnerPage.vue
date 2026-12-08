@@ -76,7 +76,7 @@ const docBlocks = computed(() => (runningId.value && runView.value === "document
 // The step written in the document (no input boxes); the card for what that form does not hold.
 const inlineFits = computed(() => {
   const c = card.value;
-  return !!c && !decomposing.value && !c.choose && !waitingAsks.value.length && !given.value.some((g) => g.here) && !c.fields.some((f) => f.routines);
+  return !!c && !c.choose && !waitingAsks.value.length && !given.value.some((g) => g.here) && !c.fields.some((f) => f.routines);
 });
 // The caret goes into the next step only after a move made in the document (never on opening the page).
 const typedOn = ref(false);
@@ -93,6 +93,8 @@ const inlineOn = {
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
   flow: (on) => setFlow(on),
+  "decompose-submit": (e) => { typedOn.value = true; handleDecomposeSubmit(e); },
+  "decompose-cancel": () => { decomposing.value = false; },
 };
 function confirmReview() {
   reviewing.value = false;
@@ -526,7 +528,7 @@ function handleUndo() {
             @end="ending = true"
           >
             <template #here>
-              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :autofocus="typedOn" v-on="inlineOn" />
+              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :decomposing="decomposing" :kept="keptRoutines" :autofocus="typedOn" v-on="inlineOn" />
               <RunCard v-else :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>

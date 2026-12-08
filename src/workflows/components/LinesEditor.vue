@@ -20,6 +20,8 @@ const props = defineProps({
   label: { type: String, default: "" },
   placeholder: { type: String, default: "" },
   autofocus: { type: Boolean, default: false },
+  /** How the lines are read for their marks (readNotation's options): Focus's Break down passes the run's values. */
+  reading: { type: Object, default: () => ({}) },
 });
 const emit = defineEmits(["update:modelValue", "caret"]);
 
@@ -29,7 +31,7 @@ let view = null;
 /** The decorations for a document: the names marked, problem lines tinted, and the guides in each indent. */
 function decorate(doc) {
   const text = doc.toString();
-  const { marks, problems } = marksOf(text);
+  const { marks, problems } = marksOf(text, props.reading);
   const out = marks.map((m) => Decoration.mark({ class: `cm-ms-${m.kind}` }).range(m.from, m.to));
   for (const line of new Set(problems.map((p) => p.line))) if (line < doc.lines) out.push(Decoration.line({ class: "cm-ms-problem-line" }).range(doc.line(line + 1).from));
   for (let n = 1; n <= doc.lines; n++) {

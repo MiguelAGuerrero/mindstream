@@ -236,6 +236,64 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  "a step broken down in place in the document: the lines editor at the step, Cancel and walking away leave it, Start goes in": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Read a chapter");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Pick a {chapter}", "Take notes on it"].join("\n"));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Document", exact: true }));
+    const doc = page.locator('[aria-label="Document"]');
+    await doc.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, doc.getByLabel("chapter", { exact: true }));
+    await page.keyboard.type("Feedback loops");
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await doc.getByText("Take notes on it").first().waitFor({ state: "visible", timeout: 8000 });
+
+    const breakDown = async () => {
+      await tap(page, doc.getByRole("button", { name: "More for this step" }));
+      await tap(page, menuItem(page, "Break down"));
+    };
+    const lines = doc.getByLabel("The smaller steps");
+    // Opened in place: the lines editor is in the document, not a card.
+    await breakDown();
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".srun-card, [aria-label='Step']").filter({ has: page.getByLabel("The smaller steps") }).count()), "Break down opened a card");
+    // Cancel leaves the step as it was.
+    await tap(page, doc.getByRole("button", { name: "Cancel" }));
+    check(!(await lines.count()) && /Take notes on it/.test(await doc.innerText()), "Cancel did not leave the step as it was");
+    // Walked away from: the step is as it was, and the run is on Home with its ending.
+    await breakDown();
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill("Half a thought");
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a chapter/.test(t)), "the run is not on Home");
+    await page.goto(`${BASE}/focus`);
+    await doc.getByText("Take notes on it").first().waitFor({ state: "visible", timeout: 8000 });
+    check(!(await lines.count()), "Break down was still open after walking away");
+
+    // Written in place: a value the run has ({chapter}) is not a problem; Start goes into the first smaller step.
+    await breakDown();
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill(["Find the main {claim} of the {chapter}", "Say why it holds"].join("\n"));
+    await page.waitForTimeout(300);
+    check(!(await doc.locator(".inline-step__problems").count()), "a value the run has was flagged in Break down");
+    await shot(page, "run-document-break-down");
+    await tap(page, doc.getByRole("button", { name: "Start the first smaller step" }));
+    await doc.getByLabel("claim", { exact: true }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await lines.count()), "Break down stayed open after Start");
+    check(/Feedback loops/.test(await doc.innerText()), "the document lost what was written before");
+
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 100: a routine written as sentences. Typed lines are kept in the draft through leaving (its row on Home
   // ends it by Cancel), Save makes the steps (a value written where it first appears, a loop found by its plural), and
   // it runs; an edit backed out of by Cancel leaves the saved lines as they were.

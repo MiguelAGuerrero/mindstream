@@ -7,6 +7,9 @@
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
 import { say } from "../../runbook/editorWords";
+import { readNotation } from "../../runbook/notation";
+import { linesHaveShape } from "../../runbook/fromSteps";
+import LinesEditor from "../../workflows/components/LinesEditor.vue";
 
 const props = defineProps({
   /** The card (runViews.runCard). */
@@ -14,10 +17,14 @@ const props = defineProps({
   canAsk: { type: Boolean, default: false },
   /** Write straight through (Revision 111): Enter goes on, Backspace in an empty answer goes back. */
   flow: { type: Boolean, default: false },
+  /** Break down is open (Revision 112): the smaller steps are written here, in the lines editor, at the step. */
+  decomposing: { type: Boolean, default: false },
+  /** The person's kept routines a line can run (Revision 107). */
+  kept: { type: Array, default: () => [] },
   /** Put the caret in the first field when shown (after a move made here, never on opening the page). */
   autofocus: { type: Boolean, default: false },
 });
-const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow"]);
+const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow", "decompose-submit", "decompose-cancel"]);
 
 const c = computed(() => props.card);
 /** A decision's own field is its choices. */
@@ -78,6 +85,21 @@ function keydown(f, i, e) {
   }
 }
 
+// Break down, in place (Revision 112): the smaller steps written as lines (Revision 100's notation, Revision 107's
+// "To …:" blocks), read with the values the run already has; Start breaks the step down as the card's Break down does.
+const lines = ref("");
+const linesBox = ref(null);
+const known = computed(() => [...new Set([...c.value.values.map((v) => v.name), ...c.value.fields.map((f) => f.name)])]);
+const reading = computed(() => ({ known: known.value, routines: props.kept, inline: true }));
+const read = computed(() => readNotation(lines.value, reading.value));
+const problems = computed(() => (linesHaveShape(read.value) ? read.value.problems : []));
+const blocked = computed(() => linesHaveShape(read.value) && read.value.blocking);
+const lineAt = (n) => lines.value.split("\n")[n]?.trim() ?? "";
+function startParts() {
+  if (!lines.value.trim() || blocked.value) return;
+  emit("decompose-submit", { text: lines.value, known: known.value });
+}
+
 onMounted(() => {
   for (const el of boxes.value) fit(el);
   if (!props.autofocus) return;
@@ -96,6 +118,22 @@ onMounted(() => {
     <p class="inline-step__prompt">{{ c.shown }}</p>
     <p v-if="c.reason" class="inline-step__where">Was waiting on: {{ c.reason }}</p>
 
+    <div v-if="decomposing" class="inline-step__parts" role="group" aria-label="Smaller steps">
+      <span class="inline-step__label">Break it down: one step a line. “For every …:” and “To …:” take the lines indented under them.</span>
+      <LinesEditor ref="linesBox" v-model="lines" label="The smaller steps" placeholder="Find a passage that answers it: {passage}&#10;Say my {answer}" :reading="reading" autofocus />
+      <ul v-if="problems.length" class="inline-step__problems">
+        <li v-for="(p, i) in problems" :key="i"><span class="inline-step__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>
+      </ul>
+      <div class="inline-step__line">
+        <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-decrease" aria-label="Outdent" @mousedown.prevent @click="linesBox?.shift(-1)">Out</v-btn>
+        <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-increase" aria-label="Indent" @mousedown.prevent @click="linesBox?.shift(1)">In</v-btn>
+        <v-spacer />
+        <v-btn size="small" variant="text" @click="emit('decompose-cancel')">Cancel</v-btn>
+        <v-btn size="small" color="primary" variant="flat" :disabled="!lines.trim() || blocked" aria-label="Start the first smaller step" @click="startParts">Start</v-btn>
+      </div>
+    </div>
+
+    <template v-else>
     <div v-for="(f, i) in fields" :key="f.name" class="inline-step__field">
       <span v-if="fields.length > 1 || !f.gives" class="inline-step__label">{{ say(f.name) }}{{ f.gives ? "" : " (asked)" }}</span>
       <textarea
@@ -148,6 +186,7 @@ onMounted(() => {
         </v-list>
       </v-menu>
     </div>
+    </template>
   </section>
 </template>
 
@@ -209,5 +248,8 @@ onMounted(() => {
   gap: 4px;
   margin-top: 6px;
 }
+.inline-step__parts { margin-top: 6px; display: grid; gap: 6px; min-width: 0; }
+.inline-step__problems { margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; color: rgb(var(--v-theme-error)); }
+.inline-step__problem-line { font-weight: 500; }
 .inline-step__enter { margin-left: 6px; opacity: 0.8; }
 </style>
