@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock: a routine thread, one step at a time</title>
+<style>
+  :root {
+    --bg: #171b22; --surface: #1d222b; --line: #2e3440; --text: #e6e8eb;
+    --muted: #9aa1ac; --faint: #6b7280; --primary: #5ec4a8; --amber: #c9a35a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f1217; color: var(--text); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 28px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 900px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { font-size: 13px; color: var(--muted); margin: 0 0 8px; max-width: 390px; }
+  .phone { width: 390px; height: 844px; background: var(--bg); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* Top bar: one line, nothing that does not act */
+  .bar { display: flex; align-items: center; gap: 6px; padding: 14px 12px 10px; border-bottom: 1px solid var(--line); }
+  .icon { width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); font-size: 18px; flex: none; }
+  .bar .title { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; }
+  .btn--primary { background: var(--primary); border-color: var(--primary); color: #0f1217; }
+  .btn--primary[disabled] { background: transparent; border-color: var(--line); color: var(--faint); }
+
+  /* The thread: earlier answers grow above, the step being worked at the bottom */
+  .body { flex: 1; overflow: auto; padding: 18px 20px 12px; display: flex; flex-direction: column; }
+  .passage { border-inline-start: 2px solid var(--amber); padding-inline-start: 10px; color: var(--muted); margin: 0 0 18px; }
+  .entry { margin: 0 0 14px; }
+  .entry__q { font-size: 12px; color: var(--faint); margin: 0 0 2px; }
+  .entry__a { margin: 0; }
+  .now { margin-top: 6px; padding-top: 14px; border-top: 1px dashed var(--line); }
+  .now__count { font-size: 12px; color: var(--primary); margin: 0 0 4px; }
+  .now__q { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+  .write { min-height: 140px; color: var(--text); }
+  .write--empty { color: var(--faint); }
+  .caret { display: inline-block; width: 1.5px; height: 18px; background: var(--primary); vertical-align: -3px; margin-inline-end: 2px; }
+
+  /* Bottom: the key actions for this step only */
+  .foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px 22px; border-top: 1px solid var(--line); }
+  .foot .spacer { flex: 1; }
+  .dots { display: flex; gap: 5px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+  .dot--done { background: var(--primary); opacity: .55; }
+  .dot--now { background: var(--primary); }
+
+  .menu { position: absolute; right: 12px; top: 58px; width: 230px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 0; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .menu div { padding: 10px 14px; font-size: 14px; }
+  .menu .sub { font-size: 12px; color: var(--faint); padding-top: 0; }
+  .rel { position: relative; }
+
+  .notes { margin-top: 32px; max-width: 1230px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .notes h2 { font-size: 15px; margin: 0 0 8px; }
+  .notes ul { margin: 0; padding-inline-start: 18px; color: var(--muted); }
+  .notes li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+  <h1>A routine thread, one step at a time (mock, for alignment)</h1>
+  <p class="lede">A routine run on a passage reads like a thread: the passage, then what each earlier step gave, growing downward, and the step being worked at the bottom as an open writing space. Only that step's actions are shown. Phone, 390 × 844.</p>
+
+  <div class="row">
+    <div>
+      <p class="cap"><b>1 · First step.</b> The passage once, the step's question, room to write. Next waits for an answer.</p>
+      <div class="phone">
+        <div class="bar">
+          <span class="icon">←</span>
+          <span class="title">This is, in effect, a map function.</span>
+          <button class="btn">Set aside</button>
+          <span class="icon">⋯</span>
+        </div>
+        <div class="body">
+          <p class="passage">This is, in effect, a map function.</p>
+          <div class="now" style="border-top:0;padding-top:0;margin-top:0">
+            <p class="now__count">Step 1 of 6</p>
+            <p class="now__q">Say its one claim in a plain sentence</p>
+            <div class="write write--empty"><span class="caret"></span>Write…</div>
+          </div>
+        </div>
+        <div class="foot">
+          <div class="dots"><span class="dot dot--now"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <span class="spacer"></span>
+          <button class="btn btn--primary" disabled>Next</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p class="cap"><b>2 · Step 3.</b> What steps 1 and 2 gave sits above as plain entries; tap one to change it. Back and Next only.</p>
+      <div class="phone">
+        <div class="bar">
+          <span class="icon">←</span>
+          <span class="title">This is, in effect, a map function.</span>
+          <button class="btn">Set aside</button>
+          <span class="icon">⋯</span>
+        </div>
+        <div class="body">
+          <p class="passage">This is, in effect, a map function.</p>
+          <div class="entry">
+            <p class="entry__q">The claim</p>
+            <p class="entry__a">Running a routine over each item of a list needs nothing new: it is map.</p>
+          </div>
+          <div class="entry">
+            <p class="entry__q">If it were wrong</p>
+            <p class="entry__a">The list itself would need a life outside the routine: kept, shared, changed by other things.</p>
+          </div>
+          <div class="now">
+            <p class="now__count">Step 3 of 6</p>
+            <p class="now__q">Make the best case for the rival, as someone who holds it would</p>
+            <div class="write">A generator is worth having when the list outlives one run<span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="foot">
+          <button class="btn">Back</button>
+          <div class="dots" style="margin-inline-start:8px"><span class="dot dot--done"></span><span class="dot dot--done"></span><span class="dot dot--now"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+          <span class="spacer"></span>
+          <button class="btn btn--primary">Next</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p class="cap"><b>3 · Last step, ⋯ open.</b> The last answer is what goes back, so Next becomes Resolve. Rarer things live in ⋯.</p>
+      <div class="phone rel">
+        <div class="bar">
+          <span class="icon">←</span>
+          <span class="title">This is, in effect, a map function.</span>
+          <button class="btn">Set aside</button>
+          <span class="icon" style="color:var(--text)">⋯</span>
+        </div>
+        <div class="menu">
+          <div>Use a routine for this step…</div>
+          <div>Show all steps</div>
+          <div>Write freely (no steps)</div>
+          <div>Remove this thread</div>
+        </div>
+        <div class="body">
+          <p class="passage">This is, in effect, a map function.</p>
+          <div class="entry"><p class="entry__q">The claim</p><p class="entry__a">Running a routine over each item of a list needs nothing new: it is map.</p></div>
+          <div class="entry"><p class="entry__q">If it were wrong</p><p class="entry__a">The list would need a life outside the routine.</p></div>
+          <div class="entry"><p class="entry__q">The rival's best case</p><p class="entry__a">A generator is worth having when the list outlives one run.</p></div>
+          <div class="entry"><p class="entry__q">What the claim cannot answer</p><p class="entry__a">Where the list lives between runs.</p></div>
+          <div class="entry"><p class="entry__q">What that does to it</p><p class="entry__a">It narrows it: map covers one run, not a kept list.</p></div>
+          <div class="now">
+            <p class="now__count">Step 6 of 6 · goes back to the passage</p>
+            <p class="now__q">Rewrite the passage to say that</p>
+            <div class="write">Within one run this is a map; a list kept between runs is the part routines don't cover yet.<span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="foot">
+          <button class="btn">Back</button>
+          <div class="dots" style="margin-inline-start:8px"><span class="dot dot--done"></span><span class="dot dot--done"></span><span class="dot dot--done"></span><span class="dot dot--done"></span><span class="dot dot--done"></span><span class="dot dot--now"></span></div>
+          <span class="spacer"></span>
+          <button class="btn btn--primary">Resolve</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div>
+      <h2>Gone from the screen</h2>
+      <ul>
+        <li>The ▾ and ? glyphs before the title in the top bar.</li>
+        <li>The passage shown twice (bar and step card): it's shown once, at the top of the thread.</li>
+        <li>The list of every later step with locks.</li>
+        <li>"Or work this step through" and its seven chips. "Use a routine for this step…" is kept in ⋯.</li>
+        <li>The Text / Steps toggle. "Write freely" in ⋯ instead (if you still want it at all).</li>
+        <li>The footnote "The last step's answer is what goes back…": said once, in the last step's counter.</li>
+        <li>Resolve in the top bar: it's the last step's Next instead.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Open for you to decide</h2>
+      <ul>
+        <li>Should a "thread for this step" (writing a step out at length, with its own moves) still exist? In the mock the step's writing space already behaves like a thread page, so I dropped it.</li>
+        <li>Earlier entries: tap to edit in place (mock), or go Back step by step only?</li>
+        <li>Keep the dots, or "Step 3 of 6" alone?</li>
+        <li>Does this apply only to routines on a passage, or also to Focus and Goals, which use the same step card?</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
