@@ -72,6 +72,26 @@ async function tap(page, locator, { at = "center" } = {}) {
 /** Break down's lines editor (its own view, Revision 114). */
 const smallerSteps = (page) => page.getByRole("dialog", { name: "Break down" }).getByLabel("The smaller steps");
 
+// A routine thread (Revision 116): the step's rarer actions are under ⋯ on its action line. Returns the item's box.
+async function stepMenu(page, name) {
+  await tap(page, page.locator(".pipe").getByRole("button", { name: "More for this step" }));
+  const item = page.locator(".v-overlay--active .v-list-item", { hasText: name }).first();
+  await item.waitFor({ state: "visible", timeout: 8000 });
+  const box = await item.boundingBox();
+  await tap(page, item);
+  return box;
+}
+async function stepMenuItems(page) {
+  await tap(page, page.locator(".pipe").getByRole("button", { name: "More for this step" }));
+  const list = page.locator(".v-overlay--active .v-list");
+  await list.waitFor({ state: "visible", timeout: 8000 });
+  const items = (await list.locator(".v-list-item-title").allInnerTexts()).map((t) => t.trim());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  return items;
+}
+const stepTotal = async (pipe) => Number(((await pipe.locator(".pipe__count").innerText()).match(/of (\d+)/) ?? [])[1] ?? 0);
+
 async function goHome(page) {
   await page.goto(`${BASE}/`);
   await page.locator(".v-card").first().waitFor({ state: "visible", timeout: 8000 });
@@ -588,7 +608,8 @@ const FLOWS = {
   },
 
   // Revision 79: a routine run in a thread shows through a view; only its last answer comes back; left halfway it is
-  // an ordinary thread, kept across a reload and ended from Home.
+  // an ordinary thread, kept across a reload and ended from Home. Revision 116: it reads as a thread, one step at a
+  // time, with Back · ⋯ · Next, and the last step's Resolve sends its answer back.
   "a routine in a thread unfolds one step at a time, is kept when left halfway, and only its result comes back": async (page) => {
     await padWithThread(page, { write: "" });
     // An empty thread offers a routine in the page, not in a bar.
@@ -598,16 +619,21 @@ const FLOWS = {
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
     const pipe = page.locator(".pipe");
     await pipe.waitFor({ state: "visible", timeout: 8000 });
-    // One step is open, working on the passage; the rest can be read, never answered.
+    // One step is open under the passage, shown once; the steps ahead are not listed until asked for from ⋯.
     check(await pipe.locator("textarea").count() === 1, "more than one step takes an answer at once");
-    check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes("stalled"), "the first step does not work on the passage");
-    const total = 1 + await pipe.locator(".pipe__locked").count();
-    check(total >= 2, "the later steps are not listed");
-    await tap(page, pipe.locator(".pipe__locked-row").first());
-    check((await pipe.locator(".pipe__peek").innerText()).includes("Finish step 1"), "looking ahead does not say what has to be finished first");
+    check((await pipe.locator(".pipe__given").innerText()).includes("stalled"), "the passage is not shown at the top");
+    const total = await stepTotal(pipe);
+    check(total >= 2, `the step count is not shown: ${total}`);
+    check(!(await pipe.locator(".pipe__locked").count()), "the steps ahead are listed without being asked for");
+    check(!(await page.locator(".drill-bar").getByRole("button", { name: /^Resolve/ }).count()), "the bar still has Resolve in a routine thread");
+    check(!(await page.locator(".drill-bar__intent-chevron").count()), "the title still opens a path in a routine thread");
+    await stepMenu(page, "Show the steps ahead");
+    check(await pipe.locator(".pipe__locked").count() === total - 1, "the steps ahead are not shown from ⋯");
     check(await pipe.locator("textarea").count() === 1, "looking ahead opened a field");
-    const box = await pipe.locator(".pipe__now").boundingBox();
-    check(box && box.x >= 0 && box.x + box.width <= 391, "the open step does not fit the phone's width");
+    for (const el of [pipe.locator(".pipe__now"), pipe.getByRole("button", { name: "Next" }), pipe.getByRole("button", { name: "More for this step" })]) {
+      const box = await el.boundingBox();
+      check(box && box.x >= 0 && box.x + box.width <= 391 && box.y + box.height <= 844, `a part of the step is off the phone's screen: ${JSON.stringify(box)}`);
+    }
 
     // Start, then walk away: half an answer typed, not passed.
     await tap(page, pipe.locator("textarea"));
@@ -624,36 +650,40 @@ const FLOWS = {
     check((await pipe.locator("textarea").inputValue()) === "Some weeks I did add weight.", "the answer was not kept across a reload");
 
     // The same thread as text, and back.
-    await tap(page, pipe.getByRole("button", { name: "Text" }));
+    await stepMenu(page, "Write it as text");
     await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
     check((await page.locator(".ProseMirror").innerText()).includes("Some weeks I did add weight."), "the text does not hold the answer");
     await tap(page, page.getByTitle("Show this routine step by step"));
     await pipe.waitFor({ state: "visible", timeout: 8000 });
 
-    // Go through it: each step works on what the one before gave.
-    const walk = async (from, last) => {
+    // Go through it: what each step gave stays above the next, as the thread grows.
+    const walk = async (from, last, { resolve = true } = {}) => {
       for (let n = from; n <= total; n += 1) {
         await tap(page, pipe.locator("textarea"));
         await page.keyboard.type(n === total ? last : `Answer ${n}.`);
-        await tap(page, pipe.getByRole("button", { name: n === total ? "Finish" : "Next" }));
-        if (n < total) check((await pipe.locator(".pipe__now .pipe__taken").allInnerTexts()).join(" | ").includes(n === 1 ? "Some weeks" : `Answer ${n}.`), `step ${n + 1} does not work on what step ${n} gave`);
+        if (n === total && !resolve) return;
+        await tap(page, pipe.getByRole("button", { name: n === total ? "Resolve" : "Next" }));
+        if (n < total) check((await pipe.locator(".pipe__done").allInnerTexts()).join(" | ").includes(n === 1 ? "Some weeks" : `Answer ${n}.`), `what step ${n} gave is not above step ${n + 1}`);
       }
     };
     await tap(page, pipe.getByRole("button", { name: "Next" }));
-    check((await pipe.locator(".pipe__now .pipe__taken").first().innerText()).includes("Some weeks I did add weight."), "step 2 does not work on what step 1 gave");
-    await walk(2, "A first result.");
-    check(await pipe.locator(".pipe__done--result").count() === 1 && !(await pipe.locator("textarea").count()), "the finished pipe does not show its result");
+    check((await pipe.locator(".pipe__done").first().innerText()).includes("Some weeks I did add weight."), "what step 1 gave is not above step 2");
+    // Back opens the step before to change it; Cancel returns without changing anything.
+    await tap(page, pipe.getByRole("button", { name: "Back" }));
+    check((await pipe.locator(".pipe__count").innerText()).startsWith("Step 1 of") && (await pipe.locator("textarea").inputValue()) === "Some weeks I did add weight.", "Back does not open the step before with its answer");
+    await tap(page, pipe.getByRole("button", { name: "Cancel" }));
+    check((await pipe.locator(".pipe__count").innerText()).startsWith("Step 2 of"), "Cancel does not return to the open step");
+    await walk(2, "A first result.", { resolve: false }); // the last step written, not yet resolved
 
     // Change an earlier answer: the later steps are gone through again.
     await tap(page, pipe.locator(".pipe__done").first());
     await pipe.locator("textarea").fill("Most weeks I added nothing.");
     await tap(page, pipe.getByRole("button", { name: "Next" }));
-    check(await pipe.locator(".pipe__locked").count() === total - 2 && await pipe.locator("textarea").count() === 1, "changing step 1 did not send the later steps round again");
+    check((await pipe.locator(".pipe__count").innerText()).startsWith("Step 2 of") && await pipe.locator("textarea").count() === 1, "changing step 1 did not send the later steps round again");
     check((await pipe.locator(".pipe__before").innerText()).includes(total === 2 ? "A first result." : "Answer 2."), "what the step held last time is not shown");
-    await walk(2, "The plan is fine; my sleep is not.");
 
-    // Finish: the last output is the result, and only it goes up.
-    await tap(page, page.getByRole("button", { name: "Resolve", exact: true }));
+    // The last step's Resolve: the last output is the result, and only it goes up.
+    await walk(2, "The plan is fine; my sleep is not.");
     await page.waitForTimeout(900);
     const body = await page.locator("body").innerText();
     check(body.includes("The plan is fine; my sleep is not."), "the result did not come back to the page");
@@ -707,8 +737,8 @@ const FLOWS = {
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
     check((await view.locator(".pipe__now").innerText()).includes("Say its one claim in a plain sentence"), "the move's first step is not open");
-    check((await view.locator(".pipe__now .pipe__taken").innerText()).includes("stalled"), "the first step does not work on the passage");
-    check(await view.locator("textarea").count() === 1 && await view.locator(".pipe__locked").count() === 5, "the move does not unfold one step at a time");
+    check((await view.locator(".pipe__given").innerText()).includes("stalled"), "the passage is not shown at the top");
+    check(await view.locator("textarea").count() === 1 && await stepTotal(view) === 6 && !(await view.locator(".pipe__locked").count()), "the move does not unfold one step at a time");
     // No step is optional, and a choice gives its option: go through to the verdict and pick one.
     for (let n = 1; n <= 4; n += 1) {
       await view.locator("textarea").fill(`Answer ${n}.`);
@@ -718,7 +748,7 @@ const FLOWS = {
     check(await view.getByRole("button", { name: "Next" }).isDisabled(), "a choice can be passed without choosing");
     await tap(page, view.getByRole("radio", { name: "It needs narrowing" }));
     await tap(page, view.getByRole("button", { name: "Next" }));
-    check((await view.locator(".pipe__now").innerText()).includes("It needs narrowing"), "the last step does not work on the verdict");
+    check((await view.locator(".pipe__count").innerText()).startsWith("Step 6 of 6") && (await view.locator(".pipe__done").allInnerTexts()).join(" | ").includes("It needs narrowing"), "the last step is not open under the verdict");
     check(!(await page.locator(".routine-offer").count()), "a routine is still offered in a thread that already runs one");
     // Walk away at the last step, half written.
     await tap(page, view.locator("textarea").first());
@@ -751,7 +781,7 @@ const FLOWS = {
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
     check((await view.locator(".pipe__now").innerText()).includes("State the decision to be made"), "the routine's first step is not open");
-    check((await view.locator(".pipe__now .pipe__taken").innerText()).includes("back and forth"), "the first step does not work on the passage");
+    check((await view.locator(".pipe__given").innerText()).includes("back and forth"), "the passage is not shown at the top");
     const answers = ["Whether to move this year.", "Move\nStay\nDo nothing", "A case for each.", "Where each loses."];
     for (const a of answers) {
       await view.locator("textarea").fill(a);
@@ -763,15 +793,16 @@ const FLOWS = {
     check((await radios.allInnerTexts()).join("|") === "Move|Stay|Do nothing", `the options are not the list written: ${(await radios.allInnerTexts()).join("|")}`);
     await tap(page, view.getByRole("radio", { name: "Stay", exact: true }));
     await tap(page, view.getByRole("button", { name: "Next" }));
-    check((await view.locator(".pipe__now .pipe__taken").first().innerText()).includes("Stay"), "the next step does not work on what was chosen");
+    check((await view.locator(".pipe__done").allInnerTexts()).join(" | ").includes("Stay"), "what was chosen is not above the next step");
     // Walk away with four steps still to go.
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Miguel, 2026-12-05: a step in a routine can call a routine or a thread; its output is the step's answer.
-  "a step in a routine calls a thread of its own, takes what it gives as its answer, and left halfway it can be ended from Home": async (page) => {
+  // Miguel, 2026-12-05: a step in a routine can call a routine; its output is the step's answer. Revision 116: the
+  // call is made from the step's ⋯ ("Use a routine for this step…"); a plain thread or a move is no longer offered there.
+  "a step in a routine calls a routine of its own, takes what it gives as its answer, and left halfway it can be ended from Home": async (page) => {
     await page.goto(`${BASE}/thinkpad`);
     await tap(page, page.locator(".thinkpad-new-fab"));
     await page.locator(".thinkpad-new-dialog textarea").first().fill("Step call check");
@@ -784,23 +815,22 @@ const FLOWS = {
     await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
-    // A routine has no output until its last step gives one: Resolve waits, and says why.
-    check(await page.getByRole("button", { name: /^Resolve/ }).first().isDisabled(), "Resolve is offered before the routine has an output");
+    // A routine has no output until its last step gives one: nothing offers to resolve it, and Next waits for words.
+    check(!(await page.getByRole("button", { name: /^Resolve/ }).count()), "Resolve is offered before the routine has an output");
+    check(await view.getByRole("button", { name: "Next" }).isDisabled(), "Next is offered with nothing written");
     await view.locator("textarea").fill("Too much on is the cause.");
     await tap(page, view.getByRole("button", { name: "Next" }));
-    // The second step calls a plain thread to do its work.
-    const calls = view.locator(".pipe__calls");
-    for (const name of ["Doubt", "Find the question", "Decide", "Weigh options", "A thread"]) {
-      const box = await calls.getByRole("button", { name, exact: true }).boundingBox();
-      check(box && box.x >= 0 && box.x + box.width <= 390, `"${name}" is not on the screen among a step's calls: ${JSON.stringify(box)}`);
-    }
-    await tap(page, calls.getByRole("button", { name: "A thread", exact: true }));
-    await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
-    check(!(await page.locator(".pipe").count()), "the called thread did not open");
-    await tap(page, page.locator(".ProseMirror"));
-    await page.keyboard.type("Starting late is the cause.");
-    await page.waitForTimeout(500);
-    // Walk away with the call open: the routine's thread and the thread it called are both on Home, each with an ending.
+    // The second step's ⋯ offers a routine, and no plain thread or move.
+    const items = await stepMenuItems(page);
+    check(items.includes("Use a routine for this step…"), `a step does not offer a routine: ${JSON.stringify(items)}`);
+    for (const gone of ["A thread", "Doubt", "Decide", "Find the question", "Weigh options"]) check(!items.includes(gone), `"${gone}" is still offered to a step`);
+    check(!(await view.locator(".pipe__calls").count()), "the row of calls is still under the step");
+    await stepMenu(page, "Use a routine for this step…");
+    await view.locator(".pipe__find").fill("weak");
+    await tap(page, view.locator(".pipe__routine").first());
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    check((await page.locator(".pipe .pipe__now").innerText()).includes("Suppose it is months on"), "the routine called is not running in the thread opened");
+    // Walk away with the call open: the routine's thread and the one it called are both on Home, each with an ending.
     await goHome(page);
     check((await pickUp(page)).length === 2, `expected two Pick up rows, saw ${JSON.stringify(await pickUp(page))}`);
     await assertEveryRowCanBeEnded(page);
@@ -808,21 +838,28 @@ const FLOWS = {
     await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
     await page.waitForTimeout(800);
     // Wherever the row opens, the step waiting on the call says so and leads back to it.
-    if (await page.locator(".pipe").count()) {
-      check(await view.locator(".pipe__call").count() === 1 && !(await view.locator("textarea").count()), "the step does not wait for the thread it called");
+    if (await view.locator(".pipe__call").count()) {
+      check(!(await view.locator("textarea").count()), "the step waiting on its call takes an answer");
       await tap(page, view.getByRole("button", { name: "Continue it" }));
-      await page.locator(".ProseMirror").waitFor({ state: "visible", timeout: 8000 });
+      await page.waitForTimeout(800);
     }
-    await tap(page, page.getByRole("button", { name: /^Resolve/ }).first());
-    await view.waitFor({ state: "visible", timeout: 8000 });
-    check((await view.locator("textarea").inputValue()) === "Starting late is the cause.", `the call's result is not the step's answer: "${await view.locator("textarea").inputValue()}"`);
+    // Go through the called routine; its last step's Resolve gives the step its answer.
+    let last = "";
+    for (let i = 0; i < 12; i += 1) {
+      await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+      if (await view.getByRole("radio").count()) await tap(page, view.getByRole("radio").first());
+      else { last = `Call answer ${i + 1}.`; await view.locator("textarea").fill(last); }
+      const btn = view.getByRole("button", { name: /^(Next|Resolve)$/ });
+      const name = (await btn.innerText()).trim();
+      await tap(page, btn);
+      if (name === "Resolve") break;
+    }
+    await page.waitForTimeout(800);
+    await view.locator("textarea").waitFor({ state: "visible", timeout: 8000 });
+    check((await view.locator("textarea").inputValue()) === last, `the call's result is not the step's answer: "${await view.locator("textarea").inputValue()}" (expected "${last}")`);
     check(!(await view.locator(".pipe__call").count()), "the step still waits after its call resolved");
     await tap(page, view.getByRole("button", { name: "Next" }));
-    check((await view.locator(".pipe__now .pipe__taken").allInnerTexts()).join(" | ").includes("Starting late is the cause."), "the next step does not work on what the call gave");
-    // Call again and leave it: every row on Home has an ending.
-    await tap(page, view.locator(".pipe__calls").getByRole("button", { name: "Find the question", exact: true }));
-    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
-    check((await page.locator(".pipe .pipe__now").innerText()).includes("List every question"), "the routine called is not running in the thread opened");
+    check((await view.locator(".pipe__done").allInnerTexts()).join(" | ").includes(last), "what the call gave is not above the next step");
     await goHome(page);
     await assertEveryRowCanBeEnded(page);
   },
@@ -841,17 +878,16 @@ const FLOWS = {
     await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Find the question", exact: true }));
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
-    const drill = () => view.locator(".pipe__calls").getByRole("button", { name: "Step by step", exact: true });
-    // The first step offers its breakdown, on the screen, and does not need it: answered as it stands.
-    const box = await drill().boundingBox();
-    check(box && box.x >= 0 && box.x + box.width <= 390, `"Step by step" is not on the screen: ${JSON.stringify(box)}`);
+    // The first step offers its breakdown from ⋯, and does not need it: answered as it stands.
+    check((await stepMenuItems(page)).includes("Work it step by step"), "the step's breakdown is not offered from ⋯");
     await view.locator("textarea").fill("How much is too much?\nWhy does it build up now?");
     await tap(page, view.getByRole("button", { name: "Next" }));
     // The second step is a choice from those lines; its breakdown is offered, and no other call is.
     const choices = view.locator(".pipe__now .pipe__choice");
     check((await choices.allInnerTexts()).join("|") === "How much is too much?|Why does it build up now?", `the choice is not from the lines written: ${JSON.stringify(await choices.allInnerTexts())}`);
-    check(!(await view.locator(".pipe__calls").getByRole("button", { name: "A thread", exact: true }).count()), "a choice offers a plain thread to answer it");
-    await tap(page, drill());
+    check(!(await stepMenuItems(page)).includes("Use a routine for this step…"), "a choice offers a routine to answer it");
+    const box = await stepMenu(page, "Work it step by step");
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `"Work it step by step" is not on the screen: ${JSON.stringify(box)}`);
     await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
     check((await page.locator(".pipe .pipe__now").innerText()).includes("Say for each question what else its answer would settle"), `the breakdown is not running: ${await page.locator(".pipe .pipe__now").innerText()}`);
     // Walk away inside the breakdown: both threads are on Home, each with an ending.
@@ -868,8 +904,8 @@ const FLOWS = {
     // The breakdown ends on the same choice, from the same lines.
     check((await choices.allInnerTexts()).join("|") === "How much is too much?|Why does it build up now?", `the breakdown does not end on the same choice: ${JSON.stringify(await choices.allInnerTexts())}`);
     await tap(page, choices.nth(1));
-    await tap(page, view.getByRole("button", { name: "Finish" }));
-    await tap(page, page.getByRole("button", { name: /^Resolve/ }).first());
+    await tap(page, view.getByRole("button", { name: "Resolve" }));
+    await page.waitForTimeout(800);
     await view.waitFor({ state: "visible", timeout: 8000 });
     // Back in the routine, the step holds what the breakdown gave, chosen, for the person to pass.
     check((await view.locator(".pipe__now .pipe__choice--on").allInnerTexts()).join() === "Why does it build up now?", `the step does not hold what its breakdown gave: ${JSON.stringify(await view.locator(".pipe__now .pipe__choice--on").allInnerTexts())}`);
@@ -895,11 +931,9 @@ const FLOWS = {
     await view.waitFor({ state: "visible", timeout: 8000 });
     await view.locator("textarea").fill("Too much on is the cause.");
     await tap(page, view.getByRole("button", { name: "Next" }));
-    const open = view.locator(".pipe__calls").getByRole("button", { name: "A routine…", exact: true });
-    const box = await open.boundingBox();
-    check(box && box.x >= 0 && box.x + box.width <= 390, `"A routine…" is not on the screen among a step's calls: ${JSON.stringify(box)}`);
-    // Open the list and close it: nothing was started.
-    await tap(page, open);
+    // Open the list from ⋯ and close it: nothing was started.
+    const box = await stepMenu(page, "Use a routine for this step…");
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `"Use a routine for this step…" is not on the screen: ${JSON.stringify(box)}`);
     const pick = view.locator(".pipe__pick");
     await pick.waitFor({ state: "visible", timeout: 8000 });
     const names = await pick.locator(".pipe__routine-name").allInnerTexts();
@@ -914,7 +948,7 @@ const FLOWS = {
     await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
     await view.waitFor({ state: "visible", timeout: 8000 });
     // Open it again, narrow it, and start one with a tap.
-    await tap(page, view.locator(".pipe__calls").getByRole("button", { name: "A routine…", exact: true }));
+    await stepMenu(page, "Use a routine for this step…");
     await pick.locator("input").fill("weak");
     check((await pick.locator(".pipe__routine-name").allInnerTexts()).join() === "Find the weak spots", `typing did not narrow the list: ${JSON.stringify(await pick.locator(".pipe__routine-name").allInnerTexts())}`);
     const row = pick.getByRole("button", { name: /Find the weak spots/ });
@@ -925,7 +959,8 @@ const FLOWS = {
     const now = await page.locator(".pipe .pipe__now").innerText();
     check(now.includes("Suppose it is months on"), `the routine called is not running in the thread opened: ${now}`);
     check(!/[{}·]/.test(now), `the called routine shows its notation: ${now}`);
-    check(now.includes("Too much on is the cause."), `the called routine does not start from what the step works on: ${now}`);
+    const top = await page.locator(".pipe .pipe__given").innerText();
+    check(top.includes("Too much on is the cause."), `the called routine does not start from what the step works on: ${top}`);
     // Walk away with it open: the routine's thread and the one it called are both on Home, each with an ending.
     await goHome(page);
     check((await pickUp(page)).length === 2, `expected two Pick up rows, saw ${JSON.stringify(await pickUp(page))}`);
@@ -982,12 +1017,13 @@ const FLOWS = {
     await tap(page, page.locator('section[aria-label="Pick up"] li .home-loops__row').first());
     await view.waitFor({ state: "visible", timeout: 8000 });
     for (let i = 0; i < 12; i++) {
-      const next = view.getByRole("button", { name: /^(Next|Finish)$/ });
+      const next = view.getByRole("button", { name: /^(Next|Resolve)$/ });
       if (!(await view.locator("textarea").count()) || !(await next.count())) break;
       await view.locator("textarea").first().fill(`Answer ${i + 2}`);
+      const name = (await next.innerText()).trim();
       await tap(page, next);
+      if (name === "Resolve") break;
     }
-    await tap(page, page.getByRole("button", { name: /Resolve/ }));
     await page.waitForTimeout(800);
     const paras = await page.locator(".ProseMirror p").allInnerTexts();
     check(paras.length === 3 && paras[0].startsWith("My sleep") && paras[2].startsWith("I stay up") && /^Answer/.test(paras[1]), `the result did not land after its paragraph: ${JSON.stringify(paras)}`);
@@ -1015,8 +1051,8 @@ const FLOWS = {
     await tap(page, sheet.locator(".routine-sheet__row").first());
     const view = page.locator(".pipe");
     await view.waitFor({ state: "visible", timeout: 8000 });
-    const now = await view.locator(".pipe__now").innerText();
-    check(now.includes("Overload"), `the routine does not start from the passage: ${now}`);
+    const top = await view.locator(".pipe__given").innerText();
+    check(top.includes("Overload"), `the routine does not start from the passage: ${top}`);
     await goHome(page);
     check((await pickUp(page)).length === 1, `expected one Pick up row, saw ${JSON.stringify(await pickUp(page))}`);
     await assertEveryRowCanBeEnded(page);

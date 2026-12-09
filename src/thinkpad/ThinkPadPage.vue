@@ -370,6 +370,11 @@ const currentSetAside = computed(() => {
   return (doc?.annotations ?? []).find((a) => a.id === anchor.annotationId)?.disposition?.kind === "parked";
 });
 
+// A routine thread's last step passed: its answer is the result, resolved as the bar's Resolve would.
+function onRoutineResolve() {
+  nextTick(() => { if (surface.canResolve && !pipeUnfinished.value) surface.handleResolve(); });
+}
+
 function onRemoveMove(threadId) {
   padStore.removeMove({ threadId });
   activeMoveId.value = null;
@@ -654,7 +659,12 @@ function saveRename() {
                 }"
               >
                 <v-btn class="drill-bar__back" icon="mdi-arrow-left" size="small" variant="text" title="Back" aria-label="Back" @click.stop="surface.handleAscend()" />
+                <!-- In a routine thread the title is only a title (Revision 116): no path to open, no stance glyphs. -->
+                <span v-if="showRoutineView" class="drill-bar__intent drill-bar__intent--plain">
+                  <span class="drill-bar__intent-text">{{ surface.currentGoal }}</span>
+                </span>
                 <button
+                  v-else
                   type="button"
                   class="drill-bar__intent"
                   :aria-expanded="drillContextExpanded"
@@ -684,7 +694,7 @@ function saveRename() {
 
                 <v-expand-transition>
                   <nav
-                    v-if="drillContextExpanded"
+                    v-if="drillContextExpanded && !showRoutineView"
                     class="drill-bar__thread"
                     aria-label="Thread path"
                     @click.stop
@@ -765,8 +775,9 @@ function saveRename() {
                       <v-list-item prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
                     </v-list>
                   </v-menu>
-                  <!-- The title sits on a wrapper: a disabled button gets no hover (D2). -->
-                  <span :title="pipeUnfinished ? 'Finish the steps first: the last step gives what goes back.' : surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
+                  <!-- The title sits on a wrapper: a disabled button gets no hover (D2). A routine thread resolves from its
+                       last step instead (Revision 116). -->
+                  <span v-if="!showRoutineView" :title="pipeUnfinished ? 'Finish the steps first: the last step gives what goes back.' : surface.canResolve ? undefined : 'Nothing to resolve yet. Write in this thread first.'">
                     <v-btn
                       size="small"
                       :color="surface.openItems.length ? 'warning' : 'primary'"
@@ -807,9 +818,9 @@ function saveRename() {
                     :pipe="routinePipe"
                     @draft="(a) => padStore.setRoutineAnswer(a)"
                     @pass="(a) => padStore.passRoutineStep(a)"
-                    :calls="padStore.moves"
                     :routines="callable"
                     @text="routineAsText = true"
+                    @resolve="onRoutineResolve"
                     @call="(c) => padStore.callFromStep(c)"
                     @open-call="(c) => padStore.navigateToThread(c.threadId)"
                   />

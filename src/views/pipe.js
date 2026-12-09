@@ -91,7 +91,8 @@ export function dependents(routine, index) {
 const keptOf = (keep, done, n) => [...new Set((Array.isArray(keep) ? keep : []).filter((i) => Number.isInteger(i) && i > done && i < n))];
 
 /**
- * The pipe as it stands: `{ matched, at, finished, steps, result }`. Each step is
+ * The pipe as it stands: `{ matched, at, finished, steps, result, given }`. `given` is what the routine was given
+ * (`{ label, text }`, text "" when nothing was), said once so a view need not repeat it under every step. Each step is
  * `{ index, prompt, name, state: "done" | "open" | "locked", answer, before, takes: [{ label, text }], last, options }`.
  * `matched` is false when the text no longer holds the routine's headings (then there is nothing to show).
  * A step past the open one is still done when its answer was kept through a change it did not depend on (`keep`).
@@ -99,7 +100,8 @@ const keptOf = (keep, done, n) => [...new Set((Array.isArray(keep) ? keep : []).
 export function pipeState(routine, { text = "", given = "", givenLabel = "The passage", at, before, keep } = {}) {
   const steps = stepsOf(routine);
   const read = readRoutineText(text, steps);
-  if (!steps.length || !read.matched) return { matched: false, at: 0, finished: false, steps: [], result: "" };
+  const givenOut = { label: givenLabel, text: String(given ?? "").trim() };
+  if (!steps.length || !read.matched) return { matched: false, at: 0, finished: false, steps: [], result: "", given: givenOut };
   const done = passed(routine, read.answers, at);
   const kept = keptOf(keep, done, steps.length);
   const out = steps.map((step, index) => ({
@@ -118,7 +120,7 @@ export function pipeState(routine, { text = "", given = "", givenLabel = "The pa
     how: Array.isArray(step.how) && step.how.length > 0,
   }));
   const finished = done >= steps.length;
-  return { matched: true, at: done, finished, steps: out, result: finished ? (read.answers[steps.length - 1] ?? "") : "" };
+  return { matched: true, at: done, finished, steps: out, result: finished ? (read.answers[steps.length - 1] ?? "") : "", given: givenOut };
 }
 
 /**

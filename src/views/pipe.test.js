@@ -49,6 +49,11 @@ describe("a pipe unfolds one step at a time", () => {
     expect(pipe.result).toBe("");
   });
 
+  it("says once what it was given, so a view can show it at the top and not under every step", () => {
+    expect(pipeState(routine, { text: textOf([]), given: "Overload holds me back." }).given).toEqual({ label: "The passage", text: "Overload holds me back." });
+    expect(pipeState(routine, { text: textOf([]), given: "  ", givenLabel: "What it works on" }).given).toEqual({ label: "What it works on", text: "" });
+  });
+
   it("a later step works on what the earlier ones gave, not on the passage", () => {
     const pipe = pipeState(routine, { text: textOf(["Too much is the cause.", "Too much is not the cause."]), given: "p", at: 2 });
     expect(pipe.steps.map((s) => s.state)).toEqual(["done", "done", "open", "locked"]);
