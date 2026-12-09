@@ -233,9 +233,39 @@ function handleDecomposeSubmit({ text, known }) {
   decomposing.value = false;
 }
 function handleDecomposeSource(kind) {
+  leavingBreakDown = true;
   decomposing.value = false;
   handleAskForSteps(kind);
 }
+// The phone's Back closes Break down (Revision 115): opening it adds a history entry (?breaking), so Back takes that
+// entry away and the view goes with it. Closed any other way (Cancel, Start, the step moving on), the entry is stepped
+// back over, so a later Back goes where it went before. Left for a source (a routine, ThinkPad), the entry stays under
+// the new page; coming back to it, or reloading on it, it is taken out of the address with Break down closed.
+let pushedBreakDown = false;
+let leavingBreakDown = false;
+watch(decomposing, (on) => {
+  if (on) {
+    if (route.query.breaking) return;
+    pushedBreakDown = true;
+    router.push({ name: "focus", query: { ...route.query, breaking: "1" } });
+  } else if (route.query.breaking) {
+    if (leavingBreakDown) return;
+    if (pushedBreakDown) router.back();
+    else stripQuery("breaking");
+    pushedBreakDown = false;
+  }
+});
+watch(
+  () => route.query.breaking,
+  (breaking) => {
+    if (!breaking && decomposing.value) {
+      pushedBreakDown = false;
+      decomposing.value = false;
+    } else if (breaking && !decomposing.value && !pushedBreakDown) stripQuery("breaking");
+    if (!breaking) leavingBreakDown = false;
+  },
+  { immediate: true },
+);
 // The card's props and listeners, the same inside the outline or alone.
 const cardKey = computed(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}:${card.value.each?.n ?? 0}` : ""));
 const cardProps = computed(() => ({

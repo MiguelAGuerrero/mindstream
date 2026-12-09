@@ -282,6 +282,16 @@ const FLOWS = {
     // Cancel leaves the step as it was.
     await tap(page, view.getByRole("button", { name: "Cancel", exact: true }));
     check(!(await view.count()) && /Take notes on it/.test(await doc.innerText()), "Cancel did not leave the step as it was");
+    check(!/breaking/.test(page.url()), `Cancel left Break down in the address (${page.url()})`);
+    // The phone's Back closes it too, leaving the step as it was and the run where it stood (Revision 115).
+    await breakDown();
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill("Typed, then Back");
+    await page.goBack();
+    await view.waitFor({ state: "detached", timeout: 8000 });
+    check(/\/focus/.test(page.url()) && !/breaking/.test(page.url()), `Back did not stay on the run (${page.url()})`);
+    check(/Take notes on it/.test(await doc.innerText()), "Back did not leave the step as it was");
+
     // Walked away from: the step is as it was, and the run is on Home with its ending.
     await breakDown();
     await lines.waitFor({ state: "visible", timeout: 8000 });
@@ -313,6 +323,7 @@ const FLOWS = {
     await tap(page, startButton);
     await doc.getByLabel("claim", { exact: true }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await view.count()), "Break down stayed open after Start");
+    check(!/breaking/.test(page.url()), `Start left Break down in the address (${page.url()})`);
     check(/Feedback loops/.test(await doc.innerText()), "the document lost what was written before");
 
     await assertEveryRowCanBeEnded(page);
@@ -1299,6 +1310,12 @@ const FLOWS = {
     check(/Sort the boxes/.test(await smallerSteps(page).innerText()), "the typed step is not shown");
     await tap(page, page.getByRole("button", { name: "Cancel break down" }));
     check(!(await page.locator(".break-down").count()), "Decompose did not close");
+    // The phone's Back closes it from the card as well (Revision 115).
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
+    await page.goBack();
+    await page.locator(".break-down").waitFor({ state: "detached", timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "Clear the garage" }).waitFor({ state: "visible", timeout: 8000 });
     await tap(page, page.getByRole("button", { name: "Break down" }));
     await smallerSteps(page).fill("Sweep");
     await goHome(page);
