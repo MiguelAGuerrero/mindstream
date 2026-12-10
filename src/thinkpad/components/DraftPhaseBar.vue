@@ -216,12 +216,13 @@ function handleNavigateDraft(dir) {
 </template>
 
 <style scoped>
+/* Queue footer-phase-chips: a rectangle like the page footer it sits in, its controls with room between them. */
 .phase-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: 3px;
-  border-radius: 999px;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   background: rgba(var(--v-theme-surface), 0.88);
 }
@@ -277,7 +278,7 @@ function handleNavigateDraft(dir) {
   gap: 5px;
   padding: 4px 10px;
   border: none;
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: rgba(var(--v-theme-on-surface), 0.7);
   font-family: var(--font-sans);
@@ -297,7 +298,7 @@ function handleNavigateDraft(dir) {
   gap: 5px;
   padding: 5px 12px 5px 10px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   background: rgba(var(--v-theme-primary), 0.1);
   color: rgb(var(--v-theme-primary));
   font-family: var(--font-sans);
@@ -326,7 +327,7 @@ function handleNavigateDraft(dir) {
 
 .phase-pill__nav--history {
   background: rgba(var(--v-theme-secondary), 0.08);
-  border-radius: 999px;
+  border-radius: 6px;
   padding-inline: 2px;
 }
 
@@ -337,7 +338,7 @@ function handleNavigateDraft(dir) {
   width: 24px;
   height: 28px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
@@ -376,7 +377,7 @@ function handleNavigateDraft(dir) {
   margin-inline-start: 4px;
   padding: 4px 10px 4px 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   background: rgba(var(--v-theme-primary), 0.14);
   color: rgb(var(--v-theme-primary));
   font-family: var(--font-sans);

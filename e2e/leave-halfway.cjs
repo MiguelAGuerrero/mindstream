@@ -1063,6 +1063,14 @@ const FLOWS = {
   // folds into a group where Bring back is.
   "a move made by accident is removed with Undo from its thread or its card, and one set aside folds away and comes back": async (page) => {
     await padInReflect(page, ["Overload is what holds me back most."]);
+    // Queue footer-phase-chips: the Reflect · Draft · Write bar is rectangular like the footer, its controls apart.
+    const pill = await page.locator(".phase-pill").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const kids = [...el.querySelectorAll(":scope > button, :scope > span:not(.phase-pill__sep), :scope > div")].map((k) => k.getBoundingClientRect());
+      const gaps = kids.slice(1).map((r, i) => r.left - kids[i].right);
+      return { radius: parseFloat(cs.borderTopLeftRadius), minGap: Math.min(...gaps) };
+    });
+    check(pill.radius <= 8 && pill.minGap >= 6, `the footer bar is still a pill or cramped: ${JSON.stringify(pill)}`);
     const makeDoubt = async () => {
       await tap(page, page.locator(".ProseMirror p"), { at: "start" });
       await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));

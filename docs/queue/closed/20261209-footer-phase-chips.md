@@ -1,7 +1,7 @@
 ---
 title: Reflect / Draft / Write chips in the footer are cramped and their pill shape clashes with the footer
 kind: improvement
-status: investigated
+status: done
 captured: 2026-12-09
 where: ThinkPad, page footer (draft phase bar)
 size: xs
@@ -32,3 +32,5 @@ At desktop and at 390 by 844, the footer controls have clear spacing, a shape co
 ## Log
 - 2026-12-09 captured
 - 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)
+- 2026-12-10 approved by Miguel ("Proceed")
+- 2026-12-10 done: `.phase-pill` is a rectangle (8px corners, its buttons 6px), 8px between controls, padding 4px 6px; phone tap heights kept. Browser check added at the start of the "a move made by accident …" flow (radius ≤ 8, controls ≥ 6px apart); it failed before (radius 999, gap 3) and passes after. Seen at 390×844 and 1280×860.
