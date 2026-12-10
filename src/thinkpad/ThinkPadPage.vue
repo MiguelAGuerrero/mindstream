@@ -9,7 +9,7 @@ import DraftPhaseBar from "./components/DraftPhaseBar.vue";
 import RevisionHistoryDrawer from "./components/RevisionHistoryDrawer.vue";
 import MoveMargin from "./components/MoveMargin.vue";
 import MoveSheet from "./components/MoveSheet.vue";
-import { moveCardsAt } from "./domain/moveCards";
+import { moveCardsAt, removeMove } from "./domain/moveCards";
 import SelectionBar from "./components/SelectionBar.vue";
 import SynthesisPicks from "./components/SynthesisPicks.vue";
 import { isShippedMove } from "./domain/tagShortcuts";
@@ -289,7 +289,11 @@ const MOVE_MARGIN_WIDTH = 280;
 const moveCardsOn = computed(() => isDraftFrozen.value && !padStore.isDraftHistoryView);
 const moveCards = computed(() => (
   moveCardsOn.value ? moveCardsAt(currentContext.value, surface.surfaceHead) : []
-));
+).filter((c) => c.threadId == null || c.threadId !== padStore.removingMove?.threadId));
+// Moves set aside fold into one group after the cards (queue close-out-moves); the rest are the cards.
+const listedMoveCards = computed(() => moveCards.value.filter((c) => !c.setAside));
+const asideMoveCards = computed(() => moveCards.value.filter((c) => c.setAside));
+const ASIDE_SHEET = "__aside"; // MoveSheet opens on the set-aside group alone
 const showMoveMargin = computed(() => mdAndUp.value && moveCards.value.length > 0);
 // The selected card, and a move just made (its result field takes the cursor).
 const activeMoveId = ref(null);
@@ -334,9 +338,9 @@ const openMoveCount = computed(() => moveCards.value.filter((c) => c.status !== 
 // Phones: one way into the sheet that does not depend on tapping a passage
 // (some moves have none to tap: an item moved up, a synthesis).
 function openMoveSheet() {
-  const first = moveCards.value.find((c) => c.status !== "resolved") ?? moveCards.value[0];
+  const first = listedMoveCards.value.find((c) => c.status !== "resolved") ?? listedMoveCards.value[0];
   freshMoveId.value = null;
-  activeMoveId.value = first?.id ?? null;
+  activeMoveId.value = first?.id ?? (asideMoveCards.value.length ? ASIDE_SHEET : null);
 }
 
 // Set the thread on screen aside and step back out of it.
@@ -360,6 +364,13 @@ function onAnswerMove({ threadId, result }) {
   if (smAndDown.value) activeMoveId.value = null;
 }
 
+// The thread on screen can be removed when it was opened on a passage and is not resolved.
+const canRemoveCurrent = computed(() => {
+  const pad = currentContext.value;
+  const threadId = surface.surfaceHead;
+  return !!pad && !!threadId && removeMove(pad, { threadId }, { now: "" }) !== pad;
+});
+
 // Inside a thread that was set aside: say so, with the way to bring it back.
 const currentSetAside = computed(() => {
   const anchor = surface.currentAnchor;
@@ -375,10 +386,47 @@ function onRoutineResolve() {
   nextTick(() => { if (surface.canResolve && !pipeUnfinished.value) surface.handleResolve(); });
 }
 
+// Set aside from its card: the card folds into the set-aside group. On a phone the sheet goes on to the next move,
+// or shows the group when none is left, so it is clear where the move went.
+function onSetAsideMove(threadId) {
+  const at = listedMoveCards.value.findIndex((c) => c.threadId === threadId);
+  padStore.setAsideThread({ threadId });
+  if (!smAndDown.value || activeMoveId.value == null) return;
+  const rest = listedMoveCards.value;
+  activeMoveId.value = rest[Math.min(Math.max(at, 0), rest.length - 1)]?.id ?? ASIDE_SHEET;
+}
+
+// Bring back from the set-aside group: on a phone the sheet shows the move that came back.
+function onBringBackMove(threadId) {
+  padStore.bringBackThread({ threadId });
+  if (smAndDown.value && activeMoveId.value != null) {
+    activeMoveId.value = listedMoveCards.value.find((c) => c.threadId === threadId)?.id ?? activeMoveId.value;
+  }
+}
+
+// Remove a move with Undo (queue close-out-moves): its card goes now; the removal is made when the notice closes.
+const removedMove = ref({ open: false, hadWork: false });
 function onRemoveMove(threadId) {
-  padStore.removeMove({ threadId });
+  if (!padStore.startRemoveMove({ threadId })) return;
+  removedMove.value = { open: true, hadWork: !!padStore.removingMove?.hadWork };
   activeMoveId.value = null;
   freshMoveId.value = null;
+}
+/** Remove the thread on screen, from its ⋯: step back out of it first. */
+function removeCurrentThread() {
+  const threadId = surface.surfaceHead;
+  if (!threadId) return;
+  surface.handleAscend();
+  onRemoveMove(threadId);
+}
+function onRemovedNotice(open) {
+  if (open) return;
+  removedMove.value = { ...removedMove.value, open: false };
+  padStore.finishRemoveMove();
+}
+function undoRemoveMove() {
+  removedMove.value = { ...removedMove.value, open: false };
+  padStore.undoRemoveMove();
 }
 const moveMarginWidth = `${MOVE_MARGIN_WIDTH}px`;
 const welcome = useThinkPadWelcome({ thinkPad: surface, sessionUi, isDraftFrozen });
@@ -494,7 +542,7 @@ function onDeleteNotice(open) {
   if (!open) padStore.finishDeletePad();
 }
 // Leaving the page ends the Undo window: the delete goes through.
-onBeforeUnmount(() => padStore.finishDeletePad());
+onBeforeUnmount(() => { padStore.finishDeletePad(); padStore.finishRemoveMove(); });
 
 const renaming = ref({ padId: null, title: "" });
 function startRename(padId) {
@@ -767,12 +815,14 @@ function saveRename() {
                     prepend-icon="mdi-history"
                     :title="focusHandoff.focusSummary.value.reflection || undefined"
                   >{{ focusHandoff.focusSummary.value.label }}</v-chip>
-                  <v-menu v-if="focusHandoff.canFocus.value" location="bottom end" offset="4">
+                  <v-menu location="bottom end" offset="4">
                     <template #activator="{ props: moreProps }">
                       <v-btn class="drill-bar__btn--squeeze" icon="mdi-dots-horizontal" size="small" variant="text" title="More" aria-label="More for this thread" v-bind="moreProps" />
                     </template>
                     <v-list density="compact" min-width="200">
-                      <v-list-item prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                      <v-list-item v-if="focusHandoff.canFocus.value" prepend-icon="mdi-format-list-checks" title="Focus on this" @click="focusHandoff.focusOnThisMove()" />
+                      <!-- Queue close-out-moves: a thread made by accident is removed from inside it too, with Undo. -->
+                      <v-list-item v-if="canRemoveCurrent" prepend-icon="mdi-delete-outline" title="Remove this thread" @click="removeCurrentThread()" />
                     </v-list>
                   </v-menu>
                   <!-- The title sits on a wrapper: a disabled button gets no hover (D2). A routine thread resolves from its
@@ -1004,14 +1054,15 @@ function saveRename() {
               <MoveMargin
                 v-if="showMoveMargin"
                 v-model:active-id="activeMoveId"
-                :cards="moveCards"
+                :cards="listedMoveCards"
+                :aside="asideMoveCards"
                 :fresh-id="freshMoveId"
                 @open="(threadId) => surface.navigateToThread(threadId)"
                 @answer="onAnswerMove"
                 @link="(span) => { linkPending = span; }"
                 @remove="onRemoveMove"
-        @set-aside="(threadId) => padStore.setAsideThread({ threadId })"
-        @bring-back="(threadId) => padStore.bringBackThread({ threadId })"
+        @set-aside="onSetAsideMove"
+        @bring-back="onBringBackMove"
         @remove-source="(id) => { padStore.removeNeedsSource({ padLocator: surface.surfaceHead, id }); activeMoveId = null; }"
         @settle="(id) => { padStore.disposeOpenItem({ padLocator: surface.surfaceHead, id, kind: 'parked' }); activeMoveId = null; }"
               />
@@ -1025,14 +1076,15 @@ function saveRename() {
       <MoveSheet
         v-if="smAndDown"
         v-model:active-id="activeMoveId"
-        :cards="moveCards"
+        :cards="listedMoveCards"
+                :aside="asideMoveCards"
         :fresh-id="freshMoveId"
         @open="(threadId) => surface.navigateToThread(threadId)"
         @answer="onAnswerMove"
         @link="(span) => { linkPending = span; }"
         @remove="onRemoveMove"
-        @set-aside="(threadId) => padStore.setAsideThread({ threadId })"
-        @bring-back="(threadId) => padStore.bringBackThread({ threadId })"
+        @set-aside="onSetAsideMove"
+        @bring-back="onBringBackMove"
         @remove-source="(id) => { padStore.removeNeedsSource({ padLocator: surface.surfaceHead, id }); activeMoveId = null; }"
         @settle="(id) => { padStore.disposeOpenItem({ padLocator: surface.surfaceHead, id, kind: 'parked' }); activeMoveId = null; }"
       />
@@ -1128,6 +1180,18 @@ function saveRename() {
         Deleted “{{ deletedTitle }}”.
         <template #actions>
           <v-btn variant="text" color="primary" @click="undoDeletePad">Undo</v-btn>
+        </template>
+      </v-snackbar>
+
+      <v-snackbar
+        :model-value="removedMove.open"
+        :timeout="6000"
+        class="thinkpad-snack-raised"
+        @update:model-value="onRemovedNotice"
+      >
+        {{ removedMove.hadWork ? "Move removed, with what was written in it." : "Move removed." }}
+        <template #actions>
+          <v-btn variant="text" color="primary" @click="undoRemoveMove">Undo</v-btn>
         </template>
       </v-snackbar>
 

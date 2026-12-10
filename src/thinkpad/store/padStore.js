@@ -140,6 +140,10 @@ export const usePadStore = defineStore("pad", {
     // offered; it leaves the lists at once and the store when the window ends.
     // In memory only: a reload before then keeps the pad.
     deletingPadId: null,
+    // A move being removed (queue close-out-moves): { padId, threadId, hadWork }. Its card and its Home rows are
+    // hidden while Undo is offered; finishRemoveMove makes the removal, undoRemoveMove keeps it. Removal waits so
+    // that Undo also keeps the requests the thread sent (they are cancelled once it is gone, for good).
+    removingMove: null,
     /** Undo for the last answer stated or taken back (Revision 95): { padId, answer, answers }, or null. */
     answerUndo: null,
   }),
@@ -147,7 +151,16 @@ export const usePadStore = defineStore("pad", {
   getters: {
     /** ThinkPad's open loops across every pad (Phase 4), reported for the workspace. */
     openLoops() {
-      return this.pads.flatMap((pad) => openLoopsForPad(pad));
+      const r = this.removingMove;
+      const gone = new Set();
+      if (r) {
+        const visit = (t) => { gone.add(t.id); (t.subThreads ?? []).forEach(visit); };
+        const pad = this.pads.find((p) => p.id === r.padId);
+        const t = pad && findThreadByIdOnPad(pad, r.threadId);
+        if (t) visit(t);
+      }
+      return this.pads.flatMap((pad) => openLoopsForPad(pad))
+        .filter((row) => !(r && row.place?.pad === r.padId && gone.has(row.place?.thread)));
     },
 
     /** The current pad as Markdown (Phase 4 export). */
@@ -753,9 +766,34 @@ export const usePadStore = defineStore("pad", {
       persistPadToDb(next);
     },
 
-    /** Take back a move that has nothing written in it. */
+    /** Take back a move that is not resolved, with what is in its thread, at once (no Undo). */
     removeMove({ threadId } = {}) {
       this._applyOnPad((pad, now) => removeMoveOnPad(pad, { threadId }, { now }));
+    },
+
+    /**
+     * Remove a move with Undo: hidden now, removed by finishRemoveMove, kept by undoRemoveMove. A removal already
+     * waiting is made first. False for an unknown or resolved move.
+     */
+    startRemoveMove({ padId = this.currentPadId, threadId } = {}) {
+      const pad = this.pads.find((p) => p.id === padId);
+      const card = pad && findThreadByIdOnPad(pad, threadId);
+      if (!card) return false;
+      if (removeMoveOnPad(pad, { threadId }, { now: nowIso() }) === pad) return false;
+      if (this.removingMove) this.finishRemoveMove();
+      this.removingMove = { padId, threadId, hadWork: (card.doc?.text ?? "").trim() !== "" };
+      return true;
+    },
+
+    undoRemoveMove() {
+      this.removingMove = null;
+    },
+
+    finishRemoveMove() {
+      const r = this.removingMove;
+      if (!r) return;
+      this.removingMove = null;
+      this._applyOnPadById(r.padId, (pad, now) => removeMoveOnPad(pad, { threadId: r.threadId }, { now }));
     },
 
     removeNeedsSource({ padLocator = null, id } = {}) {

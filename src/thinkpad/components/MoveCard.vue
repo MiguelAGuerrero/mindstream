@@ -116,16 +116,18 @@ function answer() {
           @click.stop="emit('bring-back', card.threadId)"
         >Bring back</button>
         <button
-          v-else-if="!card.canRemove && card.status !== 'resolved'"
+          v-else-if="card.status !== 'resolved'"
           type="button"
           class="move-card__btn move-card__btn--quiet"
           title="Stop counting this as unfinished. Its writing is kept."
           @click.stop="emit('set-aside', card.threadId)"
         >Set aside</button>
+        <!-- Any move not resolved can be removed, writing and all, with Undo (queue close-out-moves). -->
         <button
           v-if="card.canRemove"
           type="button"
-          class="move-card__btn move-card__btn--quiet"
+          class="move-card__btn move-card__btn--quiet move-card__btn--last"
+          :title="card.hasWork ? 'Remove this move and what is written in its thread. Undo is offered.' : 'Remove this move.'"
           @click.stop="emit('remove', card.threadId)"
         >Remove</button>
       </template>
@@ -297,6 +299,11 @@ function answer() {
 .move-card__btn--quiet {
   margin-inline-start: auto;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+/* Set aside takes the free space; Remove sits right after it. */
+.move-card__btn--quiet + .move-card__btn--last {
+  margin-inline-start: 0;
 }
 
 /* Touch: comfortable tap heights. */

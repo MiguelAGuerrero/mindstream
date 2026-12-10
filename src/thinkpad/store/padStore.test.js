@@ -239,6 +239,47 @@ describe("padStore", () => {
     });
   });
 
+  // Queue close-out-moves: a move with writing in it is removed with Undo; nothing is removed until Undo has passed.
+  describe("removing a move with Undo", () => {
+    function padWithMove(store) {
+      store.createNewPad({ title: "A" });
+      store.setPadText({ padLocator: null, text: "alpha beta gamma" });
+      const frame = store.drillIntoSpan({ title: "Is it?", selectionStart: 6, selectionEnd: 10, selectedText: "beta", tag: "question", stay: true });
+      const threadId = frame?.id ?? frame?.threadId ?? store.openLoops[0]?.place?.thread;
+      store.setPadText({ padLocator: threadId, text: "a thought" });
+      return threadId;
+    }
+
+    it("hides the move from Home while Undo is offered, and Undo keeps it", () => {
+      const store = usePadStore();
+      const threadId = padWithMove(store);
+      expect(store.openLoops).toHaveLength(1);
+      expect(store.startRemoveMove({ threadId })).toBe(true);
+      expect(store.removingMove).toMatchObject({ threadId, hadWork: true });
+      expect(store.openLoops).toHaveLength(0);
+      store.undoRemoveMove();
+      expect(store.removingMove).toBeNull();
+      expect(store.openLoops).toHaveLength(1);
+    });
+
+    it("finishRemoveMove removes it, with its writing", () => {
+      const store = usePadStore();
+      const threadId = padWithMove(store);
+      store.startRemoveMove({ threadId });
+      store.finishRemoveMove();
+      expect(store.removingMove).toBeNull();
+      expect(store.openLoops).toHaveLength(0);
+      expect(store.currentPad.threads).toEqual([]);
+    });
+
+    it("ignores an unknown move", () => {
+      const store = usePadStore();
+      padWithMove(store);
+      expect(store.startRemoveMove({ threadId: "nope" })).toBe(false);
+      expect(store.removingMove).toBeNull();
+    });
+  });
+
   it("renamePad retitles any pad, not only the open one", () => {
     const store = usePadStore();
     const a = store.createNewPad({ title: "A" });

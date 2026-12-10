@@ -4,9 +4,12 @@
 // cards whose passage is off screen (or on another page) are not shown.
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import MoveCard from "./MoveCard.vue";
+import SetAsideGroup from "./SetAsideGroup.vue";
 
 const props = defineProps({
   cards: { type: Array, default: () => [] },
+  /** Moves set aside: folded into one group after the cards. */
+  aside: { type: Array, default: () => [] },
   activeId: { type: String, default: null },
   freshId: { type: String, default: null },
 });
@@ -14,6 +17,7 @@ const props = defineProps({
 const emit = defineEmits(["update:activeId", "open", "answer", "link", "remove", "set-aside", "bring-back", "remove-source", "settle"]);
 
 const GAP = 8;
+const ASIDE = "__aside";
 const rootRef = ref(null);
 const slotEls = new Map();
 // card id → top in px; absent = its passage is out of view.
@@ -73,6 +77,8 @@ function layout() {
     next[card.id] = top + scrolled;
     floor = top + height(card) + GAP;
   }
+  // The set-aside group follows the last card.
+  if (props.aside.length) next[ASIDE] = floor + scrolled;
   for (const id of Object.keys(tops)) if (!(id in next)) delete tops[id];
   for (const [id, top] of Object.entries(next)) if (tops[id] !== top) tops[id] = top;
 }
@@ -109,7 +115,7 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame);
   clearTimeout(settle);
 });
-watch(() => props.cards, scheduleSettled, { deep: true });
+watch(() => [props.cards, props.aside], scheduleSettled, { deep: true });
 watch(() => props.activeId, schedule);
 // Typing in a card changes its height.
 function onInput() { schedule(); }
@@ -140,6 +146,19 @@ function onInput() { schedule(); }
         @bring-back="(id) => emit('bring-back', id)"
         @remove-source="(id) => emit('remove-source', id)"
         @settle="(id) => emit('settle', id)"
+      />
+    </div>
+    <div
+      v-if="aside.length"
+      :ref="(el) => setSlot(ASIDE, el)"
+      class="move-margin__slot"
+      :style="{ top: `${tops[ASIDE] ?? 0}px` }"
+    >
+      <SetAsideGroup
+        :cards="aside"
+        @toggle="schedule"
+        @bring-back="(id) => emit('bring-back', id)"
+        @remove="(id) => emit('remove', id)"
       />
     </div>
   </aside>

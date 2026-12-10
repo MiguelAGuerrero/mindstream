@@ -15,7 +15,7 @@ import {
   setStepOutput,
   stageStepOutput,
   resolveThreadIntoParent,
-  discardThread,
+  removeThread,
 } from "./thinkPadModel";
 
 function lastLine(text) {
@@ -40,8 +40,9 @@ function spanOf(annotation) {
  *   { id, kind: "source", passage, status: "open", canAnswer: false, span }
  *   { id, kind: "lifted", title, passage, status: "open", canAnswer: false, span }
  * canAnswer: the move can take a result from its card (not resolved, and
- * nothing undecided inside its thread). canRemove: nothing was written in its
- * thread, so the move can be taken back. [] for no pad or an unknown level.
+ * nothing undecided inside its thread). canRemove: it is not resolved, so it can
+ * be taken back, with what is in its thread (hasWork says whether anything is).
+ * [] for no pad or an unknown level.
  */
 export function moveCardsAt(pad, padLocator = null) {
   if (!pad) return [];
@@ -72,7 +73,8 @@ export function moveCardsAt(pad, padLocator = null) {
         openInside,
         caveats: t.caveats,
         canAnswer: !resolved && openInside === 0,
-        canRemove: !resolved && !t.hasWork && openInside === 0,
+        canRemove: !resolved,
+        hasWork: t.hasWork,
         setAside: !resolved && t.disposition === "parked",
         span: spanOf(ann),
       };
@@ -137,9 +139,23 @@ export function answerMove(pad, { padLocator = null, threadId, result } = {}, { 
 }
 
 /**
- * Take back a move that has no work in it: its thread and its mark on the
- * passage go. Same pad when the thread holds anything (text, moves, a result).
+ * Take back a move that is not resolved: its thread, what is inside it, and its mark on the passage go
+ * (`removeThread`). Same pad for an unknown or resolved thread. The page offers Undo before calling this.
  */
 export function removeMove(pad, { threadId } = {}, { now } = {}) {
-  return discardThread(pad, threadId, { now, evenTagged: true });
+  const thread = pad && drillThreadById(pad, threadId);
+  if (!thread || thread.status === "resolved") return pad;
+  return removeThread(pad, threadId, { now });
+}
+
+function drillThreadById(pad, threadId) {
+  if (typeof threadId !== "string" || !threadId) return null;
+  const locators = [null];
+  const walk = (t) => { locators.push(t.id); (t.subThreads ?? []).forEach(walk); };
+  (pad.threads ?? []).forEach(walk);
+  for (const loc of locators) {
+    const t = drillThreadsAt(pad, loc).find((d) => d.threadId === threadId);
+    if (t) return t;
+  }
+  return null;
 }

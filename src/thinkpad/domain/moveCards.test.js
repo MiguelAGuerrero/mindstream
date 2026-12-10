@@ -59,7 +59,8 @@ describe("moveCardsAt", () => {
         openInside: 0,
         caveats: 0,
         canAnswer: true,
-        canRemove: false,
+        canRemove: true, // the rule changed (queue close-out-moves): a move with writing in it can be removed
+        hasWork: true,
         setAside: false,
         span: { selectionStart: 6, selectionEnd: 10, selectedText: "beta" },
       },
@@ -147,12 +148,45 @@ describe("a move with nothing written in it", () => {
     expect(padForThread(removed, null).annotations).toEqual([]);
   });
 
-  it("is not removed once its thread has text", () => {
+});
+
+// Queue close-out-moves (2026-12-10): a move made by accident can be removed even after something was written in it
+// (a routine writes its steps in as it opens). The page offers Undo before the removal is made.
+describe("removing a move that has work in it", () => {
+  it("can be removed once its thread has text: the thread and its mark go", () => {
     const env = makeTestEnv();
     let { pad, frame } = drill(rootPad(env), env, { tag: "expand" });
     pad = setPadText(pad, { padLocator: frame.id, text: "a thought" }, env);
-    expect(moveCardsAt(pad, null)[0].canRemove).toBe(false);
-    expect(removeMove(pad, { threadId: frame.id }, env)).toBe(pad);
+    const [card] = moveCardsAt(pad, null);
+    expect([card.canRemove, card.hasWork]).toEqual([true, true]);
+    const removed = removeMove(pad, { threadId: frame.id }, env);
+    expect(moveCardsAt(removed, null)).toEqual([]);
+    expect(padForThread(removed, null).annotations).toEqual([]);
+    expect(drillThreadsAt(removed, null)).toEqual([]);
+  });
+
+  it("takes its threads inside, what was moved up from them, and the screen back to where it was started", () => {
+    const env = makeTestEnv();
+    let { pad, frame } = drill(rootPad(env), env);
+    pad = setPadText(pad, { padLocator: frame.id, text: "inner thought here" }, env);
+    const inner = drill(pad, env, { parent: frame.id, word: "thought", text: "inner thought here", title: "Is that so?" });
+    pad = disposeOpenItem(inner.pad, { padLocator: frame.id, id: inner.annotationId, kind: "lifted", target: null }, env);
+    expect(openItems(pad, null).some((i) => i.kind === "lifted")).toBe(true);
+    pad = { ...pad, surfaceThreadId: inner.frame.id };
+    const removed = removeMove(pad, { threadId: frame.id }, env);
+    expect(drillThreadsAt(removed, null)).toEqual([]);
+    expect(padForThread(removed, inner.frame.id)).toBeFalsy();
+    expect(openItems(removed, null)).toEqual([]);
+    expect(removed.surfaceThreadId ?? null).toBe(null);
+  });
+
+  it("a resolved move is not removed, and an unknown one changes nothing", () => {
+    const env = makeTestEnv();
+    const { pad, frame } = drill(rootPad(env), env, { tag: "expand" });
+    const answered = answerMove(pad, { threadId: frame.id, result: "the call" }, env);
+    expect(moveCardsAt(answered, null)[0].canRemove).toBe(false);
+    expect(removeMove(answered, { threadId: frame.id }, env)).toBe(answered);
+    expect(removeMove(pad, { threadId: "nope" }, env)).toBe(pad);
   });
 });
 

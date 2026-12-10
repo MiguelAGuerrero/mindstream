@@ -1163,6 +1163,51 @@ export function discardThread(pad, threadId, { now, evenTagged = false } = {}) {
 }
 
 /**
+ * Remove a thread on a passage whatever is in it (queue close-out-moves): the thread and the threads inside it, its
+ * mark on the passage it was opened on, and items moved up from it that are still undecided where they landed. A
+ * screen inside it goes back to where it was started. Same pad for an unknown thread or one not on a passage.
+ * Requests it sent are cancelled by the shell once it is gone, which cannot be taken back: callers offer Undo first.
+ */
+export function removeThread(pad, threadId, { now } = {}) {
+  if (!pad || !threadId) return pad;
+  const thread = findThreadById(pad, threadId);
+  if (!thread || !thread.parentAnchor) return pad;
+  const parentFrameId = thread.parentAnchor.parentFrameId ?? null;
+  const annotationId = thread.parentAnchor.annotationId ?? null;
+  const gone = new Set();
+  const visit = (t) => { gone.add(t.id); (t.subThreads ?? []).forEach(visit); };
+  visit(thread);
+
+  const nextThreads = parentFrameId == null
+    ? (pad.threads ?? []).filter((t) => t.id !== threadId)
+    : patchThreadById(pad.threads, parentFrameId, (p) => ({
+        ...p, subThreads: (p.subThreads ?? []).filter((d) => d.id !== threadId),
+      }));
+  // A plain threads swap, as in discardThread: removing a thread never completes the document.
+  let next = { ...pad, threads: nextThreads, updatedAt: now };
+
+  if (annotationId) {
+    const doc = padForThread(next, parentFrameId);
+    const annotations = (doc?.annotations ?? []).filter((a) => a.id !== annotationId);
+    if (doc && annotations.length !== doc.annotations.length) next = withPad(next, parentFrameId, { ...doc, annotations }, { now });
+  }
+
+  // Items moved up from it (from inside it, or its own move lifted) would be open with nothing behind them.
+  const fromIt = (l) => !l.disposition && (
+    gone.has(l.from?.padLocator) || (l.from?.annotationId === annotationId && (l.from?.padLocator ?? null) === parentFrameId));
+  const locators = [null];
+  const walk = (t) => { locators.push(t.id); (t.subThreads ?? []).forEach(walk); };
+  (next.threads ?? []).forEach(walk);
+  for (const loc of locators) {
+    const doc = padForThread(next, loc);
+    if (doc?.lifted?.some(fromIt)) next = withPad(next, loc, { ...doc, lifted: doc.lifted.filter((l) => !fromIt(l)) }, { now });
+  }
+
+  if (gone.has(next.surfaceThreadId)) next = { ...next, surfaceThreadId: parentFrameId };
+  return next;
+}
+
+/**
  * Set (or clear) the tag on an annotation in any pad surface.
  * padLocator null = the root document, a thread id = a sub-pad. No-op when
  * the annotation is not found or the tag is already the target value.

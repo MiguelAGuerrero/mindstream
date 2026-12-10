@@ -6,6 +6,8 @@ export default {
   starts: [
     { what: "a pad", start: ["createNewPad", "newPad", "newBlankPad", "ensureBlankPad"], ends: ["deletePad", "clearAll", "finishDeletePad"] },
     { what: "a pad being deleted (its Undo offered)", start: ["startDeletePad"], ends: ["undoDeletePad", "finishDeletePad"] },
+    // Queue close-out-moves: a move removed from its card or its thread, with Undo before the removal is made.
+    { what: "a move being removed (its Undo offered)", start: ["startRemoveMove"], ends: ["undoRemoveMove", "finishRemoveMove"] },
     { what: "Reflect (a frozen draft)", start: ["enterReflect", "stampDraft"], ends: ["leaveReflect", "advanceToNextDraft"] },
     { what: "reading an earlier draft", start: ["navigateToDraft"], ends: ["exitDraftHistory"] },
     { what: "a thread on a passage", start: ["drillIntoSpan", "promoteWithinPad", "callFromStep"], ends: ["resolveThreadIntoParent", "answerMove", "setAsideThread", "removeMove", "ascendThread"] },

@@ -1058,6 +1058,94 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Queue close-out-moves (Miguel: "if I accidentally create a doubt thread, 'set aside' doesn't actually get rid of
+  // it"): a move with writing in it is removed from inside its thread or from its card, with Undo; set aside, its card
+  // folds into a group where Bring back is.
+  "a move made by accident is removed with Undo from its thread or its card, and one set aside folds away and comes back": async (page) => {
+    await padInReflect(page, ["Overload is what holds me back most."]);
+    const makeDoubt = async () => {
+      await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+      await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
+      await page.locator(".pipe").waitFor({ state: "visible", timeout: 8000 });
+    };
+    // From inside the thread: ⋯ → Remove this thread. The routine wrote its steps in as it opened.
+    await makeDoubt();
+    await tap(page, page.getByRole("button", { name: "More for this thread" }));
+    const removeItem = page.locator(".v-overlay--active .v-list-item", { hasText: "Remove this thread" });
+    const box = await removeItem.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `"Remove this thread" is not on the screen: ${JSON.stringify(box)}`);
+    await tap(page, removeItem);
+    const notice = page.locator(".v-snackbar", { hasText: "Move removed" });
+    await notice.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.locator(".pipe").count()), "removing the thread left it on the screen");
+    // A reload while Undo is offered keeps the move: nothing is lost.
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `a reload during the Undo window lost the move: ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+    // Leaving the page from inside the app ends the Undo window: the removal goes through.
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    await page.waitForTimeout(600);
+    check(await page.locator(".thinkpad-bar-action", { hasText: "1 open" }).count() === 1, "the move kept by the reload is not counted on the pad");
+    await tap(page, page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }));
+    await page.locator(".move-sheet .move-card").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.locator(".move-sheet .move-card").getByRole("button", { name: "Remove", exact: true }));
+    await notice.waitFor({ state: "visible", timeout: 8000 });
+    await page.evaluate(() => document.querySelector("#app").__vue_app__.config.globalProperties.$router.push("/"));
+    await page.locator(".v-card").first().waitFor({ state: "visible", timeout: 8000 });
+    await page.waitForTimeout(600);
+    check((await pickUp(page)).length === 0, `a move removed and left is still on Home: ${JSON.stringify(await pickUp(page))}`);
+
+    // From its card, on the page: Remove, Undo, then Remove and let it go.
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    await page.waitForTimeout(600);
+    if (!(await page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }).count())) {
+      await makeDoubt();
+      await tap(page, page.getByRole("button", { name: "Back" }));
+      await page.waitForTimeout(600);
+    }
+    const sheetCard = page.locator(".move-sheet .move-card");
+    await tap(page, page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }));
+    await sheetCard.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheetCard.getByRole("button", { name: "Remove", exact: true }));
+    await notice.waitFor({ state: "visible", timeout: 8000 });
+    check((await notice.innerText()).includes("with what was written in it"), "the notice does not say the move had writing");
+    await tap(page, notice.getByRole("button", { name: "Undo" }));
+    await page.waitForTimeout(400);
+    await tap(page, page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }));
+    await sheetCard.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheetCard.getByRole("button", { name: "Remove", exact: true }));
+    await notice.waitFor({ state: "hidden", timeout: 9000 });
+    check(!(await page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }).count()), "the move is still listed after its removal went through");
+    await goHome(page);
+    check((await pickUp(page)).length === 0, `a removed move is still on Home: ${JSON.stringify(await pickUp(page))}`);
+
+    // Set aside from its card: it folds into "Set aside (1)", and Bring back returns it.
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.getByText("Leave-halfway check").first());
+    await page.waitForTimeout(600);
+    await makeDoubt();
+    await tap(page, page.getByRole("button", { name: "Back" }));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".thinkpad-bar-action", { hasText: /open|Moves/ }));
+    await sheetCard.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheetCard.getByRole("button", { name: "Set aside", exact: true }));
+    await page.waitForTimeout(400);
+    const group = page.locator(".move-sheet .aside-group");
+    await group.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await sheetCard.count()), "the set-aside move is still a card");
+    check((await group.innerText()).includes("Set aside (1)"), `the group does not count the move: ${await group.innerText()}`);
+    const head = group.getByRole("button", { name: /Set aside \(1\)/ });
+    if ((await head.getAttribute("aria-expanded")) !== "true") await tap(page, head);
+    await tap(page, group.getByRole("button", { name: "Bring back" }));
+    await sheetCard.waitFor({ state: "visible", timeout: 8000 });
+    // Walk away with it open: Home lists it, with an ending.
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the move brought back on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });

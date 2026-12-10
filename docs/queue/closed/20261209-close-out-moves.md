@@ -1,7 +1,7 @@
 ---
 title: No way to close out a move made by accident; Set aside doesn't get rid of it
 kind: bug
-status: investigated
+status: done
 captured: 2026-12-09
 where: ThinkPad, move cards (margin on desktop, sheet on phone) and the bar inside a thread
 size: m
@@ -41,3 +41,5 @@ Investigated at the commit above (verified unless marked).
 ## Log
 - 2026-12-09 captured
 - 2026-12-10 investigated (two read-only passes, main claims checked by hand)
+- 2026-12-10 approved by Miguel ("Proceed") with the defaults above
+- 2026-12-10 done: `removeThread` (thinkPadModel.js) and `removeMove` now take any unresolved move with what is in it; store `startRemoveMove` / `undoRemoveMove` / `finishRemoveMove` (declared in lifecycle.js) hide the move from its cards and Home while a 6-second Undo notice is up; Remove on every unresolved card and "Remove this thread" in the thread's ⋯; set-aside moves fold into `SetAsideGroup.vue` (margin and sheet; on a phone the sheet moves on to the next move, or shows the group, and shows a move brought back). A reload during the Undo window keeps the move (nothing lost), as deleting a pad does. Flow added: "a move made by accident is removed with Undo …".
