@@ -487,10 +487,28 @@ export function lineAsWritten(data, seq, itemId) {
   return i && raw ? keptLine(data, i, raw.said) : undefined;
 }
 
+/** A routine's words with what it takes braced where the words name it, each as `names` says (else by its own name). */
+export function bracedWords(words, takes, names = {}) {
+  let out = tidy(words);
+  for (const t of takes) {
+    const m = new RegExp(`(^|[^{\\w])(${esc(t)})(?=$|[^}\\w])`, "i").exec(out);
+    if (m) out = `${out.slice(0, m.index)}${m[1]}{${names[nameKey(t)] ?? m[2]}}${out.slice(m.index + m[0].length)}`;
+  }
+  return out;
+}
+const upFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** A routine written in these lines (Revision 118): kept inside `rootId`, by the engine's `local` edit. */
+const isLocalTo = (data, ref, rootId) => {
+  const r = own(data.routines, ref);
+  return !!r && r.local === true && r.ownedBy === rootId && r.named && !r.removedAt;
+};
+
 export function printNotation(data, routineId, said = {}) {
-  const out = [];
   const cannot = new Set();
-  const walk = (seq, level) => {
+  // The routines written in these lines ("To …:" blocks) that a line runs, in the order first run.
+  const locals = [];
+  const walk = (seq, level, out) => {
     const s = readRoutine(data, seq);
     if (!s) return;
     if (s.repeatFrom !== undefined) cannot.add(KIND.repeat);
@@ -506,7 +524,15 @@ export function printNotation(data, routineId, said = {}) {
         const sub = readRoutine(data, i.ref);
         if (sub?.each && !sub.each.own && !sub.named) {
           out.push(pad + (keptLine(data, i, kept) ?? loopLine(sub.each)));
-          walk(sub.id, level + 1);
+          walk(sub.id, level + 1, out);
+        } else if (sub?.named && isLocalTo(data, i.ref, routineId)) {
+          // A line that runs a routine written here: as typed while it still says the same, else from its words.
+          if (!locals.includes(i.ref)) locals.push(i.ref);
+          const names = Object.fromEntries(bindingsOf(i).filter((b) => b && typeof b.name === "string").map((b) => [nameKey(b.input), b.name]));
+          const built = upFirst(bracedWords(sub.words, sub.sig?.takes ?? [], names));
+          const typed = kept && typeof kept.line === "string" ? kept.line : "";
+          const same = typed && skeleton(typed) === skeleton(built) && bracedIn(typed).map(nameKey).join("|") === bracedIn(built).map(nameKey).join("|");
+          out.push(pad + (same ? typed : built));
         } else {
           const kind = sub?.named ? KIND.call : sub?.any ? KIND.any : sub?.each ? KIND.own : KIND.broken;
           cannot.add(kind);
@@ -518,7 +544,22 @@ export function printNotation(data, routineId, said = {}) {
       }
     }
   };
-  walk(routineId, 0);
+  const body = [];
+  walk(routineId, 0, body);
+  // Each routine written here, as its block: "To test a {feature}:" and its lines under it (a block may run another).
+  const blocks = [];
+  for (let k = 0; k < locals.length; k++) {
+    const sub = readRoutine(data, locals[k]);
+    const takes = sub?.sig?.takes ?? [];
+    const lines = [];
+    walk(locals[k], 1, lines);
+    const inner = lines.map((l) => l.slice(2)).join("\n");
+    const g = sub?.sig?.gives ?? [];
+    if (g.length === 1 && nameKey(readNotation(inner, { known: takes, inline: true }).gives) !== nameKey(g[0])) lines.push(`  Gives {${g[0]}}`);
+    const header = bracedWords(sub?.words ?? "", takes);
+    blocks.push(`To ${header.charAt(0).toLowerCase()}${header.slice(1)}:`, ...lines);
+  }
+  const out = [...blocks, ...body];
   const r = readRoutine(data, routineId);
   // What it takes, first: "Takes {aim}", "Takes {aim} and {question}", "Takes {a}, {b} and {c}".
   const sigTakes = r?.sig?.takes ?? [];
@@ -530,7 +571,7 @@ export function printNotation(data, routineId, said = {}) {
   const sigGives = r?.sig?.gives ?? [];
   const text = out.join("\n");
   if (sigGives.length === 1 && !cannot.size) {
-    const read = readNotation(text);
+    const read = readNotation(text, { inline: true });
     if (nameKey(read.gives) !== nameKey(sigGives[0])) out.push(`Gives {${sigGives[0]}}`);
   }
   return { text: out.join("\n"), cannot: [...cannot] };

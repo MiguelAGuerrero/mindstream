@@ -293,6 +293,12 @@ export type RoutineEdit =
   /** P-98: Copy — a new routine with this one's steps under a new name (refused `same-name` for one in use). */
   | { kind: 'copy'; words: string }
   /**
+   * Revision 118 (Revision 107's "To …:" written in Routines): a new named routine with no steps, kept inside this one
+   * (`ownedBy` this routine, `local`: never in the lists, never given a tile). Its id is the result's `routineId`; its
+   * lines are then written into it as any routine's are, and this routine's lines run it by its words.
+   */
+  | { kind: 'local'; words: string }
+  /**
    * P-109 (B-18): the routine's places (`places.ts`) — one added at the end (a new id), one changed (its id and any
    * field this version does not know kept), moved one row, or removed (the last takes the field away). Name and
    * where are tidied and both needed (`empty`); `gone` for a place that is not there; `cannot` on an unnamed
@@ -3363,6 +3369,11 @@ export function editRoutine(data: Data, routineId: Id, edit: RoutineEdit, env: E
     after = editItems(routine, s, { set: [item.id, patched(item, { with: withs.length ? withs : undefined })] });
   } else if (edit.kind === 'copy') {
     return copyRoutine(data, routine, s, edit.words, env);
+  } else if (edit.kind === 'local') {
+    const words = tidy(edit.words);
+    if (!words) return refuse(data, 'empty');
+    const made = { id: env.id(), words, named: true, createdAt: env.now, items: [], ownedBy: routineId, local: true } as unknown as Routine;
+    return done(putRoutine(data, made), { routineId: made.id });
   } else if (edit.kind === 'remove') {
     if (!has(edit.item)) return refuse(data, 'no-such-step');
     after = editItems(routine, s, { remove: edit.item });

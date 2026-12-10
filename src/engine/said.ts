@@ -64,6 +64,7 @@ export function whatChanged(data: Data, verb: Verb | { kind: 'editRoutine'; rout
       return now.length === had.length + 1 && had.every((x, i) => x === now[i]) ? `Added ${quoted(now[now.length - 1])} to {${list}}` : `Changed {${list}}`;
     }
     if (e.kind === 'addSlot') return `Added the routine in {${tidyName(e.name)}}`;
+    if (e.kind === 'local') return `Wrote ${quoted(e.words)} inside ${quoted(s?.words ?? '')}`;
     if (e.kind === 'copy') return `Copied ${quoted(s?.words ?? '')} as ${quoted(e.words)}`;
     if (e.kind === 'addWait') return `Added a wait for ${quoted(e.wait)}`;
     if (e.kind === 'remove') {

@@ -48,8 +48,11 @@ export function marksOf(text, options) {
   return { marks, problems: read.problems.map((p) => ({ line: p.n, text: p.text, blocking: p.blocking })) };
 }
 
-/** Whether a line, alone, is a loop line ("For every chunk:"). */
-const isLoopLine = (line) => readNotation(`${line.trim()}\n  x`).lines[0]?.kind === "each";
+/** Whether a line, alone, opens lines under it: a loop line ("For every chunk:"), or at the top a "To …:" line. */
+const isLoopLine = (line) => {
+  const kind = readNotation(`${line.trim()}\n  x`, { inline: true }).lines[0]?.kind;
+  return kind === "each" || (kind === "def" && !/^[ \t]/.test(line));
+};
 
 /** What Enter writes at `pos`: a new line at the same indent, one level in after a loop line ended there. */
 /**

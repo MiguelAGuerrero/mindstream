@@ -13,7 +13,7 @@ import { editRoutine, readRoutine, routineNamed, runVerb } from "../engine/run";
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
-import { writeNotation } from "./notation";
+import { bracedWords, skeleton, writeNotation } from "./notation";
 import { routineList } from "./routineViews";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
@@ -73,19 +73,27 @@ export function linesHaveShape(read) {
 
 /**
  * The routines the lines write ("To test a {feature}:" blocks, Revision 107) made, each a routine of its own kept only
- * inside `owner` (`ownedBy`, and `local`: never listed in Routines or on Home), and the calls in `tree` pointed at
- * them. Answers { data, tree } (the tree with each call's `routine` set), or a refusal.
+ * inside `owner` (the engine's `local` edit: `ownedBy`, and `local`: never listed in Routines or on Home), and the calls
+ * in `tree` pointed at them. One already kept inside `owner` by the same words is written over rather than made again
+ * (Routines writes a routine's lines again on every Save, Revision 118). Every edit goes through `apply`, so a draft
+ * keeps them. Answers { ok, data, tree } (the tree with each call's `routine` set), or a refusal.
  */
-function writeLocal(data, owner, tree, apply, env) {
+export function writeLocal(data, owner, tree, apply) {
   const defs = tree.filter((n) => n.kind === "def");
   if (!defs.length) return { ok: true, data, tree };
   let d = data;
   const ids = new Map();
+  const mine = () => Object.values(d.routines ?? {}).filter((r) => r && r.ownedBy === owner && r.local === true && r.named && !r.removedAt);
   for (const def of defs) {
-    const e = env();
-    const id = e.id();
-    ids.set(def.key, id);
-    d = { ...d, routines: { ...d.routines, [id]: { id, words: def.name, named: true, createdAt: e.now, items: [], ownedBy: owner, local: true } } };
+    const had = mine().find((r) => skeleton(bracedWords(r.words, readRoutine(d, r.id)?.sig?.takes ?? [])) === def.key);
+    if (had) {
+      ids.set(def.key, had.id);
+      continue;
+    }
+    const r = apply(d, owner, { kind: "local", words: def.name });
+    if (!r.ok) return refused(data, r.reason ?? "cannot");
+    d = r.data;
+    ids.set(def.key, r.ids[0]);
   }
   const point = (nodes) => nodes.map((n) => (n.kind === "call" && n.def ? { ...n, routine: ids.get(n.def) } : n.children ? { ...n, children: point(n.children) } : n));
   for (const def of defs) {
@@ -121,7 +129,7 @@ export function linesInto(data, seq, item, read, env) {
   // What is written under the step: only the lines' own (no signature for a breakdown); the routines written in them
   // first, each its own, kept inside the breakdown.
   const write = (d0, at) => {
-    const local = writeLocal(d0, at, read.tree, apply, env);
+    const local = writeLocal(d0, at, read.tree, apply);
     if (!local.ok) return local;
     return writeNotation(local.data, at, { ...read, tree: local.tree, gives: "" }, apply);
   };

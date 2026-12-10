@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto } from "../fromSteps";
+import { callInto as engineCallInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -1085,7 +1085,8 @@ export const useRunbookStore = defineStore("runbook", () => {
   function writeLines({ routineId, text } = {}) {
     if (!ready.value) return LOADING;
     if (!draftOf(data.value, routineId)) return { ok: false, reason: "no-draft" };
-    const read = readNotation(text);
+    // (Revision 118: "To …:" blocks are written here too, each a routine kept inside this one.)
+    const read = readNotation(text, { inline: true });
     if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
     const before = data.value;
     const env = makeEnv();
@@ -1102,7 +1103,9 @@ export const useRunbookStore = defineStore("runbook", () => {
       cur = r.data;
       return { ok: true, data: r.view, ids };
     };
-    const w = writeNotation(draftData(before, routineId), routineId, read, apply);
+    const local = writeLocal(draftData(before, routineId), routineId, read.tree, apply);
+    if (!local.ok) return { ok: false, reason: local.reason ?? "cannot" };
+    const w = writeNotation(local.data, routineId, { ...read, tree: local.tree }, apply);
     if (!w.ok) return { ok: false, reason: w.reason ?? "cannot" };
     let next = cur;
     for (const [item, said] of Object.entries(w.said)) {

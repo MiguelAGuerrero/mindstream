@@ -31,7 +31,9 @@ watch(
   },
 );
 const shown = computed(() => (props.editing ? typed.value : props.text));
-const read = computed(() => readNotation(shown.value));
+// (Revision 118: "To …:" blocks are read here too.)
+const READING = { inline: true };
+const read = computed(() => readNotation(shown.value, READING));
 const box = ref(null);
 const caretLine = ref(-1);
 
@@ -76,6 +78,7 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
         :model-value="typed"
         :placeholder="PLACEHOLDER"
         label="The steps, one a line"
+        :reading="READING"
         :autofocus="!typed"
         @update:model-value="onInput"
         @caret="(n) => (caretLine = n)"
@@ -153,6 +156,12 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
   border: 1px solid rgb(var(--v-theme-primary));
   border-radius: 6px;
   padding: 0 5px;
+}
+/* A line that runs a routine written in these lines (Revision 118): its words in the accent, underlined. */
+.nl-call {
+  color: rgb(var(--v-theme-primary));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .nl-used {
   color: rgb(var(--v-theme-on-surface));

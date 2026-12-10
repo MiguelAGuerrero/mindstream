@@ -5,6 +5,7 @@ import { namesIn } from "../engine/values";
 import { emptyData } from "../engine/types";
 import { library } from "../engine/library";
 import { indentLines, pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
+import { keptForLines, writeLocal } from "./fromSteps";
 
 describe("indenting lines", () => {
   const text = "For each {x}:\n Do {x}\n   Then rest\nWrap up";
@@ -332,5 +333,50 @@ describe("printing a routine", () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(5);
+  });
+});
+
+// Revision 118: "To …:" blocks written in a kept routine's own lines (Revision 107, until now Focus's Break down only).
+describe("a routine written inside a routine's lines", () => {
+  const TESTS = ["To test a {feature}:", "  Open {feature}", "  Note the {result}", "List the {tests}", "For every test:", "  Test the {test}"].join("\n");
+  const write = (data, id, apply, text) => {
+    const read = readNotation(text, { inline: true });
+    const local = writeLocal(data, id, read.tree, apply);
+    expect(local.ok).toBe(true);
+    return writeNotation(local.data, id, { ...read, tree: local.tree }, apply);
+  };
+  const locals = (data, id) => Object.values(data.routines).filter((r) => r.ownedBy === id && r.local === true);
+
+  it("is kept inside the routine, run by its words, and printed back as its block", () => {
+    const { data, id, apply } = world();
+    const w = write(data, id, apply, TESTS);
+    expect(w.ok).toBe(true);
+    const [inner] = locals(w.data, id);
+    expect(inner.words).toBe("Test a feature");
+    expect(readRoutine(w.data, inner.id).sig).toEqual({ takes: ["feature"], gives: ["result"] });
+    const loop = readRoutine(w.data, readRoutine(w.data, id).items[1].ref);
+    const call = loop.items[0];
+    expect(call.ref).toBe(inner.id);
+    expect(call.with).toEqual([{ input: "feature", name: "test" }]);
+    expect(printNotation(w.data, id, w.said).text).toBe(TESTS);
+    // Printed without the typed sentences (changed elsewhere), it is still said from the routine's words.
+    expect(printNotation(w.data, id).text).toBe(TESTS.replace("Test the {test}", "Test a {test}"));
+    expect(printNotation(w.data, id).cannot).toEqual([]);
+  });
+
+  it("written again, is written over, not made twice", () => {
+    const { data, id, apply } = world();
+    const first = write(data, id, apply, TESTS);
+    const [inner] = locals(first.data, id);
+    const again = write(first.data, id, apply, TESTS.replace("  Note the {result}", "  Note the {result}\n  Close {feature}"));
+    expect(again.ok).toBe(true);
+    expect(locals(again.data, id).map((r) => r.id)).toEqual([inner.id]);
+    expect(readRoutine(again.data, inner.id).items.map((i) => i.text)).toEqual(["Open {feature}", "Note the result", "Close {feature}"]);
+  });
+
+  it("is not in the routine list", () => {
+    const { data, id, apply } = world();
+    const w = write(data, id, apply, TESTS);
+    expect(keptForLines(w.data).map((r) => r.words)).toEqual(["Read a book"]);
   });
 });

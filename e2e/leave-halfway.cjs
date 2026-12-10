@@ -411,6 +411,67 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 118: a routine written inside a kept routine's own lines ("To test a {feature}:", Revision 107), saved,
+  // printed back as its block, and run by its words; left halfway it is a draft ended from Home as any.
+  "a routine written inside a routine in Routines: Enter goes under it, kept when left, saved, printed back and run by its words": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Test the release");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    // Typed key by key: Enter after the "To …:" line goes in a level.
+    await tap(page, box);
+    await page.keyboard.type("To test a {feature}:");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Open {feature}");
+    check((await typed()) === "To test a {feature}:\n  Open {feature}", `Enter after a To line did not go under it: ${JSON.stringify(await typed())}`);
+    await box.fill(["To test a {feature}:", "  Open {feature}", "  Note the {result}", "List the {tests}", "For every test:", "  Test the {test}"].join("\n"));
+    await page.waitForTimeout(400);
+    check(!(await page.locator(".nl-problem-line").count()), `the lines show a problem: ${await page.locator(".nl-problem-line").allInnerTexts()}`);
+    check(await box.locator(".cm-ms-call", { hasText: "Test the" }).count(), "the line is not read as running the routine written above");
+
+    // Walked away from: a draft on Home with its own ending; coming back, the lines are as typed.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Test the release/.test(t) && /Editing/.test(t)), "the routine being written is not on Home");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Test the release").first());
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check((await typed()).includes("To test a {feature}:"), "the typed lines were lost on leaving");
+
+    // Saved: read back as its block (not handed to Steps), with nothing else in the list of routines.
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+    check(!(await box.count()), "Save did not end the edit");
+    const read = page.locator(".nl-lines");
+    await read.waitFor({ state: "visible", timeout: 8000 });
+    check(/To test a feature:/i.test(await read.innerText()), `the saved routine does not show its block: ${await read.innerText()}`);
+    check(await read.locator(".nl-call", { hasText: "Test the" }).count(), "the saved lines do not mark the line that runs the routine");
+    await shot(page, "routine-to-block");
+    await page.goto(`${BASE}/workflows`);
+    await page.getByText("Test the release").first().waitFor({ state: "visible", timeout: 8000 });
+    check(!(await page.getByText("Test a feature", { exact: true }).count()), "the routine written inside is listed in Routines");
+    await tap(page, page.getByText("Test the release").first());
+    await tap(page, page.getByRole("button", { name: "Edit" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check((await typed()).startsWith("To test a {feature}:\n  Open {feature}\n  Note the {result}\n"), `Edit does not print the block back: ${JSON.stringify(await typed())}`);
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    await page.waitForTimeout(300);
+
+    // It runs: the routine written inside runs each round by its words, and is stepped into.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "List the tests" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.getByLabel("tests 1").fill("login");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await page.locator(".srun-focus", { hasText: "Test a feature" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Step in" }));
+    await page.locator(".srun-focus", { hasText: "Open login" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);
