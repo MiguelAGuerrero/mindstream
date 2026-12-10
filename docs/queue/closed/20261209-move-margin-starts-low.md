@@ -1,7 +1,7 @@
 ---
 title: Move cards in the margin start low on the page instead of at the top
 kind: improvement
-status: investigated
+status: done
 captured: 2026-12-09
 where: ThinkPad, move margin (desktop width)
 size: s
@@ -33,3 +33,5 @@ Open such a pad: the first card sits at the top of the margin and all cards are 
 ## Log
 - 2026-12-09 captured
 - 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)
+- 2026-12-10 approved by Miguel ("Proceed")
+- 2026-12-10 done: placement moved into `src/thinkpad/components/moveLayout.js` (`stackCards`, tested): cards stack from the top in passage order, the selected card lines up with its passage (cards before it just above), cards with no mark follow; resolved cards fold to one line until selected (`MoveCard` `compact`); the set-aside group follows the stack. Card actions tightened so Open thread · Set aside · Remove fit one line in the 280px margin. Checked at 1280×860 with two moves, before and after selecting the lower one.

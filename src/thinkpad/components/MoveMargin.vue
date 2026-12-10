@@ -1,10 +1,11 @@
 <script setup>
 // The moves of the level on screen, as comment-style cards beside the page.
-// Each card sits level with its passage, like a comment in a word processor;
-// cards whose passage is off screen (or on another page) are not shown.
+// They stack from the top in passage order, and the selected card sits level with its passage, like a comment in a
+// word processor (moveLayout.js); cards whose passage is off screen (or on another page) are not shown.
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import MoveCard from "./MoveCard.vue";
 import SetAsideGroup from "./SetAsideGroup.vue";
+import { stackCards } from "./moveLayout";
 
 const props = defineProps({
   cards: { type: Array, default: () => [] },
@@ -49,36 +50,18 @@ function layout() {
   const root = rootRef.value;
   if (!root) return;
   const rootTop = root.getBoundingClientRect().top;
-  const placed = props.cards
-    .map((card, i) => ({ card, i, y: anchorY(card, rootTop) }))
-    .filter((p) => p.y !== null)
-    .sort((a, b) => a.y - b.y || a.i - b.i);
-  const height = (card) => slotEls.get(card.id)?.offsetHeight ?? 0;
   const scrolled = root.scrollTop;
-  const next = {};
-  // The selected card sits level with its passage; the cards before it stack
-  // upward from there and the rest downward, as comments do in a word processor.
-  const pivot = placed.findIndex((p) => p.card.id === props.activeId && Number.isFinite(p.y));
-  let floor = 0;
-  if (pivot >= 0) {
-    const pivotTop = Math.max(placed[pivot].y - 10, 0);
-    let ceiling = pivotTop;
-    for (let i = pivot - 1; i >= 0; i--) {
-      const { card, y } = placed[i];
-      const top = Math.min(y - 10, ceiling - GAP - height(card));
-      next[card.id] = top + scrolled;
-      ceiling = top;
-    }
-    next[placed[pivot].card.id] = pivotTop + scrolled;
-    floor = pivotTop + height(placed[pivot].card) + GAP;
-  }
-  for (const { card, y } of placed.slice(pivot + 1)) {
-    const top = Math.max(Number.isFinite(y) ? y - 10 : floor, floor);
-    next[card.id] = top + scrolled;
-    floor = top + height(card) + GAP;
-  }
+  // Each card's passage, in the margin's own coordinates; a card whose passage is out of view is not placed.
+  const items = props.cards
+    .map((card) => ({ card, y: anchorY(card, rootTop) }))
+    .filter((p) => p.y !== null)
+    .map(({ card, y }) => ({
+      id: card.id, y: y + scrolled, height: slotEls.get(card.id)?.offsetHeight ?? 0, resolved: card.status === "resolved",
+    }));
+  // From the top, in passage order; the selected card level with its passage (queue move-margin-starts-low).
+  const { tops: next, bottom } = stackCards(items, { activeId: props.activeId, gap: GAP });
   // The set-aside group follows the last card.
-  if (props.aside.length) next[ASIDE] = floor + scrolled;
+  if (props.aside.length) next[ASIDE] = bottom;
   for (const id of Object.keys(tops)) if (!(id in next)) delete tops[id];
   for (const [id, top] of Object.entries(next)) if (tops[id] !== top) tops[id] = top;
 }
@@ -137,6 +120,7 @@ function onInput() { schedule(); }
       <MoveCard
         :card="card"
         :active="activeId === card.id"
+        :compact="card.status === 'resolved' && activeId !== card.id"
         :autofocus="freshId === card.id"
         @open="(id) => emit('open', id)"
         @answer="(a) => emit('answer', a)"

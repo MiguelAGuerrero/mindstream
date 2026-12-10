@@ -7,6 +7,8 @@ import { ANNOTATION_TAG_DISPLAY } from "../moves";
 const props = defineProps({
   card: { type: Object, required: true },
   active: { type: Boolean, default: false },
+  /** One line: a resolved move in the margin until it is selected (queue move-margin-starts-low). */
+  compact: { type: Boolean, default: false },
   // A move that was just made: put the cursor in its result field.
   autofocus: { type: Boolean, default: false },
 });
@@ -57,7 +59,7 @@ function answer() {
 <template>
   <article
     class="move-card"
-    :class="{ 'move-card--active': active, 'move-card--resolved': card.status === 'resolved' }"
+    :class="{ 'move-card--active': active, 'move-card--resolved': card.status === 'resolved', 'move-card--compact': compact }"
   >
     <header class="move-card__head">
       <span class="move-card__glyph" aria-hidden="true">{{ glyph(card) }}</span>
@@ -170,6 +172,25 @@ function answer() {
   background: transparent;
 }
 
+/* A resolved move, folded to one line until it is selected. */
+.move-card--compact {
+  gap: 4px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.move-card--compact .move-card__passage {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.move-card--compact .move-card__title,
+.move-card--compact .move-card__result,
+.move-card--compact .move-card__latest,
+.move-card--compact .move-card__actions {
+  display: none;
+}
+
 .move-card__head {
   display: flex;
   align-items: center;
@@ -277,12 +298,12 @@ function answer() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .move-card__btn {
-  margin-inline-start: -8px;
-  padding: 4px 8px;
+  margin-inline-start: -6px;
+  padding: 4px 6px;
   border: 0;
   border-radius: 999px;
   background: transparent;
