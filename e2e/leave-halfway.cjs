@@ -413,6 +413,85 @@ const FLOWS = {
 
   // Revision 118: a routine written inside a kept routine's own lines ("To test a {feature}:", Revision 107), saved,
   // printed back as its block, and run by its words; left halfway it is a draft ended from Home as any.
+  "a routine pasted from an agent's answer: Cancel makes nothing, Make routine opens it in Edit, kept when left, steps pasted in, saved": async (page) => {
+    const answer = ["Sure! Here is a routine:", "", "# Read a book", "", "1. Pick a {book}", "2. Break {book} into {chunks}", "3. **For every chunk:**", "   - Read the {chunk} and write its {main idea}", "4. Join the {main ideas} into {notes}", "", "Let me know if you want changes."].join("\n");
+    const dialog = page.locator(".v-dialog");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "Paste", exact: true }));
+    await dialog.getByLabel("Paste here").waitFor({ state: "visible", timeout: 8000 });
+    // The format for an agent: copied, or shown to copy by hand where the clipboard is refused.
+    await tap(page, dialog.getByRole("button", { name: "Copy format for an agent" }));
+    await page.waitForTimeout(300);
+    check((await dialog.getByRole("status").count()) || (await dialog.getByLabel("Format for an agent (select and copy)").count()), "Copy format said nothing and showed nothing");
+    await dialog.getByLabel("Paste here").fill(answer);
+    check((await dialog.getByLabel("What is it called?").inputValue()) === "Read a book", "the name was not taken from the heading");
+    await shot(page, "routine-paste-dialog");
+    check((await dialog.getByRole("list", { name: "As read" }).locator("li").count()) === 5, `not read as five lines: ${await dialog.getByRole("list", { name: "As read" }).innerText()}`);
+
+    // Backed out of: nothing made.
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.waitForTimeout(300);
+    check(!(await dialog.getByLabel("Paste here").count()), "Cancel did not close Paste");
+    check(!(await page.getByText("Read a book").count()), "Cancel made a routine");
+
+    // Made: open in Edit with the lines, read with no problem.
+    await tap(page, page.getByRole("button", { name: "Paste", exact: true }));
+    await dialog.getByLabel("Paste here").fill(answer);
+    await tap(page, dialog.getByRole("button", { name: "Make routine" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    check((await typed()).startsWith("Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:\n  Read the {chunk}"), `the pasted lines are not in the editor: ${JSON.stringify(await typed())}`);
+    check(!(await page.locator(".nl-problem-line").count()), `the pasted lines show a problem: ${await page.locator(".nl-problem-line").allInnerTexts()}`);
+    await shot(page, "routine-pasted");
+
+    // Walked away from: a draft on Home with its own ending; coming back, the lines are there.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Read a book/.test(t) && /Editing/.test(t)), "the pasted routine is not on Home");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Read a book").first());
+    await box.waitFor({ state: "visible", timeout: 8000 });
+
+    // Paste steps: Cancel adds nothing; Add steps puts them at the end.
+    const before = await typed();
+    await tap(page, page.getByRole("button", { name: "Paste steps" }));
+    await dialog.getByLabel("Paste here").fill("- Share the {notes}");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.waitForTimeout(300);
+    check((await typed()) === before, "Cancel on Paste steps changed the lines");
+    await tap(page, page.getByRole("button", { name: "Paste steps" }));
+    await dialog.getByLabel("Paste here").fill("1. Share the {notes}");
+    await tap(page, dialog.getByRole("button", { name: "Add steps" }));
+    await page.waitForTimeout(300);
+    check((await typed()).endsWith("into {notes}\nShare the {notes}"), `Add steps did not add at the end: ${JSON.stringify(await typed())}`);
+
+    // A list pasted straight into the editor comes in without its numbers.
+    await box.evaluate((el) => {
+      const sel = window.getSelection();
+      sel.selectAllChildren(el);
+      sel.collapseToEnd();
+    });
+    await box.evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "\n2. **File** the {notes}");
+      el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(300);
+    check((await typed()).endsWith("Share the {notes}\nFile the {notes}"), `a list pasted into the editor kept its marks: ${JSON.stringify(await typed())}`);
+
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+    check(!(await box.count()), "Save did not end the edit");
+    check(/File the/.test(await page.locator(".nl-lines").innerText()), "the saved routine lost the pasted steps");
+
+    // No name, no routine: Make routine waits for one.
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "Paste", exact: true }));
+    await dialog.getByLabel("Paste here").fill("- Wake\n- Stretch");
+    check(await dialog.getByRole("button", { name: "Make routine" }).isDisabled(), "Make routine is open with no name");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+  },
+
   "a routine written inside a routine in Routines: Enter goes under it, kept when left, saved, printed back and run by its words": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));

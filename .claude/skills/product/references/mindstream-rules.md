@@ -6,7 +6,7 @@ A compact summary of what is settled, for checking proposals quickly. The source
 - `docs/capture-templates-proposal.md`: workflows, the open-item gate, resolution. Read its decisions table first.
 - `reports/`: research on comparable apps.
 
-If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 86 (plus Revisions 90, 94, 95, 100, 102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115 and 118) and proposal decisions 1 to 22.
+If this digest disagrees with those documents, they win, and this file should be corrected. Last synced with roadmap Revision 86 (plus Revisions 90, 94, 95, 100, 102, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 118 and 119) and proposal decisions 1 to 22.
 
 ## Contents
 
@@ -176,7 +176,7 @@ Caution: when one tool is working on a piece of what another shows, dim the aske
 - **Tag shortcuts are declared per tag** (Revision 29): each tag can have one workflow as its shortcut.
 - **Defaults settled in Revision 29:** the runner's opt-in Reflect button stays; the typed thesis on resolve stays; a decision step does not branch; receivers never read the library (they ask with choose-steps; only the library page writes).
 - **Reflection is not an app feature.** Nothing prompts it. It is a step or a workflow the person chooses.
-- **Human executes.** No AI agent in this horizon. If revisited, an agent would be one more tool behind the shell.
+- **Human executes.** No AI agent in this horizon. If revisited, an agent would be one more tool behind the shell. Revision 119 (Miguel): steps an agent wrote elsewhere may be pasted in (Routines' Paste and Paste steps, `src/runbook/pasted.js`), and the app gives a format to hand an agent; nothing in the app calls an agent.
 - **Time is recorded quietly, off by default** (Revision 47): a run's sittings, opened when it is taken up and closed when it is put down, kept by the runbook store (never `run.ts`). No countdown, alarm, streak or time shown while working; minutes go into replies. Time-boxing is words in a template, never enforced. One engine, two views: Focus is where work is done, Routines where methods are kept.
 - **"question" is sent where a tool genuinely asks back** (Revision 47): ThinkPad's reply column ("Ask back instead"). Every request a run's step sends is answered resolved, question or abandoned; nothing waits for an ended run.
 - **The runbook engine is the model for routines and runs** (Revision 43). Port it, do not rewrite it: `run.ts` is held correct by its tests and fuzz tests. Its rules for callers are in `src/engine/README.md`: pass `env = { now, id }`, never mutate (copy-on-write, identity caches), hold its data in a `shallowRef` replaced whole, and use `policy.ts` for Undo and one run at a time. A finished run has no Undo. The runbook app's retired records (threads, activities) are kept, never deleted or converted.

@@ -67,6 +67,11 @@ const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
 // "To test a {feature}:": a routine written inside the lines (Revision 107), run where a line says its words.
 const DEF = /^to\s+(.+?)\s*:\s*$/i;
+
+/** A line in these words of their own (For every …, To …:, Takes, Gives): what a paste keeps when it drops talk around a list. */
+export const isNotationLine = (text) => [LOOP, DEF, GIVES, TAKES].some((re) => re.test(String(text ?? "").trim()));
+/** A line that has lines under it: "For every …:" anywhere, "To …:" at the top. */
+export const opensLines = (text, top) => (LOOP.test(text) && /:\s*$/.test(text)) || (top && DEF.test(text));
 const ARTICLES = new Set(["a", "an", "the", "my", "its", "their", "your", "this", "that"]);
 /** The names in braces in some words, in order. */
 const bracedIn = (s) => [...String(s ?? "").matchAll(/\{([^{}]*)\}/g)].map((m) => tidy(m[1]));

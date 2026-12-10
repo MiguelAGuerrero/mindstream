@@ -20,6 +20,7 @@ import RoutineEditor from "./components/RoutineEditor.vue";
 import RoutinePicker from "./components/RoutinePicker.vue";
 import ShippedLibrary from "./components/ShippedLibrary.vue";
 import LibraryPreviewSheet from "./components/LibraryPreviewSheet.vue";
+import PasteRoutineDialog from "./components/PasteRoutineDialog.vue";
 import { libraryList, libraryPreviewRows } from "../runbook/libraryList";
 import { logOf } from "../runbook/log";
 import { draftData } from "../engine/draft";
@@ -116,6 +117,23 @@ function confirmNew() {
   if (!made.ok) return;
   said(rb.beginEdit({ routineId: made.routineId }));
   naming.value = "";
+  open(made.routineId);
+}
+
+// Paste: a routine written elsewhere (an agent's answer) made from its name and lines, and opened in Edit with the
+// lines as pasted, read and marked, to Save or Cancel as any typed lines (src/runbook/pasted.js).
+const pasting = ref(false);
+const pasteError = ref("");
+watch(pasting, () => (pasteError.value = ""));
+function makePasted({ name, lines }) {
+  const made = rb.newRoutine({ words: name });
+  if (!made.ok) {
+    if (made.reason !== "loading") pasteError.value = REFUSED[made.reason] ?? REFUSED.cannot;
+    return;
+  }
+  pasting.value = false;
+  if (!said(rb.beginEdit({ routineId: made.routineId })).ok) return open(made.routineId);
+  said(rb.keepLines({ routineId: made.routineId, text: lines }));
   open(made.routineId);
 }
 
@@ -218,7 +236,7 @@ function remove() {
               <v-btn value="library">Library</v-btn>
             </v-btn-toggle>
           </ShippedLibrary>
-          <RoutineLibrary v-else v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @start="start">
+          <RoutineLibrary v-else v-model:query="query" :routines="shown" :total="all.length" @open="open" @new="naming.open = true" @paste="pasting = true" @start="start">
             <v-btn-toggle :model-value="view" mandatory density="compact" variant="outlined" color="primary" divided class="mb-3" aria-label="Which routines" @update:model-value="setView">
               <v-btn value="yours">Yours</v-btn>
               <v-btn value="library">Library</v-btn>
@@ -235,6 +253,8 @@ function remove() {
         </template>
       </template>
     </v-container>
+
+    <PasteRoutineDialog v-model="pasting" mode="new" :error="pasteError" @done="makePasted" />
 
     <v-dialog v-model="naming.open" max-width="520" scrim="rgba(0,0,0,0.35)">
       <v-card rounded="lg" variant="outlined">

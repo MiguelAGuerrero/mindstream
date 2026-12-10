@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { useRunbookStore } from "./runbookStore";
 import { readRoutine } from "../../engine/run";
 import { printNotation } from "../notation";
+import { fromPasted } from "../pasted";
 
 const BOOK = ["Pick a {book}", "Break {book} into {chunks}", "For every chunk:", "  Read the {chunk} and write its {main idea}", "Join the {main ideas} into {notes}"].join("\n");
 
@@ -70,5 +71,23 @@ describe("a routine written as lines", () => {
     expect(rb.saveDraft({ routineId }).ok).toBe(true);
     expect(readRoutine(rb.data, routineId).items.map((i) => i.id)).toEqual(ids);
     expect(printNotation(rb.data, routineId).text.split("\n")[0]).toBe("Choose a {book}");
+  });
+});
+
+describe("a routine pasted in (an agent's answer)", () => {
+  it("is made from its name and lines as a draft, kept through a reload, and Save writes it as it reads", async () => {
+    const answer = ["Here you go:", "", "# Read a book", "", "1. Pick a {book}", "2. Break {book} into {chunks}", "3. **For every chunk:**", "   - Read the {chunk} and write its {main idea}", "4. Join the {main ideas} into {notes}", "", "Happy reading!"].join("\n");
+    const { name, lines } = fromPasted(answer);
+    expect(lines).toBe(BOOK);
+    let rb = await openPage();
+    const { routineId } = rb.newRoutine({ words: name });
+    expect(rb.beginEdit({ routineId }).ok).toBe(true);
+    expect(rb.keepLines({ routineId, text: lines }).ok).toBe(true);
+    await rb.whenSaved();
+
+    rb = await openPage();
+    expect(rb.data.routines[routineId].words).toBe("Read a book");
+    expect(rb.saveDraft({ routineId }).ok).toBe(true);
+    expect(printNotation(rb.data, routineId).text).toBe(BOOK);
   });
 });

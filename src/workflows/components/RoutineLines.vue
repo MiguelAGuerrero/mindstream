@@ -12,6 +12,8 @@ import { computed, ref, watch } from "vue";
 import { readNotation } from "../../runbook/notation";
 import { sayQualified } from "../../runbook/editorWords";
 import LinesEditor from "./LinesEditor.vue";
+import PasteRoutineDialog from "./PasteRoutineDialog.vue";
+import { appendLines } from "../../runbook/pasted";
 
 const props = defineProps({
   text: { type: String, default: "" },
@@ -59,6 +61,13 @@ function onInput(v) {
   emit("input", v);
 }
 
+/** Paste steps: the lines read from what was pasted, after the last line written. */
+const pasting = ref(false);
+function addPasted({ lines }) {
+  onInput(appendLines(typed.value, lines));
+  pasting.value = false;
+}
+
 /** Indent (by = 1) or outdent (by = -1) every line the selection touches, snapped to two spaces a level. */
 const shift = (by) => box.value?.shift(by);
 
@@ -86,10 +95,13 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
       <div class="nl-bar" role="toolbar" aria-label="Indent">
         <v-btn variant="outlined" prepend-icon="mdi-format-indent-decrease" @mousedown.prevent @click="shift(-1)">Outdent</v-btn>
         <v-btn variant="outlined" prepend-icon="mdi-format-indent-increase" @mousedown.prevent @click="shift(1)">Indent</v-btn>
+        <v-btn variant="outlined" prepend-icon="mdi-content-paste" @click="pasting = true">Paste steps</v-btn>
         <v-spacer />
         <span class="nl-gives">Gives <span v-if="read.gives" class="nl-used">{{ sayQualified(read.gives) }}</span><span v-else>nothing yet</span></span>
       </div>
     </template>
+
+    <PasteRoutineDialog v-if="editing" v-model="pasting" mode="add" @done="addPasted" />
 
     <ol class="nl-lines" :class="{ 'nl-lines--preview': editing }" :aria-label="editing ? 'As read' : 'Steps'">
       <li v-for="row in rows" :key="row.n" class="nl-line" :class="{ 'nl-line--in': row.level > 0, 'nl-line--here': row.here }" :style="{ marginLeft: row.level ? `${8 + (row.level - 1) * 22}px` : 0 }">

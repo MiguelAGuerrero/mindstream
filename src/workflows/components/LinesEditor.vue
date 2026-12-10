@@ -14,6 +14,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { indentLines } from "../../runbook/notation";
 import { lineInto, marksOf, newLineAt } from "../../runbook/notationMarks";
+import { cleanPaste } from "../../runbook/pasted";
 
 const props = defineProps({
   modelValue: { type: String, default: "" },
@@ -133,6 +134,8 @@ onMounted(() => {
         ])),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         indentTypedBreak,
+        // A list pasted from elsewhere (an agent's answer) comes in as lines: numbers, bullets and marks left out.
+        EditorView.clipboardInputFilter.of((text) => cleanPaste(text)),
         marksField,
         theme,
         EditorView.updateListener.of((u) => {

@@ -11,7 +11,7 @@ const props = defineProps({
   /** How many routines there are before Find narrows them. */
   total: { type: Number, default: 0 },
 });
-const emit = defineEmits(["open", "new", "start", "update:query"]);
+const emit = defineEmits(["open", "new", "paste", "start", "update:query"]);
 
 const q = computed({ get: () => props.query, set: (v) => emit("update:query", v ?? "") });
 const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, r.draft ? "editing" : "", r.runId ? "on the queue" : ""].filter(Boolean).join(" · ");
@@ -24,7 +24,10 @@ const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, 
         <h1 class="rt-lib__title">Routines</h1>
         <p class="rt-lib__sub">Steps you keep, to run again.</p>
       </div>
-      <v-btn variant="outlined" prepend-icon="mdi-plus" @click="emit('new')">New</v-btn>
+      <div class="rt-lib__make">
+        <v-btn variant="outlined" prepend-icon="mdi-content-paste" @click="emit('paste')">Paste</v-btn>
+        <v-btn variant="outlined" prepend-icon="mdi-plus" @click="emit('new')">New</v-btn>
+      </div>
     </header>
     <slot />
 
@@ -57,6 +60,12 @@ const meta = (r) => [r.gap || `${r.steps} ${r.steps === 1 ? "step" : "steps"}`, 
 </template>
 
 <style scoped>
+.rt-lib__make {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .rt-lib__head {
   display: flex;
   align-items: center;
