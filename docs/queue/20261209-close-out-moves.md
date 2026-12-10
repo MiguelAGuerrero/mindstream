@@ -1,13 +1,13 @@
 ---
 title: No way to close out a move made by accident; Set aside doesn't get rid of it
 kind: bug
-status: inbox
+status: investigated
 captured: 2026-12-09
 where: ThinkPad, move cards (margin on desktop, sheet on phone) and the bar inside a thread
-size:
+size: m
 until:
-investigated_at: e0b6458
-files: [src/thinkpad/components/MoveCard.vue, src/thinkpad/domain/moveCards.js, src/thinkpad/components/MoveMargin.vue, src/thinkpad/components/MoveSheet.vue, src/thinkpad/ThinkPadPage.vue, src/thinkpad/store/padStore.js, src/thinkpad/lifecycle.js]
+investigated_at: 06f745a
+files: [src/thinkpad/domain/thinkPadModel.js, src/thinkpad/domain/moveCards.js, src/thinkpad/domain/moveCards.test.js, src/thinkpad/store/padStore.js, src/thinkpad/lifecycle.js, src/thinkpad/components/MoveCard.vue, src/thinkpad/components/MoveMargin.vue, src/thinkpad/components/MoveSheet.vue, src/thinkpad/ThinkPadPage.vue, e2e/leave-halfway.cjs]
 ---
 
 ## Saw
@@ -28,13 +28,16 @@ A move made by accident can be removed by tap, even after something was written 
 Make a doubt move, write in it, remove it from its card and from inside the thread: card and highlight go; Undo brings both back. Set aside a move: it leaves the main list for a folded "Set aside (N)" group, highlight quiet; Bring back restores it. Then start a move, walk away, and check Home.
 
 ## Findings
-Already read while the report came in (verified, at 8f0a3c1 or thereabouts):
-- `src/thinkpad/domain/moveCards.js` `canRemove: !resolved && !t.hasWork && openInside === 0`: Remove only for a thread with no text. `removeMove` calls `discardThread`, which refuses any thread with text, annotations, output or children (`src/thinkpad/domain/thinkPadModel.js` `discardThread`).
-- The bar inside a thread (`ThinkPadPage.vue`, `drill-bar__actions`) offers Set aside / Bring back, never Remove.
-- Set aside = `setAsideThread` → `disposeOpenItem(kind: "parked")`; the card keeps its place with a "Set aside" label (`MoveCard.vue` `meta`) and the mark is still drawn.
-- Product rules (`mindstream-rules.md`, "Anything started can be ended") record "Ending a ThinkPad thread means set aside … a default, open to change". This item changes it: a product decision, record it.
-- Proposed (asked, not yet answered by Miguel): Remove on every unresolved move, with Undo (delete-with-Undo like `startDeletePad`/`undoDeletePad`); set-aside moves fold into a collapsed group with a quiet highlight; no "Done without a result" for now.
-- Lifecycle: removing a thread with work must settle any handoff it asked or accepted (`settleAccepted` / `cancelOrphans`), and the new actions go in `src/thinkpad/lifecycle.js`; add a flow to `e2e/leave-halfway.cjs`.
+Investigated at the commit above (verified unless marked).
+- **Cause of the symptom:** Remove shows only when the move's thread is empty (`canRemove: !resolved && !t.hasWork && openInside === 0`, `src/thinkpad/domain/moveCards.js`; `hasWork` = thread text not blank). A move that runs a routine (Doubt and the rest) has its steps written into the thread as it opens (`padStore.drillIntoSpan` → `writeStepsInto`), so it "has work" from the first second and only Set aside is ever offered. `removeMove` → `discardThread` also refuses any thread with text, annotations, output or sub-threads.
+- **Set aside:** the passage highlight already goes for a set-aside move (`ThinkPadPanel.vue` `threadAnnotations` filters out any `disposition`); the highlight in the screenshot came from a second, open thread on the same passage. What stays is the card: `moveCardsAt` keeps parked moves in the list (`setAside: true`), and on desktop they sort to the bottom of the margin because their passage has no mark. Home already leaves parked threads out (`openLoopsFor` skips any `disposition`).
+- **Removing a thread with work, what goes with it:** the thread and its sub-threads (nested), its mark on the parent's passage (as `discardThread` does), items lifted from it into an ancestor's `lifted` list (`disposeOpenItem` kind "lifted" records `from`), and the surface pointer if it is inside it. Requests it sent (a Focus ask, a workflow slot) are cancelled by `useDecomposeHandoff.js` once the thread leaves the tree (`cancelOrphans`), and a cancel cannot be taken back, so **Undo must come before the removal happens**: the two-phase pattern of deleting a pad (`startDeletePad` / `undoDeletePad` / `finishDeletePad`, snackbar in `ThinkPadPage.vue`).
+- **Defaults (Miguel ran /queue tend on them; confirm at plan approval):** Remove on every unresolved move, on its card and in the thread's ⋯, even with writing in it; an Undo notice for 6 seconds, saying when it had writing. Set aside folds the card into a collapsed "Set aside (N)" group at the end of the cards (margin and phone sheet), where Bring back and Remove are. No "Done without a result".
+- **Plan:** domain `removeThread(pad, threadId)` (thinkPadModel.js: thread, anchor, lifted entries) with tests; `canRemove: !resolved`; store `startRemoveMove` / `undoRemoveMove` / `finishRemoveMove` (pending removal hides the card and its Home row; finished on unmount or when another starts); `lifecycle.js` gets "a move being removed (its Undo offered)"; the old "removeMove returns the same pad once the thread has text" test is rewritten to the new rule (deliberate change). Cards: a collapsed set-aside group in `MoveMargin.vue` and `MoveSheet.vue`.
+- **Exit flow to add (`e2e/leave-halfway.cjs`):** make a Doubt move on a passage by accident; Remove from its card → card gone, Undo → back; Remove again and let it go → gone from the cards and from Home. Set aside → in the "Set aside (1)" group; Bring back → in the list again. Start a move and walk away → Home row ends it.
+- **Risk:** medium (deletion of written work; guarded by Undo). Lifecycle rule: yes.
+- **Product record:** changes the digest's default "ending a ThinkPad thread means set aside" (open to change): record a revision.
 
 ## Log
 - 2026-12-09 captured
+- 2026-12-10 investigated (two read-only passes, main claims checked by hand)
