@@ -29,6 +29,7 @@ import { readDocIdeas } from "../domain/ideas";
 import IdeaGutter from "./IdeaGutter.vue";
 import { emitAudioEvent } from "../../sfx";
 import { titleDisplayMode } from "../editor/thinkPadTitle";
+import { fitHeight } from "../../fitHeight.js";
 
 /** Think-pad page gutter only — 0.5in at 96dpi (matches letter sheet constants). */
 // Scales with the screen: 0.5in on a desktop page, down to 16px on a phone.
@@ -1155,12 +1156,10 @@ let titleResizeObserver = null;
 
 /** Keep the title textarea exactly as tall as its content: it sits on one line
  *  when short (reads as a heading) and wraps into a multi-line quote when long.
- *  Reset to "auto" first so it can shrink as well as grow. */
+ *  fitHeight lets it shrink as well as grow without moving the page. */
 function autoGrowTitle() {
   const el = titleRef.value;
-  if (!el) return;
-  el.style.height = "auto";
-  el.style.height = `${Math.max(el.scrollHeight, 1)}px`;
+  fitHeight(el);
 }
 
 /** Measure on the NEXT tick, after Vue has patched the length-driven mode class

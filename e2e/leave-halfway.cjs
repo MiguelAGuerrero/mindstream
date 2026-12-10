@@ -492,6 +492,45 @@ const FLOWS = {
     await tap(page, dialog.getByRole("button", { name: "Cancel" }));
   },
 
+  // Typing a long list in a run's document does not move the page: the box grows without collapsing it first.
+  "a long list typed in a run's document keeps the page still, and the run can be ended": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Read the habits book");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const lines = page.getByLabel("The steps, one a line");
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill("List the {chapters}\nRead the {chapters}");
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+    const box = page.locator(".inline-step__write").first();
+    if (!(await box.count())) await tap(page, page.getByRole("button", { name: "Document" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    // The phone's keyboard takes half the screen: what is left above it is about this tall.
+    await page.setViewportSize({ width: 390, height: 480 });
+    await box.focus();
+    // Where the scroller is just before each key, and just after the step's own input handling.
+    await page.evaluate(() => {
+      const m = document.querySelector(".session-runner__main");
+      window.__jumps = [];
+      let before = 0;
+      document.addEventListener("keydown", () => { before = m.scrollTop; }, true);
+      window.addEventListener("input", () => { if (Math.abs(m.scrollTop - before) > 1) window.__jumps.push([before, m.scrollTop]); });
+    });
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.type(`Chapter ${i}`);
+      await page.keyboard.press("Enter");
+    }
+    check(await page.evaluate(() => document.querySelector(".session-runner__main").scrollTop > 0), "the list did not grow past the screen, so nothing was checked");
+    const jumps = await page.evaluate(() => window.__jumps);
+    check(!jumps.length, `the page jumped while typing (${jumps.length} times, e.g. ${JSON.stringify(jumps[0])})`);
+    await page.setViewportSize(PHONE.viewport);
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a routine written inside a routine in Routines: Enter goes under it, kept when left, saved, printed back and run by its words": async (page) => {
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));

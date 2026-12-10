@@ -8,6 +8,7 @@
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
 import { say } from "../../runbook/editorWords";
+import { fitHeight } from "../../fitHeight.js";
 
 const props = defineProps({
   /** The card (runViews.runCard). */
@@ -35,11 +36,7 @@ const where = computed(() => (c.value.each ? `${c.value.each.name} ${c.value.eac
 const hint = (f) => readingOf(f, drafts[f.name]);
 const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.itemId);
 
-function fit(el) {
-  if (!el) return;
-  el.style.height = "auto";
-  el.style.height = `${el.scrollHeight}px`;
-}
+const fit = (el) => fitHeight(el);
 function input(f, e) {
   drafts[f.name] = e.target.value;
   fit(e.target);

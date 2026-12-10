@@ -21,6 +21,7 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { fitHeight } from "../../fitHeight.js";
 
 export const thinkPadInPlaceKey = new PluginKey("thinkPadInPlace");
 
@@ -87,7 +88,7 @@ function composer(s, { onDraft, onAction }) {
     placeholder: w.placeholder,
   });
   ta.value = s.draft ?? "";
-  const grow = () => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight}px`; };
+  const grow = () => fitHeight(ta);
   ta.addEventListener("input", () => { grow(); onDraft?.(s.threadId, ta.value); });
   box.appendChild(ta);
   box.appendChild(el("div", { class: "thinkpad-synth__count" }, `${w.list} · ${s.picks.length}`));
