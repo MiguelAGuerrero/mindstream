@@ -1,7 +1,7 @@
 ---
 title: Hide the word / phrase / sentence selector on desktop
 kind: bug
-status: investigated
+status: done
 captured: 2026-12-09
 where: ThinkPad editor, desktop width (the selector shown on mobile)
 size: s
@@ -33,3 +33,5 @@ At desktop width the selector does not appear and selecting text still offers th
 ## Log
 - 2026-12-09 captured
 - 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)
+- 2026-12-10 approved by Miguel ("Proceed")
+- 2026-12-10 done: `ThinkPadPanel.vue` shows the lens only when Vuetify's `xs` (under 600px) holds, the same line as the picker's docked phone layout. A click at desktop width still picks the sentence and offers the moves. Flow added: "the word / phrase / sentence lens shows on a phone and not at desktop width …" (failed before: "the lens still shows at desktop width"). Why the lens failed with a mouse was not reproduced (inferred: a click moves the caret and an empty selection dismisses the picker); with the lens gone at desktop width it no longer matters there.

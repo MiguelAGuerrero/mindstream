@@ -7,6 +7,7 @@ const lastPageByLevel = new Map();
 import { ref, watch, nextTick, computed, onBeforeUnmount, onMounted, inject } from "vue";
 import { linesFromRects, pageBreaks } from "../utils/pageBreaks";
 import { onClickOutside } from "@vueuse/core";
+import { useDisplay } from "vuetify";
 import { EditorContent, useEditor } from "@tiptap/vue-3";
 import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
@@ -293,6 +294,10 @@ function handleIdeaPeek(stepId) {
 // Hover focus (dim the other paragraphs) only where there is a real hover; on a
 // phone the last tap leaves a "hover" behind that would keep the page dimmed.
 const canHover = typeof window !== "undefined" && window.matchMedia?.("(hover: hover)").matches;
+// The word / phrase / sentence lens is for phones (Revision 56), where a finger cannot drag a selection precisely.
+// At wider sizes a mouse selects, and the lens only fought it (queue hide-grain-selector-desktop): phones only,
+// the same 600px line as the picker's docked phone layout.
+const { xs: phoneWidth } = useDisplay();
 function setHoveredBlockIdx(idx) {
   if (!canHover && idx !== null) return;
   const next = typeof idx === "number" && idx >= 0 ? idx : null;
@@ -1415,8 +1420,8 @@ defineExpose({ flushText, dismissSelection });
         </template>
 
         <!-- Pick words inside the paragraph (Revision 56): the unit it covers, and
-             each edge moved by one word. Shown when a paragraph was tapped. -->
-        <div v-if="selectionState.pick" class="thinkpad-pick-lens">
+             each edge moved by one word. Shown when a paragraph was tapped, on a phone. -->
+        <div v-if="selectionState.pick && phoneWidth" class="thinkpad-pick-lens">
           <div class="thinkpad-pick-units" role="group" aria-label="Pick">
             <button
               v-for="u in PICK_UNITS"

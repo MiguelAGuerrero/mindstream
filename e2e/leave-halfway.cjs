@@ -1154,6 +1154,28 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Queue hide-grain-selector-desktop (Miguel: "The selector that appears on mobile for word, phrase, and sentence
+  // does not work on desktop. Let's hide it from desktop view."): at desktop width a click on a paragraph offers the
+  // moves without the Word / Phrase / Sentence lens; on a phone the lens is still there.
+  "the word / phrase / sentence lens shows on a phone and not at desktop width, where the moves are still offered": async (page) => {
+    await padInReflect(page, ["Overload is what holds me back most. It builds up on Mondays."]);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    const picker = page.locator(".thinkpad-mini-picker");
+    await picker.waitFor({ state: "visible", timeout: 8000 });
+    check(await picker.locator(".thinkpad-pick-lens").count() === 1, "the lens is missing on a phone");
+    await tap(page, picker.getByRole("button", { name: "Dismiss", exact: true }));
+    await picker.waitFor({ state: "hidden", timeout: 8000 });
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.waitForTimeout(600);
+    await page.locator(".ProseMirror p").click({ position: { x: 6, y: 8 } });
+    await picker.waitFor({ state: "visible", timeout: 8000 });
+    check(await picker.getByRole("button", { name: "Doubt", exact: true }).count() === 1, "the moves are not offered at desktop width");
+    check(!(await picker.locator(".thinkpad-pick-lens").count()), "the lens still shows at desktop width");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 56: a move on a few words inside a paragraph, then walk away.
   "a question on a few words of a paragraph can be ended from Home": async (page) => {
     await padWithThread(page, { write: "" });
