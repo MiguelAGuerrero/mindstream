@@ -1,13 +1,13 @@
 ---
 title: Hide the word / phrase / sentence selector on desktop
 kind: bug
-status: inbox
+status: investigated
 captured: 2026-12-09
 where: ThinkPad editor, desktop width (the selector shown on mobile)
-size:
+size: s
 until:
-investigated_at:
-files: []
+investigated_at: aae4f2d
+files: [src/thinkpad/components/ThinkPadPanel.vue, e2e/leave-halfway.cjs]
 ---
 
 ## Saw
@@ -24,7 +24,12 @@ The word / phrase / sentence selector shows only at phone size; desktop selectio
 At desktop width the selector does not appear and selecting text still offers the moves. At 390 by 844 with touch the selector still appears and works.
 
 ## Findings
-Not investigated. Open question for tend: "does not work" on desktop may be a bug worth knowing the cause of (click vs touch handling) even if it is hidden.
+- Cause (verified): `src/thinkpad/components/ThinkPadPanel.vue` shows the word / phrase / sentence / ¶ lens (`.thinkpad-pick-lens`) whenever `selectionState.pick` is set (the template's `v-if="selectionState.pick"`), with no screen or pointer condition. A pick is made only by a plain click or tap on a paragraph (ProseMirror `handleDOMEvents.click` → `tapPick`); a desktop drag selection opens the picker with no pick, so the lens never applies to it.
+- Why it fails with a mouse (inferred, not reproduced): a click also moves the editor's caret; `onSelectionUpdate` dismisses the picker on an empty selection, so the lens fights the native selection and a second click starts over.
+- Fix (default chosen): show the lens only at phone width, using the panel's existing 600px phone breakpoint (its docking CSS `@media (max-width: 600px)` already assumes it). Desktop keeps click-to-pick and the moves.
+- Test: a browser check at desktop width (1280×800, mouse) that clicking a paragraph in Reflect shows the moves but no `.thinkpad-pick-lens`; the 390×844 flows keep the lens (`e2e/leave-halfway.cjs` "a question on a few words of a paragraph").
+- Risk: low. Lifecycle: not involved.
 
 ## Log
 - 2026-12-09 captured
+- 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)

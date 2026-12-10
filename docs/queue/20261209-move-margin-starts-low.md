@@ -1,13 +1,13 @@
 ---
 title: Move cards in the margin start low on the page instead of at the top
 kind: improvement
-status: inbox
+status: investigated
 captured: 2026-12-09
 where: ThinkPad, move margin (desktop width)
-size:
+size: s
 until:
-investigated_at:
-files: [src/thinkpad/components/MoveMargin.vue]
+investigated_at: aae4f2d
+files: [src/thinkpad/components/MoveMargin.vue, src/thinkpad/components/moveLayout.js, src/thinkpad/components/MoveCard.vue]
 ---
 
 ## Saw
@@ -25,7 +25,11 @@ Desktop width (margin is md and up): open a pad with several moves, the first of
 Open such a pad: the first card sits at the top of the margin and all cards are reachable. Select a card: it still lines up with its passage.
 
 ## Findings
-Not investigated. Note from reading `MoveMargin.vue` `layout()`: each card is placed level with its passage (`y - 10`), by design ("like a comment in a word processor"); cards whose mark is gone (resolved, set aside) get `Infinity` and are stacked after. Whether to keep passage alignment (and only close the gap) or stack from the top is Miguel's call.
+- Cause (verified): `src/thinkpad/components/MoveMargin.vue` `layout()` puts each card level with its passage (`y - 10`); a card whose passage has no mark (resolved: its text was replaced; set aside) gets `Infinity` and is stacked after the rest. So the first card starts as far down as its passage, and cards with no mark pile up at the bottom and run off.
+- Fix (default chosen): cards stack from the top of the margin in passage order; the selected card still moves level with its passage (the existing pivot), the cards before it stacking up from it. Resolved cards shrink to one line at the end of the stack. (Set-aside cards fold into a group: item close-out-moves.)
+- Test: take the placement out of the component into a pure function (cards with y and height, the active id → tops) and test: with nothing selected the first card is at 0 whatever its passage's y; the selected card is level with its passage; unmarked cards follow. Then a browser look at desktop width.
+- Risk: low to medium (layout feel). Lifecycle: not involved.
 
 ## Log
 - 2026-12-09 captured
+- 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)

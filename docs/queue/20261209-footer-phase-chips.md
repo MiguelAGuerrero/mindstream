@@ -1,12 +1,12 @@
 ---
 title: Reflect / Draft / Write chips in the footer are cramped and their pill shape clashes with the footer
 kind: improvement
-status: inbox
+status: investigated
 captured: 2026-12-09
 where: ThinkPad, page footer (draft phase bar)
-size:
+size: xs
 until:
-investigated_at:
+investigated_at: aae4f2d
 files: [src/thinkpad/components/DraftPhaseBar.vue]
 ---
 
@@ -24,7 +24,11 @@ More room between Reflect, the Draft navigator and Write, and a shape that match
 At desktop and at 390 by 844, the footer controls have clear spacing, a shape consistent with the footer, and each is still easy to tap.
 
 ## Findings
-Not investigated. The styles are in `DraftPhaseBar.vue` (`.phase-pill`, `border-radius: 999px`, `gap: 0`, `padding: 3px`, and 999px radii on its buttons).
+- Cause (verified): `src/thinkpad/components/DraftPhaseBar.vue` styles the bar (`.phase-pill`) and every control in it with `border-radius: 999px`, with `gap: 0` and `padding: 3px`.
+- Fix (default chosen): one rectangular bar with the footer's corners (8px; controls 6px), 8px between controls, 40px tap height kept on phones.
+- Test: style only. A browser check that the bar's corner radius is no more than 8px and its controls are at least 6px apart, plus a screenshot at 390×844 and at desktop width. No unit test (nothing but CSS changes).
+- Risk: low. Lifecycle: not involved.
 
 ## Log
 - 2026-12-09 captured
+- 2026-12-10 investigated; default chosen after Miguel ran /queue tend on the suggested defaults (confirm at plan approval)
