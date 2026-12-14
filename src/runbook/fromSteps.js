@@ -13,7 +13,7 @@ import { callIO, editRoutine, readRoutine, routineNamed, runVerb } from "../engi
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
-import { bracedWords, readNotation, skeleton, writeNotation } from "./notation";
+import { bracedWords, linkedLine, readNotation, skeleton, writeNotation } from "./notation";
 import { handedOf, verbSpan } from "../engine/verbs";
 import { routineList } from "./routineViews";
 
@@ -213,9 +213,13 @@ export function verbRoutineWords(words) {
   if (!at) return null;
   const verb = at.verb.charAt(0).toUpperCase() + at.verb.slice(1);
   const hand = handedOf(words);
-  const input = !hand ? "" : "name" in hand ? hand.name.trim() : (/([A-Za-z][A-Za-z'-]*)\W*$/.exec(hand.typed)?.[1] ?? "").toLowerCase();
+  // What is handed is named by its last word only when it reads as a thing ("the chapter", "my notes"); "what would be
+  // true instead" hands no value, and the routine is named by its verb alone.
+  const thing = hand && "typed" in hand && DETERMINER.test(hand.typed);
+  const input = !hand ? "" : "name" in hand ? hand.name.trim() : thing ? (/([A-Za-z][A-Za-z'-]*)\W*$/.exec(hand.typed)?.[1] ?? "").toLowerCase() : "";
   return { words: input ? `${verb} a ${input}` : verb, input };
 }
+const DETERMINER = /^(?:a|an|the|this|that|these|those|my|your|our|their|its|his|her|each|every)\s/i;
 
 const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
@@ -226,6 +230,19 @@ const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * being written, `no-verb` for a step with none. Answers { ok, data, seq, item, routineId }.
  */
 export function verbInto(data, seq, item, text, known, stepWords, env) {
+  const kept = keptVerbRoutine(data, text, known, stepWords, env);
+  if (!kept.ok) return kept;
+  const called = callInto(kept.data, seq, item, kept.routineId, env, handedOf(stepWords));
+  return called.ok ? { ...called, routineId: kept.routineId } : refused(data, called.reason ?? "cannot");
+}
+
+/**
+ * The kept routine verbInto makes, on its own: named by verbRoutineWords, taking what the step hands it (the words handed,
+ * written in the lines, become that value; `known` names the lines use are taken by their names), its steps the lines.
+ * ThinkPad's Break it down keeps one this way, beside the thread it works the lines in. Answers { ok, data, routineId },
+ * or refused `no-verb`, `empty`, or `lines` (with the problems).
+ */
+export function keptVerbRoutine(data, text, known, stepWords, env) {
   const named = verbRoutineWords(stepWords);
   if (!named) return refused(data, "no-verb");
   const hand = handedOf(stepWords);
@@ -254,6 +271,50 @@ export function verbInto(data, seq, item, text, known, stepWords, env) {
   if (!local.ok) return refused(data, local.reason ?? "cannot");
   const w = writeNotation(local.data, made.routineId, { ...read, tree: local.tree }, apply);
   if (!w.ok) return refused(data, w.reason ?? "cannot");
-  const called = callInto(w.data, seq, item, made.routineId, env, hand);
-  return called.ok ? { ...called, routineId: made.routineId } : refused(data, called.reason ?? "cannot");
+  return { ok: true, data: w.data, routineId: made.routineId };
+}
+
+/**
+ * Routines' lines (Revision 120, Keep as): the step on line `lineNo` (1-based) and the lines indented under it become a
+ * "To …:" block, named as verbRoutineWords names it, written just above the top-level line the step stands in, and the
+ * step runs it (linkedLine: what followed the verb handed over). The words the step hands, written in the lines, become
+ * the block's value. Null when the line has no verb, hands words that name no value, has nothing indented under it, or
+ * the text has a block of that name.
+ * Answers { text, words, caret } (caret: the end of the step's line in the new text).
+ */
+export function keepLinesAs(text, lineNo) {
+  const rows = String(text ?? "").split("\n");
+  const at = lineNo - 1;
+  const row = rows[at];
+  if (row == null) return null;
+  const lead = /^[ \t]*/.exec(row)[0];
+  const words = row.trim();
+  if (/^(to\s.*:|for every\b|takes\b|gives\b)/i.test(words) || /:$/.test(words)) return null;
+  const named = verbRoutineWords(words);
+  // Words handed with no value to hand them as ("Say what would be true instead") would be lost from the line.
+  if (!named || (!named.input && handedOf(words))) return null;
+  const depth = (r) => /^[ \t]*/.exec(r)[0].length;
+  let end = at + 1;
+  while (end < rows.length && (!rows[end].trim() || depth(rows[end]) > lead.length)) end++;
+  while (end > at + 1 && !rows[end - 1].trim()) end--;
+  const under = rows.slice(at + 1, end);
+  if (!under.some((r) => r.trim())) return null;
+  const verb = verbSpan(words).verb.toLowerCase();
+  const header = `To ${verb}${named.input ? ` a {${named.input}}` : ""}:`;
+  const key = skeleton(header.slice(3, -1));
+  if (rows.some((r) => /^\s*to\s.*:\s*$/i.test(r) && skeleton(r.trim().slice(3, -1).trim()) === key)) return null;
+  const hand = handedOf(words);
+  const least = Math.min(...under.filter((r) => r.trim()).map(depth));
+  const swap = named.input && hand && "typed" in hand ? new RegExp(`(^|[^\\w{])${escRe(hand.typed)}(?=$|[^\\w}])`, "gi") : null;
+  const body = under.map((r) => (r.trim() ? `  ${r.slice(least)}` : "")).map((r) => (swap ? r.replace(swap, `$1{${named.input}}`) : r));
+  const call = `${lead}${linkedLine(words, { words: named.words, takes: named.input ? [named.input] : [] })}`;
+  let top = at;
+  while (top > 0 && depth(rows[top]) > 0) top--;
+  const block = [header, ...body];
+  const out = top === at
+    ? [...rows.slice(0, at), ...block, call, ...rows.slice(end)]
+    : [...rows.slice(0, top), ...block, ...rows.slice(top, at), call, ...rows.slice(end)];
+  const callAt = at + block.length;
+  const caret = out.slice(0, callAt + 1).join("\n").length;
+  return { text: out.join("\n"), words: named.words, caret };
 }

@@ -6,7 +6,7 @@
 // ./pipe.js) and says what was typed, which step was passed, and when the result is to be resolved. It knows no
 // tool, no thread and no store.
 import { computed, nextTick, reactive, ref, watch } from "vue";
-import { doesVerb } from "../engine/verbs";
+import { doesVerb, verbOf } from "../engine/verbs";
 import VerbWords from "./VerbWords.vue";
 
 const props = defineProps({
@@ -18,6 +18,7 @@ const props = defineProps({
    */
   routines: { type: Array, default: () => [] },
 });
+// `call` carries `keep: { text, words }` when Break it down's lines are to be kept as how the step's verb is done.
 const emit = defineEmits(["draft", "pass", "text", "call", "open-call", "resolve"]);
 
 // What is being typed, by step, so the cursor and a trailing space survive the trimmed round trip through the text.
@@ -29,6 +30,11 @@ const editing = ref(null);
 const picking = ref(false);
 const find = ref("");
 const showAhead = ref(false);
+// Break it down (Revision 120's follow-up): the step's own lines, one a line, worked in a thread of their own; with
+// "Keep as how I <verb>" they are also kept as a routine for the verb. Cancel, or a new step, starts nothing.
+const breaking = ref(false);
+const breakText = ref("");
+const breakKeep = ref(false);
 
 const total = computed(() => props.pipe.steps.length);
 const current = computed(() => (editing.value ?? (props.pipe.finished ? null : props.pipe.at)));
@@ -48,6 +54,7 @@ const scrollRef = ref(null);
 watch(current, () => {
   picking.value = false;
   find.value = "";
+  closeBreak();
   nextTick(() => scrollRef.value?.querySelector(".pipe__now")?.scrollIntoView?.({ block: "nearest" }));
 });
 
@@ -57,6 +64,27 @@ const canCall = (s) => !!s && s.state === "open" && !s.call && (s.how || !s.opti
   && !!((!s.options.length && (drafts[s.index] ?? "").trim()) || s.takes.some((t) => (t.text ?? "").trim()));
 const canPickRoutine = computed(() => canCall(step.value) && !step.value.options.length && props.routines.length > 0);
 const canBreakDown = computed(() => canCall(step.value) && step.value.how);
+const canBreakInto = computed(() => canCall(step.value) && !step.value.options.length);
+const stepVerb = computed(() => (step.value ? verbOf(step.value.prompt) ?? "" : ""));
+const breakLines = computed(() => breakText.value.split("\n").map((l) => l.trim()).filter(Boolean));
+function openBreak() {
+  picking.value = false;
+  breaking.value = true;
+  breakText.value = "";
+  breakKeep.value = false;
+}
+function closeBreak() {
+  breaking.value = false;
+  breakText.value = "";
+  breakKeep.value = false;
+}
+function workBreak() {
+  const lines = breakLines.value;
+  if (!lines.length || !step.value) return;
+  const keep = breakKeep.value && stepVerb.value ? { text: lines.join("\n"), words: step.value.prompt } : null;
+  emit("call", { index: step.value.index, move: null, steps: lines, ...(keep && { keep }) });
+  closeBreak();
+}
 
 const fold = (s) => String(s ?? "").toLowerCase();
 // Revision 120: the routines that do the step's verb ("Doubt it" and "Doubting a claim"): its verb is marked, a tap on
@@ -69,6 +97,7 @@ const found = computed(() => {
   return [...verbMatches.value, ...props.routines.filter((r) => !first.has(r.id))];
 });
 function openPick() {
+  breaking.value = false;
   picking.value = true;
   find.value = "";
 }
@@ -172,6 +201,20 @@ function primary() {
           />
           <div v-if="editing === s.index && s.index < total - 1" class="pipe__hint">Changing this blanks every answer that was made from it.</div>
 
+          <!-- Break it down: the step's own lines, worked in a thread of their own. -->
+          <div v-if="breaking" class="pipe__pick pipe__break" role="group" aria-label="Break it down">
+            <label class="pipe__label" for="pipe-break">Its steps, one a line</label>
+            <textarea id="pipe-break" v-model="breakText" class="pipe__field" rows="4" placeholder="Read the headings&#10;Note what repeats" />
+            <label v-if="stepVerb" class="pipe__keep">
+              <input v-model="breakKeep" type="checkbox" />
+              <span>Keep as how I {{ stepVerb }}</span>
+            </label>
+            <div class="pipe__pick-head">
+              <button type="button" class="pipe__btn pipe__btn--quiet" @click="closeBreak">Cancel</button>
+              <button type="button" class="pipe__btn" :disabled="!breakLines.length" @click="workBreak">Work through these</button>
+            </div>
+          </div>
+
           <!-- The library, listed here: a routine that is writing from start to finish. One tap starts it. -->
           <div v-if="picking" class="pipe__pick" role="group" aria-label="Routines from the library">
             <div class="pipe__pick-head">
@@ -225,6 +268,7 @@ function primary() {
         </template>
         <v-list density="compact" min-width="230">
           <v-list-item v-if="canPickRoutine" title="Use a routine for this step…" @click="togglePick" />
+          <v-list-item v-if="canBreakInto" title="Break it down…" subtitle="Write its steps" @click="openBreak" />
           <v-list-item
             v-if="canBreakDown"
             title="Work it step by step"
@@ -430,6 +474,23 @@ function primary() {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+
+.pipe__break .pipe__pick-head {
+  justify-content: flex-end;
+}
+
+.pipe__keep {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
+.pipe__keep input {
+  width: 20px;
+  height: 20px;
 }
 
 .pipe__find {

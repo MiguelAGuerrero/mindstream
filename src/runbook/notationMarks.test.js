@@ -92,6 +92,17 @@ describe("the verb of a line a routine does", () => {
   });
 });
 
+// A step with lines under it has its verb marked even when no routine does it: its lines can be kept as how it is done.
+describe("the verb of a step with lines under it", () => {
+  it("is marked with no routine doing it, and not without lines under it", () => {
+    const none = () => [];
+    const text = "Open the book\nSkim the page\n  Read the headings of the page";
+    const marks = marksOf(text, { verbs: none }).marks.filter((m) => m.kind === "verb");
+    expect(marks.map((m) => text.slice(m.from, m.to))).toEqual(["Skim"]);
+    expect(marksOf("Open the book\nSkim the page", { verbs: none }).marks.filter((m) => m.kind === "verb")).toEqual([]);
+  });
+});
+
 describe("the verb after a leading adverb", () => {
   it("is what is marked", () => {
     const verbs = (words) => (/skim/i.test(words) ? [{ id: "r1" }] : []);

@@ -254,6 +254,14 @@ const keptRoutines = computed(() => padStore.moves);
 // What a step can call from the library: the stored routines and the shipped ones that are writing from start to finish.
 const runbook = useRunbook();
 const callable = computed(() => callableRoutines(runbook.ready ? runbook.data : { routines: {}, runs: {} }));
+// A step's call (PipeSteps). Break it down's lines, when kept as how the step's verb is done, are kept as a routine once
+// the thread that works them has opened; Undo takes the routine back and leaves the thread.
+function onStepCall({ keep = null, ...call }) {
+  const frame = padStore.callFromStep(call);
+  if (!frame || !keep) return;
+  const kept = runbook.keepVerb(keep);
+  if (kept?.ok) inPlaceUndo.value = { text: kept.said, undo: () => runbook.undoLast() };
+}
 const showRoutineOffer = computed(() => (
   !surface.isAtRoot && !padStore.routineHere && !padStore.isSynthesisSurface && !isDraftFrozen.value && !padStore.isDraftHistoryView
   && !(padStore.viewPad?.text ?? "").trim() && (keptRoutines.value.length > 0 || workflowSlot.canUseWorkflow.value)
@@ -871,7 +879,7 @@ function saveRename() {
                     :routines="callable"
                     @text="routineAsText = true"
                     @resolve="onRoutineResolve"
-                    @call="(c) => padStore.callFromStep(c)"
+                    @call="onStepCall"
                     @open-call="(c) => padStore.navigateToThread(c.threadId)"
                   />
                   <ThinkPadPanel
