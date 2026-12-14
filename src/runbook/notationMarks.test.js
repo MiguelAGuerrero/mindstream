@@ -61,6 +61,10 @@ describe("Enter", () => {
     expect(newLineAt("Pick a {book}", 13)).toBe("\n");
   });
 
+  it("goes one level in after an In any order line, for its first thread (Revision 121)", () => {
+    expect(newLineAt("In any order:", 13)).toBe("\n  ");
+  });
+
   it("goes one level in after a loop line", () => {
     const text = "Pick {books}\nFor every book:";
     expect(newLineAt(text, text.length)).toBe("\n  ");

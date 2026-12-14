@@ -33,10 +33,14 @@ export default {
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways. So is a step
 // broken down into lines with values and For every blocks (decomposeLines).
-    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun"] },
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun", "parkPart"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
+    // Threads (Revision 121): a part parked with a note of where you left off. The part stays a thread of the block,
+    // listed on its row; taking it up reads the note on the way back in (the first move drops it); a part that returns
+    // or is stopped keeps none; Undo takes the park back. Nothing waits on a parked part: the note is the person's own.
+    { what: "a parked part's note", start: ["parkPart"], ends: ["takePart", "doneLevel", "nextStep", "endRun"] },
     // A routine is removed by the Plan edit "removeRoutine" (with Undo); it is never hard-deleted. Steps another tool
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
     // Revision 76: a goal's own method kept as a way of working (keepWay) makes one too, with Undo. So does Copy from the

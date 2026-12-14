@@ -68,6 +68,8 @@ const ARROW = /\s*(?:→|->)\s*\{([^{}]+)\}\s*$/;
 const unbrace = (s) => tidy(String(s ?? "").replace(/^\{\s*/, "").replace(/\s*\}$/, ""));
 // "To test a {feature}:": a routine written inside the lines (Revision 107), run where a line says its words.
 const DEF = /^to\s+(.+?)\s*:\s*$/i;
+/** Threads (Revision 121): "In any order:" — the lines under it are its threads (parts), taken up in any order. */
+const ANY = /^in any order\s*:?\s*$/i;
 
 /** A line in these words of their own (For every …, To …:, Takes, Gives): what a paste keeps when it drops talk around a list. */
 export const isNotationLine = (text) => [LOOP, DEF, GIVES, TAKES].some((re) => re.test(String(text ?? "").trim()));
@@ -172,12 +174,19 @@ export function readNotation(text, { known = [], routines = [], inline = false, 
   const problem = (n, words, blocking = true) => problems.push({ n, text: words, blocking });
 
   // Each line's level made sound: one deeper than a "For …:" (or, at the top, a "To …:") line at most, never deeper otherwise.
-  const opens = (s) => LOOP.test(s.text) || (s.level === 0 && DEF.test(s.text));
+  const opens = (s) => LOOP.test(s.text) || ANY.test(s.text) || (s.level === 0 && DEF.test(s.text));
+  // (The line a line is under: the nearest above it that is less indented.)
+  const parentOf = (k) => {
+    for (let j = k - 1; j >= 0; j--) if (src[j].level < src[k].level) return src[j];
+    return null;
+  };
   for (let k = 0; k < src.length; k++) {
     const prev = src[k - 1];
     const max = prev ? prev.level + (opens(prev) ? 1 : 0) : 0;
     if (src[k].level > max) {
-      if (!prev || !opens(prev)) problem(src[k].n, "Only a “For every …:” or “To …:” line has lines under it.", false);
+      // (A thread of an In any order block is one line: it is broken down once it is taken up.)
+      if (prev && !opens(prev) && ANY.test(parentOf(k - 1)?.text ?? "")) problem(src[k].n, "Under “In any order:” each line is a thread of its own: break it down once you are in it.");
+      else if (!prev || !opens(prev)) problem(src[k].n, "Only a “For every …:”, “In any order:” or “To …:” line has lines under it.", false);
       src[k].level = max;
     }
   }
@@ -255,10 +264,21 @@ export function readNotation(text, { known = [], routines = [], inline = false, 
 
   src.forEach((s, k) => {
     if (inDef && s.level === 0) endDef();
-    // Leaving a loop: what was written inside it is collected, under the same name, one level out.
+    // Leaving an In any order block: what its threads wrote, held apart while they were written, is back in scope.
+    while (stack[stack.length - 1].level >= s.level) {
+      const left = stack.pop();
+      if (left.held) scope.push(...left.held);
+    }
+    // Leaving a loop (or a block): what was written inside it is collected, under the same name, one level out.
     scope = scope.flatMap((e) => (e.level <= s.level ? [e] : e.kind === "value" ? [{ ...e, kind: "collected", level: s.level }] : []));
-    while (stack[stack.length - 1].level >= s.level) stack.pop();
     const into = stack[stack.length - 1].children;
+    // A thread of an In any order block: the threads before it are not read here (threads never reach into each other).
+    const block = stack[stack.length - 1].held ? stack[stack.length - 1] : null;
+    if (block) {
+      block.held.push(...scope.filter((e) => e.level >= s.level));
+      scope = scope.filter((e) => e.level < s.level);
+    }
+    if (block && (loopAt(k) || ANY.test(s.text) || (s.level === 0 && DEF.test(s.text)))) problem(s.n, "Under “In any order:” each line is a thread: a plain step.");
     const parts = [];
     const notes = [];
 
@@ -315,12 +335,23 @@ export function readNotation(text, { known = [], routines = [], inline = false, 
       return;
     }
 
+    // Threads (Revision 121): "In any order:" — the lines under it are its threads.
+    if (!block && ANY.test(s.text)) {
+      parts.push({ text: s.text, kind: "text" });
+      notes.push({ name: "In any order", kind: "call", text: "each line under it a thread, taken up in any order; what follows waits for all of them" });
+      const node = { kind: "any", n: s.n, line: s.text, children: [] };
+      into.push(node);
+      stack.push({ level: s.level, children: node.children, held: [] });
+      lines.push({ n: s.n, level: s.level, kind: "any", parts, notes });
+      return;
+    }
+
     // A line that says a routine's words runs it: one written in these lines, else one kept.
     const sk = skeleton(s.text);
     // (Routines, `linkMarked`: a kept routine only by a line that hands it something, quoted words or a value; a plain
     // line reads as it always has, a step. Revision 120.)
     const keptOk = !linkMarked || /[{"“]/.test(s.text);
-    const target = !loopAt(k) && sk && (defs.get(sk) ?? (keptOk ? kept.get(sk) : undefined));
+    const target = !block && !loopAt(k) && sk && (defs.get(sk) ?? (keptOk ? kept.get(sk) : undefined));
     if (target) {
       const args = [];
       for (const p of s.text.split(/(\{[^{}]*\}|"[^"\n]*"|“[^”\n]*”)/).filter(Boolean)) {
@@ -361,7 +392,7 @@ export function readNotation(text, { known = [], routines = [], inline = false, 
       return;
     }
 
-    const m = loopAt(k) && LOOP.exec(s.text);
+    const m = !block && loopAt(k) && LOOP.exec(s.text);
     if (m) {
       const word = unbrace(m[2]);
       const named = m[3] ? unbrace(m[3]) : "";
@@ -457,7 +488,7 @@ export function readNotation(text, { known = [], routines = [], inline = false, 
 
   endDef();
   // A loop with nothing under it does nothing.
-  const empty = (nodes) => nodes.forEach((x) => (x.kind === "each" || x.kind === "def") && (x.children.length ? empty(x.children) : problem(x.n, `Nothing is written under “${x.line}”: indent the lines it runs.`)));
+  const empty = (nodes) => nodes.forEach((x) => (x.kind === "each" || x.kind === "def" || x.kind === "any") && (x.children.length ? empty(x.children) : problem(x.n, `Nothing is written under “${x.line}”: indent the lines it runs.`)));
   empty(roots);
   if (!gives) {
     const last = [...scope].reverse().find((e) => e.level === 0 && (e.kind === "value" || e.kind === "collected"));
@@ -560,6 +591,10 @@ export function printNotation(data, routineId, said = {}) {
         const sub = readRoutine(data, i.ref);
         if (sub?.each && !sub.each.own && !sub.named) {
           out.push(pad + (keptLine(data, i, kept) ?? loopLine(sub.each)));
+          walk(sub.id, level + 1, out);
+        } else if (sub?.any && !sub.named && sub.items.every((x) => isStep(x) && !rawItem(data, sub.id, x.id)?.slot && !["decide", "call"].includes(rawItem(data, sub.id, x.id)?.expects))) {
+          // Threads (Revision 121): an In any order block whose parts are plain steps.
+          out.push(`${pad}In any order:`);
           walk(sub.id, level + 1, out);
         } else if (sub?.named && isLocalTo(data, i.ref, routineId)) {
           // A line that runs a routine written here: as typed while it still says the same, else from its words.
@@ -681,9 +716,10 @@ export function writeNotation(data, routineId, read, apply) {
       if (isStep(i)) return stepKey(i.text, outOf(i));
       const sub = eachOf(i);
       if (sub?.named) return callKey(i.ref, bindingsOf(i));
+      if (sub?.any) return "a|";
       return sub?.each && !sub.named ? eachKey(sub.each.item, sub.each.list) : `x|${i.id}`;
     };
-    const wantKey = (w) => (w.kind === "each" ? eachKey(w.item, w.list) : w.kind === "call" ? callKey(w.routine, w.with) : stepKey(w.words, w.gives));
+    const wantKey = (w) => (w.kind === "each" ? eachKey(w.item, w.list) : w.kind === "any" ? "a|" : w.kind === "call" ? callKey(w.routine, w.with) : stepKey(w.words, w.gives));
     const pairs = common(items.map(curKey), want.map(wantKey));
     const mate = new Array(want.length).fill(null);
     for (const [i, j] of pairs) mate[j] = items[i];
@@ -718,6 +754,18 @@ export function writeNotation(data, routineId, read, apply) {
           for (const b of w.with ?? []) run(seq, { kind: "bind", item: id, input: b.input, to: b.typed ? { typed: b.typed } : { name: b.name } });
         }
         said[id] = { line: w.line };
+      } else if (w.kind === "any") {
+        // Threads (Revision 121): an In any order block, its threads the lines under it.
+        let sub;
+        if (m) {
+          id = m.id;
+          sub = m.ref;
+        } else {
+          const ids = run(seq, { kind: "addAny", after: prev });
+          sub = ids[0];
+          id = ids[1];
+        }
+        reconcile(sub, w.children);
       } else {
         let sub;
         if (m) {

@@ -436,3 +436,119 @@ describe('Home: the tile reads the part last touched', () => {
     expect(line(d, id)).toBe('Gesture practice · at Draw 10 hands, 30 s each');
   });
 });
+
+/**
+ * Threads (roadmap Revision 121, Miguel 2026-12-14): a part is a thread you can park — put down with a note of where you
+ * left off — and pick up again quickly. Nothing waits on anything: a park is only the person's own note. The threads view
+ * says where each part is in its own stack (the steps broken down above the step it is on), its note, and what a
+ * finished one gave.
+ */
+describe('Threads: a part parked with a note of where you left off', () => {
+  const park = (d: Data, runId: Id, note?: string) => ok(d, { kind: 'park', runId, ...(note !== undefined && { note }) });
+  const shown = (d: Data, id: Id, words: string) => partsTree(d, id)[0].parts.find((p) => p.words === words)!;
+
+  it('Park puts the part the run is in down where it is, with the note, and the run is back on the block’s row', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'gesture');
+    d = ok(d, { kind: 'next', runId: id });
+    expect(here(d, id)).toBe('feet10');
+    d = park(d, id, '  Feet half done: \n the toes  ');
+    expect(here(d, id)).toBe('row');
+    expect(shown(d, id, 'Gesture practice')).toMatchObject({ state: 'down', note: 'Feet half done:\nthe toes' });
+    // Taken up again: where it was.
+    d = part(d, id, 'gesture');
+    expect(here(d, id)).toBe('feet10');
+  });
+
+  it('a blank note parks it with none; Park is refused outside a part', () => {
+    let { d, id } = atBlock();
+    expect(go(d, { kind: 'park', runId: id, note: 'x' })).toMatchObject({ ok: false, reason: 'cannot' });
+    d = part(d, id, 'study');
+    d = park(d, id, '   ');
+    expect(here(d, id)).toBe('row');
+    expect(shown(d, id, 'Study: hand anatomy, chapter 3')).not.toHaveProperty('note');
+    expect(shown(d, id, 'Study: hand anatomy, chapter 3').state).toBe('down');
+  });
+
+  it('taken up again, the note is read on the way back in (the card’s note) until the first move drops it', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'gesture');
+    d = park(d, id, 'Start with the left hand');
+    d = part(d, id, 'gesture');
+    expect(runnerView(d, id)!.reason).toBe('Start with the left hand');
+    expect(shown(d, id, 'Gesture practice')).not.toHaveProperty('note');
+    d = ok(d, { kind: 'next', runId: id });
+    expect(runnerView(d, id)!.reason).toBeUndefined();
+  });
+
+  it('a part left for another before any move keeps its note: it belongs to the thread, not the run', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'gesture');
+    d = park(d, id, 'Left hand first');
+    d = part(d, id, 'gesture');
+    d = part(d, id, 'study');
+    expect(shown(d, id, 'Gesture practice').note).toBe('Left hand first');
+    expect(runnerView(d, id)!.reason).toBeUndefined();
+  });
+
+  it('a part that returns or is stopped keeps no note', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'study');
+    d = park(d, id, 'Chapter 3, page 40');
+    d = part(d, id, 'study');
+    d = part(d, id, 'copy');
+    d = part(d, id, 'study');
+    d = ok(d, { kind: 'next', runId: id });
+    expect(shown(d, id, 'Study: hand anatomy, chapter 3')).toEqual({ item: 'study', words: 'Study: hand anatomy, chapter 3', state: 'finished' });
+  });
+
+  it('Park leaves an Undo that takes the run back into the part, with no note', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'gesture');
+    const before = d;
+    d = park(d, id, 'Feet next');
+    const back = undone(before, d);
+    expect(here(back, id)).toBe('hands10');
+    expect(partsTree(back, id)[0].parts[0]).not.toHaveProperty('note');
+  });
+
+  it('each thread says where it is in its own stack: the steps broken down above the step it is on', () => {
+    let { d, id } = atBlock(
+      world(
+        seq('H', 'Resolve the issues', [ref('row', 'A')]),
+        anyOrder('A', [ref('login', 'L'), step('help', 'Help link 404s')]),
+        broken('L', 'Login loops after sleep', [step('repro', 'Reproduce'), ref('cause', 'C')]),
+        broken('C', 'Find the cause', [step('read', 'Read the session code'), step('token', 'Check the token refresh path')]),
+      ),
+    );
+    d = part(d, id, 'login');
+    d = ok(d, { kind: 'next', runId: id });
+    d = ok(d, { kind: 'stepIn', runId: id });
+    d = ok(d, { kind: 'next', runId: id });
+    expect(here(d, id)).toBe('token');
+    expect(shown(d, id, 'Login loops after sleep')).toMatchObject({ state: 'here', path: ['Find the cause'] });
+    d = park(d, id, 'Timer fires late after sleep');
+    expect(here(d, id)).toBe('row');
+    const login = shown(d, id, 'Login loops after sleep');
+    expect(login).toMatchObject({ state: 'down', path: ['Find the cause'], note: 'Timer fires late after sleep' });
+    expect(login.step?.map((x) => ('text' in x ? x.text : '')).join('')).toBe('Check the token refresh path');
+    // A part at its own level says no path.
+    expect(shown(d, id, 'Help link 404s')).not.toHaveProperty('path');
+  });
+
+  it('a finished part says what it gave', () => {
+    let { d, id } = atBlock();
+    d = part(d, id, 'copy');
+    d = typed(d, id, 'copies', 'two Dürer hands');
+    d = ok(d, { kind: 'next', runId: id });
+    expect(shown(d, id, 'Master copy')).toMatchObject({ state: 'finished', gave: ['two Dürer hands'] });
+  });
+
+  it('the run says which part it is in, innermost, so the card can park it', () => {
+    let { d, id } = atBlock();
+    expect(runnerView(d, id)).not.toHaveProperty('inPart');
+    d = part(d, id, 'gesture');
+    d = ok(d, { kind: 'next', runId: id });
+    expect(runnerView(d, id)!.inPart).toEqual({ level: 0, words: 'Gesture practice' });
+  });
+});

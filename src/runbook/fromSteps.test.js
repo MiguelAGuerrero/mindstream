@@ -166,3 +166,23 @@ describe("a routine from steps (a request that arrives with them)", () => {
     expect(routineFromSteps(edited, "Research", steps, env).routineId).not.toBe(one.routineId);
   });
 });
+
+describe("a focus broken down into threads (Revision 121)", () => {
+  it("lines with an In any order block make the step's breakdown hold it; the run rests on its row to choose", () => {
+    const env = counterEnv();
+    let d = runVerb(emptyData(), { kind: "task", words: "Resolve the open issues" }, env());
+    const runId = d.runId;
+    const seq = d.routineId;
+    d = runVerb(d.data, { kind: "resume", runId }, env());
+    const item = readRoutine(d.data, seq).items[0].id;
+    const read = readNotation("In any order:\n  Login loops after sleep\n  Export crashes on images", { inline: true });
+    expect(linesHaveShape(read)).toBe(true);
+    const r = linesInto(d.data, seq, item, read, env);
+    expect(r.ok).toBe(true);
+    // (As with lines that open on a For every: the run stays on the step, and Step in goes into its block.)
+    expect(runnerView(r.data, runId).moves.stepIn).toBe(true);
+    const v = runnerView(runVerb(r.data, { kind: "stepIn", runId }, env()).data, runId);
+    expect(v.step.words).toBe("In any order");
+    expect(v.choose.parts.map((p) => [p.words, p.state])).toEqual([["Login loops after sleep", "new"], ["Export crashes on images", "new"]]);
+  });
+});

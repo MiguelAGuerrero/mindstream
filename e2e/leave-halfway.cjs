@@ -3001,6 +3001,53 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Threads (Revision 121): a focus broken down "In any order:" — each line a thread; one parked with a note of where
+  // you left off, another left halfway; walked away from, reloaded, picked up from Home on the threads, and ended.
+  "a focus broken into threads, one parked and one left halfway, is picked up from Home on its threads and ended": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Resolve the open issues");
+    await field.press("Enter");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    const view = page.getByRole("dialog", { name: "Break down" });
+    await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
+    await smallerSteps(page).fill(["In any order:", "  Login loops after sleep", "  Export crashes on images"].join("\n"));
+    await page.waitForTimeout(300);
+    check(!(await view.locator(".break-down__problems li").count()), "In any order lines were flagged in Break down");
+    await tap(page, view.getByRole("button", { name: "Start the first smaller step" }));
+    // Start goes into the block: its threads, none started.
+    const threads = page.getByRole("group", { name: "Threads" });
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, threads.locator(".srun-thread", { hasText: "Login loops after sleep" }));
+    await tap(page, page.getByRole("button", { name: "Park…" }));
+    // Cancel backs out of parking with nothing changed.
+    await tap(page, page.getByRole("button", { name: "Cancel" }));
+    check(!(await threads.count()), "Cancel on Park left the thread");
+    await tap(page, page.getByRole("button", { name: "Park…" }));
+    await page.getByLabel("Where you left off").fill("Timer fires late after sleep");
+    await tap(page, page.locator(".srun-park").getByRole("button", { name: "Park" }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/parked/.test(await threads.innerText()) && /Timer fires late after sleep/.test(await threads.innerText()), "the parked thread does not show its note");
+    // Another thread taken up and walked away from halfway.
+    await tap(page, threads.locator(".srun-thread", { hasText: "Export crashes on images" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Running: Export crashes on images/.test(r)), `expected the run inside its thread on Pick up, saw ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Resolve the open issues" }));
+    // Back to every thread: the one left halfway is put down, the parked one keeps its note.
+    await tap(page, page.getByRole("button", { name: "Threads", exact: true }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/Timer fires late after sleep/.test(await threads.innerText()), "the parked note was lost across a reload");
+    // Taken up again, the note is read on the way back in.
+    await tap(page, threads.locator(".srun-thread", { hasText: "Login loops after sleep" }));
+    await page.getByLabel("Where you left off").waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a focus that asked the library for a routine and was walked away from stops waiting from Home": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();

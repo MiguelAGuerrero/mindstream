@@ -129,7 +129,7 @@ describe("reading lines", () => {
   it("flags a line indented under a plain step, without blocking", () => {
     const r = readNotation("Write a {plan}\n  Then rest");
     expect(r.blocking).toBe(false);
-    expect(r.problems[0].text).toMatch(/Only a “For every …:” or “To …:” line/);
+    expect(r.problems[0].text).toMatch(/Only a “For every …:”, “In any order:” or “To …:” line/);
     expect(r.tree.map((x) => x.words)).toEqual(["Write a plan", "Then rest"]);
   });
 
@@ -448,5 +448,50 @@ describe("a line linked to a routine that does its verb", () => {
   it("is the routine's words alone when it takes nothing, or nothing follows the verb", () => {
     expect(linkedLine("Skim the chapter", { words: "Skim notes", takes: [] })).toBe("Skim notes");
     expect(linkedLine("Skim", { words: "Skim a text", takes: ["text"] })).toBe("Skim a {text}");
+  });
+});
+
+// Threads (Revision 121): "In any order:" with a line per thread under it — each a part of an In any order block,
+// taken up in any order and joined before the line after the block.
+describe("an In any order block written as lines", () => {
+  const ISSUES = "Gather the {issues}\nIn any order:\n  Fix the login loop → {fix}\n  Fix the export crash → {fix}\n  Reword the billing page\nShip the {fixes}";
+
+  it("reads the lines under it as its threads, and what they write is collected after it", () => {
+    const read = readNotation(ISSUES);
+    expect(read.problems).toEqual([]);
+    expect(read.tree[1]).toMatchObject({ kind: "any", children: [{ kind: "step", words: "Fix the login loop", gives: "fix" }, { kind: "step", words: "Fix the export crash", gives: "fix" }, { kind: "step", words: "Reword the billing page" }] });
+    expect(read.lines.map((l) => l.kind)).toEqual(["step", "any", "step", "step", "step", "step"]);
+    // ("the {fixes}" after the block reads what its threads wrote under {fix}.)
+    expect(read.lines[5].notes).toEqual([expect.objectContaining({ name: "fixes", kind: "used" })]);
+  });
+
+  it("a thread is one line: anything under a thread, or a block inside, is a problem that blocks it", () => {
+    expect(readNotation("In any order:\n  Fix it\n    Reproduce").problems).toEqual([expect.objectContaining({ blocking: true })]);
+    expect(readNotation("Gather the {issues}\nIn any order:\n  For every issue:\n    Fix it").blocking).toBe(true);
+    expect(readNotation("In any order:").problems).toEqual([expect.objectContaining({ text: expect.stringMatching(/Nothing is written under/) })]);
+  });
+
+  it("writes an In any order block whose parts are the lines, and prints it back", () => {
+    const { data, id, apply } = world();
+    const w = writeNotation(data, id, readNotation(ISSUES), apply);
+    expect(w.ok).toBe(true);
+    const row = readRoutine(w.data, id).items[1];
+    const block = readRoutine(w.data, row.ref);
+    expect(block).toMatchObject({ any: true, named: false });
+    expect(block.items.map((i) => [i.text, outOf(i) ?? null])).toEqual([["Fix the login loop", "fix"], ["Fix the export crash", "fix"], ["Reword the billing page", null]]);
+    expect(printNotation(w.data, id, w.said)).toEqual({ text: ISSUES, cannot: [] });
+    // Written again with a thread more: the block and its threads are kept, one added.
+    const again = writeNotation(w.data, id, readNotation(ISSUES.replace("  Reword the billing page", "  Reword the billing page\n  Fix the help link")), apply);
+    expect(readRoutine(again.data, id).items[1].id).toBe(row.id);
+    expect(readRoutine(again.data, row.ref).items.map((i) => i.text)).toEqual(["Fix the login loop", "Fix the export crash", "Reword the billing page", "Fix the help link"]);
+  });
+
+  it("an In any order block made in Steps prints as lines; one whose part is broken down still cannot", () => {
+    const { data, id, apply } = world();
+    let d = apply(data, id, { kind: "addAny", parts: ["Email Ann", "Email Bo"] }).data;
+    expect(printNotation(d, id)).toEqual({ text: "In any order:\n  Email Ann\n  Email Bo", cannot: [] });
+    const block = readRoutine(d, id).items[0].ref;
+    d = apply(d, block, { kind: "breakDown", item: readRoutine(d, block).items[0].id, steps: ["Write it", "Send it"] }).data;
+    expect(printNotation(d, id).cannot).toEqual(["an In any order block"]);
   });
 });

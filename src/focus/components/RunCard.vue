@@ -19,7 +19,7 @@
 // opens; anything else is words). What other steps were given is in the values
 // row. A run another tool asked for has one tap back to it.
 import VerbWords from "../../views/VerbWords.vue";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import ListField from "./ListField.vue";
 
 const props = defineProps({
@@ -62,6 +62,7 @@ const emit = defineEmits([
   "type",
   "choose",
   "take-part",
+  "park",
 ]);
 
 const c = computed(() => props.card);
@@ -77,8 +78,36 @@ const values = computed(() => c.value.values.filter((v) => !v.each && !c.value.f
 const givenHere = computed(() => props.given.filter((g) => g.here));
 const givenElsewhere = computed(() => props.given.filter((g) => !g.here && !g.question));
 const plainStep = computed(() => c.value.step.kind === "step" && !!c.value.step.itemId && !c.value.choose);
-const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "stopped" };
+// Threads (Revision 121): an In any order block's parts, each a thread with its own place. Open ones first, in the
+// block's order (nothing is ranked); ended ones under them with what they gave.
+const PART_STATE = { here: "you are here", down: "put down", waiting: "waiting", new: "not started", finished: "done", stopped: "ended early" };
 const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
+const threadState = (p) => (p.state === "down" && p.note ? "parked" : PART_STATE[p.state] ?? p.state);
+const stepText = (p) => (p.step ?? []).map((x) => x.text ?? `{${x.name}}`).join("");
+/** Where an open thread is: the steps broken down above it, then the step it is on (none when that is the thread itself). */
+const threadAt = (p) => {
+  const at = stepText(p);
+  const path = p.path ?? [];
+  return [...path, ...(at && (at !== p.words || path.length) ? [at] : [])].join(" › ");
+};
+const openThreads = computed(() => (c.value.choose?.parts ?? []).filter(openPart));
+const endedThreads = computed(() => (c.value.choose?.parts ?? []).filter((p) => !openPart(p)));
+// Park: the thread the run is in put down with a note of where you left off (written in place, then Park).
+const parking = ref(false);
+const parkNote = ref("");
+watch(() => c.value.step.itemId, () => { parking.value = false; });
+function startPark() {
+  parkNote.value = c.value.reason ?? "";
+  parking.value = true;
+}
+function park() {
+  parking.value = false;
+  emit("park", parkNote.value);
+}
+/** Back to the threads: parked as it stands (a note read on the way in and not yet moved past stays with it). */
+const toThreads = () => emit("park", c.value.reason ?? "");
+// Step out of a thread that is one step ends that thread early, not the block.
+const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any order" ? "End this thread" : `Finish ${c.value.moves.stepOut?.name ?? ""}`));
 
 </script>
 
@@ -108,7 +137,16 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
       <!-- the step -->
       <div class="srun-body">
-        <div v-if="c.reason" class="srun-waiting">
+        <div v-if="c.inPart" class="srun-thread-top">
+          <v-btn size="small" variant="text" prepend-icon="mdi-arrow-left" class="srun-thread-back" :title="`Put ${c.inPart.words} down where it is and see every thread`" @click="toThreads">Threads</v-btn>
+          <span class="srun-thread-top__words text-body-small text-medium-emphasis">{{ c.inPart.words }}</span>
+        </div>
+        <!-- A thread's note of where you left off, read whole on the way back in (Revision 121). -->
+        <div v-if="c.reason && c.inPart" class="srun-left-off" aria-label="Where you left off">
+          <p class="srun-thread__note">{{ c.reason }}</p>
+          <v-btn icon="mdi-close" size="x-small" variant="text" aria-label="Clear the note" @click="emit('dismiss-reason')" />
+        </div>
+        <div v-else-if="c.reason" class="srun-waiting">
           <v-chip size="small" variant="outlined" color="warning" prepend-icon="mdi-pause-circle-outline" closable @click:close="emit('dismiss-reason')">
             Was waiting on: {{ c.reason }}
           </v-chip>
@@ -182,21 +220,37 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
           />
         </div>
 
-        <!-- In any order: the parts to take up. -->
-        <div v-if="c.choose" class="srun-decide" role="group" aria-label="Parts">
-          <p class="srun-decide__label">PICK A PART</p>
-          <ul class="srun-parts">
-            <li v-for="p in c.choose.parts" :key="p.item">
-              <button v-if="openPart(p)" type="button" class="srun-part" @click="emit('take-part', p.item)">
-                <span class="srun-part__words">{{ p.words }}</span>
-                <span class="srun-part__state">{{ PART_STATE[p.state] ?? p.state }}</span>
-              </button>
-              <span v-else class="srun-part srun-part--ended">
-                <span class="srun-part__words">{{ p.words }}</span>
-                <span class="srun-part__state">{{ PART_STATE[p.state] ?? p.state }}</span>
-              </span>
-            </li>
-          </ul>
+        <!-- In any order: its threads (Revision 121) — tap one to take it up where it was. -->
+        <div v-if="c.choose" class="srun-decide" role="group" aria-label="Threads">
+          <template v-if="openThreads.length">
+            <p class="srun-decide__label">THREADS</p>
+            <ul class="srun-parts">
+              <li v-for="p in openThreads" :key="p.item">
+                <button type="button" class="srun-part srun-thread" :class="{ 'srun-thread--noted': p.note }" @click="emit('take-part', p.item)">
+                  <span class="srun-thread__head">
+                    <span class="srun-part__words">{{ p.words }}</span>
+                    <span class="srun-part__state">{{ threadState(p) }}</span>
+                  </span>
+                  <span v-if="threadAt(p)" class="srun-thread__at">{{ threadAt(p) }}</span>
+                  <span v-if="p.note" class="srun-thread__note">{{ p.note }}</span>
+                </button>
+              </li>
+            </ul>
+          </template>
+          <template v-if="endedThreads.length">
+            <p class="srun-decide__label srun-threads__done">DONE</p>
+            <ul class="srun-parts">
+              <li v-for="p in endedThreads" :key="p.item">
+                <span class="srun-part srun-part--ended srun-thread">
+                  <span class="srun-thread__head">
+                    <span class="srun-part__words">{{ p.words }}</span>
+                    <span class="srun-part__state">{{ PART_STATE[p.state] ?? p.state }}</span>
+                  </span>
+                  <span v-if="p.gave" class="srun-thread__at">→ {{ p.gave.join(", ") }}</span>
+                </span>
+              </li>
+            </ul>
+          </template>
         </div>
       </div>
 
@@ -212,7 +266,8 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
 
       <div class="srun-moves" role="group" aria-label="Moves">
         <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
-        <v-btn v-if="c.moves.stepOut" class="srun-finish" size="small" variant="text" prepend-icon="mdi-check-all" :title="`Finish ${c.moves.stepOut.name} here, even with steps left`" @click="emit('step-out')">Finish {{ c.moves.stepOut.name }}</v-btn>
+        <v-btn v-if="c.moves.stepOut" class="srun-finish" size="small" variant="text" prepend-icon="mdi-check-all" :title="`Finish ${c.moves.stepOut.name} here, even with steps left`" @click="emit('step-out')">{{ stepOutLabel }}</v-btn>
+        <v-btn v-if="c.inPart && !parking" size="small" variant="text" prepend-icon="mdi-bookmark-outline" :title="`Put ${c.inPart.words} down with a note of where you left off`" @click="startPark">Park…</v-btn>
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
         <v-btn v-if="c.canDecompose && !decomposing" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Break down</v-btn>
         <v-btn v-if="backTo" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="emit('back-to-asker')">Back to {{ backTo }}</v-btn>
@@ -229,7 +284,16 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
           </v-menu>
       </div>
 
-      <div v-if="!decomposing" class="srun-resolve-row">
+      <!-- Park: where you left off, written in place (Revision 121). -->
+      <div v-if="parking" class="srun-park" role="group" :aria-label="`Park ${c.inPart?.words ?? ''}`">
+        <v-textarea v-model="parkNote" label="Where you left off" rows="2" auto-grow autofocus hide-details variant="outlined" density="compact" />
+        <div class="srun-park__actions">
+          <v-btn variant="text" @click="parking = false">Cancel</v-btn>
+          <v-spacer />
+          <v-btn color="primary" variant="flat" prepend-icon="mdi-bookmark-outline" @click="park">Park</v-btn>
+        </div>
+      </div>
+      <div v-if="!decomposing && !parking" class="srun-resolve-row">
         <v-btn class="srun-resolve" color="primary" variant="flat" :prepend-icon="nextIcon" :disabled="c.next === 'edge'" @click="emit('next')">
           {{ nextLabel }}
         </v-btn>
@@ -504,6 +568,71 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
   flex-shrink: 0;
   font-size: 0.78rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+/* Threads (Revision 121): each thread its title and state, where it is, and its note. */
+.srun-thread {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 8px 4px;
+}
+.srun-thread__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.srun-thread__at {
+  font-size: 0.875rem;
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  overflow-wrap: anywhere;
+}
+.srun-thread__note {
+  font-size: 0.875rem;
+  white-space: pre-line;
+  border-inline-start: 2px solid rgb(var(--v-theme-primary));
+  padding-inline-start: 8px;
+  margin-top: 2px;
+}
+.srun-thread--noted .srun-part__state {
+  color: rgb(var(--v-theme-primary));
+}
+.srun-threads__done {
+  margin-top: 0.75rem;
+}
+.srun-thread-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 4px -8px;
+  min-width: 0;
+}
+.srun-thread-top__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.srun-left-off {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 0.5rem;
+}
+.srun-left-off .srun-thread__note {
+  flex: 1;
+  margin: 0;
+}
+.srun-park {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 0.6rem;
+}
+.srun-park__actions {
+  display: flex;
+  align-items: center;
 }
 
 .srun-field {

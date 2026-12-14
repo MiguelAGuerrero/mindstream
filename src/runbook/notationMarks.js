@@ -62,7 +62,7 @@ export function marksOf(text, options) {
 /** Whether a line, alone, opens lines under it: a loop line ("For every chunk:"), or at the top a "To …:" line. */
 const isLoopLine = (line) => {
   const kind = readNotation(`${line.trim()}\n  x`, { inline: true }).lines[0]?.kind;
-  return kind === "each" || (kind === "def" && !/^[ \t]/.test(line));
+  return kind === "each" || kind === "any" || (kind === "def" && !/^[ \t]/.test(line));
 };
 
 /** What Enter writes at `pos`: a new line at the same indent, one level in after a loop line ended there. */

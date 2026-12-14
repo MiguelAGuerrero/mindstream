@@ -77,6 +77,9 @@ export function undoModeFor(data: Data, action: Action, opts: UndoModeOptions = 
       const at = run && place(data, run);
       return run && at && activePart(data, run, at.frames, action.level) !== undefined ? 'set' : 'clear';
     }
+    // Threads (Revision 121): Park puts a part down — an Undo takes the run back into it.
+    case 'park':
+      return 'set';
     case 'new':
     case 'setLabel':
     case 'done':

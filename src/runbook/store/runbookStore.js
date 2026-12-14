@@ -125,6 +125,7 @@ function noticeText(before, after, action, r, what) {
     case "taskOff": return action.how === "remove" ? `Removed ${name}` : `Done: ${name}`;
     case "push": return `${name} is on the queue`;
     case "pushPart": return "Put on the queue";
+    case "park": return "Parked";
     case "unqueue": return "Taken off the queue";
     default: return "Done";
   }
@@ -454,6 +455,8 @@ export const useRunbookStore = defineStore("runbook", () => {
   const editTask = ({ runId, words } = {}) => act({ kind: "taskWords", runId, words });
   const taskOff = ({ runId, how = "done" } = {}) => act({ kind: "taskOff", runId, how });
   const takePart = ({ runId, level, part } = {}) => act({ kind: "part", runId, level, part });
+  /** Threads (Revision 121): Park — the part the run is in put down with a note of where you left off; the run back on its block's row. */
+  const parkPart = ({ runId, note = "" } = {}) => act({ kind: "park", runId, note });
   /** A Plan edit of a routine (Remove routine included: `edit.kind === "removeRoutine"`). */
   const editRoutine = ({ routineId, edit } = {}) => act({ kind: "editRoutine", routineId, edit });
 
@@ -490,8 +493,17 @@ export const useRunbookStore = defineStore("runbook", () => {
     const what = whatChanged(before, { kind: "editRoutine", routineId: seq, edit: { kind: "breakDown", item, steps: [] } });
     const r = linesInto(before, seq, item, read, makeEnv);
     if (!r.ok) return { ok: false, reason: r.reason };
-    commit(r.data);
-    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    // Lines that open on a block ("For every …:", "In any order:") leave the run on the step they are under: it goes
+    // into them, as Start says (Revision 121), in the same write and under the same Undo.
+    let after = r.data;
+    const cur = currentRun(after);
+    const v = cur ? runnerView(after, cur.id) : null;
+    if (v && v.step.seq === seq && v.step.itemId === item && v.moves.stepIn) {
+      const into = runVerb(after, { kind: "stepIn", runId: cur.id }, makeEnv());
+      if (into.ok) after = into.data;
+    }
+    commit(after);
+    undo.value = { entry: undoEntry(before, after), said: what, verb: "editRoutine" };
     say(what, true);
     return { ok: true, seq: r.seq };
   }
@@ -1283,6 +1295,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     editTask,
     taskOff,
     takePart,
+    parkPart,
     editRoutine,
     linkRun,
     askFrom,

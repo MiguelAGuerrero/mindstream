@@ -5,7 +5,7 @@
 // (`runnerView`, `seeItAll`, `queueRows`) and never write.
 // ---------------------------------------------------------------------------
 import { currentRun, isRunning, queueRows, readRoutine, readRun } from "../../engine/run";
-import { partsText, runnerView, seeItAll, sinceWords } from "../../engine/runView";
+import { partsText, partsTree, runnerView, seeItAll, sinceWords } from "../../engine/runView";
 import { shownPlace } from "../../engine/places";
 import { givenOf } from "../../runbook/asks";
 import { getTool } from "../../handoff/toolRegistry.js";
@@ -100,6 +100,15 @@ export function runSteps(data, runId) {
       if (sameWay && !r.within) behind.add(r.path.join("/"));
     }
     if (returned) for (const r of all.rows) if (r.path.length > here.path.length && here.path.every((id, i) => r.path[i] === id)) behind.add(r.path.join("/"));
+  }
+  // Threads (Revision 121): a part of an In any order block is done only once it has returned or ended early; one not
+  // taken up, or put down, is not behind the step the run is on, however the block lists it (nor are its steps).
+  const parts = new Map(partsTree(data, runId).flatMap((g) => g.parts.map((p) => [p.item, p.state])));
+  for (const r of all.rows) {
+    const ended = r.path.some((id) => parts.get(id) === "finished" || parts.get(id) === "stopped");
+    const open = r.path.some((id) => parts.has(id) && parts.get(id) !== "here" && !ended);
+    if (ended) behind.add(r.path.join("/"));
+    else if (open) behind.delete(r.path.join("/"));
   }
   return {
     name: all.name,

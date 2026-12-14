@@ -333,6 +333,7 @@ const cardOn = {
   type: (e) => handleType(e),
   choose: (o) => handleChoose(o),
   "take-part": (part) => handleTakePart(part),
+  park: (note) => said(rb.parkPart({ runId: card.value.runId, note })),
 };
 
 // Pause at once, with Undo on the notice; a note can be added on the paused run's card.

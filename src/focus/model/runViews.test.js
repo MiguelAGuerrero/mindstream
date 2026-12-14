@@ -161,3 +161,25 @@ describe("Focus's views of the runbook", () => {
     expect(runCard(d, run)).toMatchObject({ shown: "the prints", next: "done", each: null, waiting: { words: "the prints" } });
   });
 });
+
+describe("the outline of a run in an In any order block (Revision 121)", () => {
+  it("strikes through only the threads that have ended, never one not taken up or put down", () => {
+    let n = 0;
+    const env = () => ({ now: `2026-12-14T10:00:${String(n).padStart(2, "0")}.000Z`, id: () => `t${++n}` });
+    let d = runVerb(emptyData(), { kind: "new", words: "Resolve the issues" }, env());
+    const id = d.routineId;
+    d = editRoutine(d.data, id, { kind: "addAny", parts: ["Login", "Export", "Search"] }, env());
+    let r = runVerb(d.data, { kind: "start", routineId: id }, env());
+    const runId = r.runId;
+    const block = readRoutine(r.data, readRoutine(r.data, id).items[0].ref).items;
+    r = runVerb(r.data, { kind: "part", runId, level: 0, part: block[0].id }, env());
+    r = runVerb(r.data, { kind: "next", runId }, env());
+    r = runVerb(r.data, { kind: "part", runId, level: 0, part: block[2].id }, env());
+    expect(runSteps(r.data, runId).rows.map((x) => [x.words, x.done])).toEqual([
+      ["In any order", false],
+      ["Login", true],
+      ["Export", false],
+      ["Search", false],
+    ]);
+  });
+});

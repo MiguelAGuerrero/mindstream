@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
           <v-btn v-else size="small" variant="outlined" :aria-label="`Show the steps of ${d.words}`" @click="opened = d.id">Show steps</v-btn>
         </div>
       </section>
-      <p class="break-down__hint">One step a line. “For every …:” and “To …:” take the lines indented under them.</p>
+      <p class="break-down__hint">One step a line. “For every …:”, “In any order:” and “To …:” take the lines indented under them.</p>
       <LinesEditor ref="box" v-model="lines" class="break-down__lines" label="The smaller steps" placeholder="A smaller step" :reading="reading" autofocus />
       <ul class="break-down__problems" aria-label="Problems" aria-live="polite">
         <li v-for="(p, i) in problems" :key="i"><span class="break-down__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>

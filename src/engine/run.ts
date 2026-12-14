@@ -111,6 +111,11 @@ export interface Part {
   frames?: Frame[];
   values?: ValueEntry[];
   since?: string;
+  /**
+   * Threads (Revision 121): the person's note of where they left off, written when it was parked (or a pause note
+   * written inside it, when it was put down). Taken up, it is the run's note (`reason`) until the first move drops it.
+   */
+  note?: string;
 }
 /** P-99: the parts of the block at `row` (the item the level holding it is on, or was on before Back). */
 export interface Parts {
@@ -452,7 +457,12 @@ export type Verb =
    * not started: at its first step — a part broken down, inside it). Refused `ended` for a part that returned or was
    * stopped, `no-such-step` for anything else.
    */
-  | { kind: 'part'; runId: Id; level: number; part: Id };
+  | { kind: 'part'; runId: Id; level: number; part: Id }
+  /**
+   * Threads (Revision 121): Park — the part the run is in (the innermost) put down where it is, with `note` (where you
+   * left off; blank: none), and the run back on its block's row to choose. Refused `cannot` outside a part.
+   */
+  | { kind: 'park'; runId: Id; note?: string };
 
 /**
  * P-112: a value typed for a step — its name and words; `items`, one per item (a list's rows; what a for each inside a
@@ -864,7 +874,7 @@ function readParts(v: unknown, depth: number): Parts | undefined {
     const values = p.values === undefined ? undefined : readValues(p.values);
     if (values && values.length !== (p.values as unknown[]).length) return undefined;
     // (F-1, storage F1: what this version does not know stays on the part and on the record, written back as it was.)
-    const { item: _i, ended: _e, touchedAt: _t, frames: _f, values: _v, since: _s, ...rest } = p;
+    const { item: _i, ended: _e, touchedAt: _t, frames: _f, values: _v, since: _s, note: _n, ...rest } = p;
     list.push({
       ...rest,
       item: p.item,
@@ -873,6 +883,7 @@ function readParts(v: unknown, depth: number): Parts | undefined {
       ...(frames?.length && { frames }),
       ...(values?.length && { values }),
       ...(text(p.since) && { since: p.since }),
+      ...(text(p.note) && p.note.trim() && { note: p.note }),
     });
   }
   const { row: _r, list: _l, ...rest } = v;
@@ -2306,7 +2317,7 @@ export function advance(data: Data, run: RunState, from: Frame[], opts: { how?: 
       if (below.at !== child.from || below.at === null || child.at === null) return { frames, popped };
       if (lockedParts(below)) return { frames: from, popped: [], waiting: true };
       const ended: Part['ended'] = how ?? 'finished';
-      const rec = withPart(partsOf(below) ?? { row: below.at, list: [] }, child.at, (p) => patched(p, { ended, frames: undefined, values: undefined, since: undefined }));
+      const rec = withPart(partsOf(below) ?? { row: below.at, list: [] }, child.at, (p) => patched(p, { ended, frames: undefined, values: undefined, since: undefined, note: undefined }));
       below.parts = rec;
       how = undefined;
       if (!s.items.every((p) => rec.list.some((x) => x.item === p.id && x.ended))) return { frames, popped };
@@ -2387,6 +2398,15 @@ export function activePart(data: Data, run: RunState, frames: Frame[], i: number
   if (!into || !row || into.from !== row || into.at === null) return undefined;
   return view(data, run, into.seq)?.any ? into.at : undefined;
 }
+/** Threads (Revision 121): the part the run is in, innermost — the level of its block's row and the part — or undefined. */
+export function partIn(data: Data, run: RunState, frames: Frame[]): { level: number; part: Item } | undefined {
+  for (let i = frames.length - 2; i >= 0; i--) {
+    const id = activePart(data, run, frames, i);
+    const part = id === undefined ? undefined : view(data, run, frames[i + 1].seq)?.items.find((x) => x.id === id);
+    if (part) return { level: i, part };
+  }
+  return undefined;
+}
 /** P-99: every part of the block whose row `frames[i]` is on has returned or been stopped (a block with none, too). */
 export function partsJoined(data: Data, run: RunState, frames: Frame[], i: number): boolean {
   const f = frames[i];
@@ -2419,7 +2439,7 @@ export function partToTakeUp(data: Data, run: RunState, frames: Frame[], i: numb
  * every part gave, in the order given, collected below it — one list per name, given by the block's row. A block left by
  * Jump or Start over takes its record with it.
  */
-function settleParts(data: Data, runId: Id, before: Frame[], since: string | undefined, env: Env, discard: boolean): Data {
+function settleParts(data: Data, runId: Id, before: Frame[], since: string | undefined, env: Env, discard: boolean, note?: string): Data {
   const raw = own(data.runs, runId)!;
   const run = readRun(data, runId)!;
   const frames = [...run.frames];
@@ -2443,7 +2463,7 @@ function settleParts(data: Data, runId: Id, before: Frame[], since: string | und
       const rec = withPart(partsOf(frames[i]) ?? { row: rowB!, list: [] }, activeB, (p) =>
         p.ended
           ? { ...p, ...(gave.length ? { values: gave } : {}) }
-          : patched(p, { ended: undefined, touchedAt: env.now, frames: before.slice(i + 1), values: gave.length ? gave : undefined, since: since !== undefined && before.length - 1 > i ? since : undefined }),
+          : patched(p, { ended: undefined, touchedAt: env.now, frames: before.slice(i + 1), values: gave.length ? gave : undefined, since: since !== undefined && before.length - 1 > i ? since : undefined, note }),
       );
       frames[i] = { ...frames[i], parts: rec };
       changed = true;
@@ -2487,10 +2507,11 @@ function tookUp(data: Data, runId: Id, level: number, part: Part | undefined, pa
   const f = run.frames[level];
   if (!f || f.at === null) return data;
   const frames = [...run.frames];
-  frames[level] = { ...f, parts: withPart(partsOf(f) ?? { row: f.at, list: [] }, partId, (p) => patched(p, { ended: undefined, touchedAt: env.now, frames: undefined, values: undefined, since: undefined })) };
+  frames[level] = { ...f, parts: withPart(partsOf(f) ?? { row: f.at, list: [] }, partId, (p) => patched(p, { ended: undefined, touchedAt: env.now, frames: undefined, values: undefined, since: undefined, note: undefined })) };
   // P-117: a part taken up that was queued is the run's own row now — its own row goes (a `queued` this version cannot read stays).
   const rest = run.queued?.some((q) => q.part === partId) ? (raw.queued as QueuedPart[]).filter((q) => q.part !== partId) : undefined;
-  let next = putRun(data, patched(raw, { frames, ...(rest && { queued: rest.length ? rest : undefined }) }));
+  // (Threads, Revision 121: its note is read on the way back in, as a pause note is, until the first move drops it.)
+  let next = putRun(data, patched(raw, { frames, ...(rest && { queued: rest.length ? rest : undefined }), ...(part?.note && { reason: part.note }) }));
   if (part?.values?.length) next = addValues(next, runId, part.values);
   const now = place(next, readRun(next, runId)!);
   if (part?.since && isWait(now?.item)) next = putRun(next, patched(own(next.runs, runId)!, { waitingSince: part.since }));
@@ -2519,6 +2540,18 @@ function takeUp(data: Data, runId: Id, level: number, partId: Id, env: Env): Res
   const fresh: Frame[] = [{ seq: block.id, at: partId, round: 1, from: row.id }, ...(into ? [{ seq: into.id, at: into.items[0].id, round: 1, from: partId }] : [])];
   const out = moved(data, l, { frames: [...frames.slice(0, level + 1), ...(saved ?? fresh)] }, env);
   return { ...out, data: tookUp(out.data, runId, level, rec, partId, env) };
+}
+
+/** Threads (Revision 121): Park (`Verb` 'park'). */
+function park(data: Data, runId: Id, note: unknown, env: Env): Result {
+  const l = load(data, runId);
+  if (typeof l === 'string') return refuse(data, l);
+  if (inPlan(l)) return refuse(data, 'planning');
+  const frames = l.at.frames;
+  const level = partIn(data, l.run, frames)?.level ?? -1;
+  if (level < 0 || lockedParts(frames[level])) return refuse(data, 'cannot');
+  const lines = text(note) ? note.split('\n').map((x) => x.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\n') : '';
+  return moved(data, l, { frames: frames.slice(0, level + 1), note: { ...(lines && { text: lines }) } }, env);
 }
 
 /**
@@ -2647,7 +2680,7 @@ function enterPlan(data: Data, runId: Id, env: Env): { data: Data; folded?: stri
 }
 
 /** The run is somewhere else now: the frames, the reason gone, waiting-since settled, what is said. Nothing to stand on there: it is in Plan. */
-function moved(data: Data, l: Loaded, to: { frames: Frame[]; popped?: Frame[]; asking?: true; discard?: true; fresh?: true; back?: true }, env: Env, said?: Said): Result {
+function moved(data: Data, l: Loaded, to: { frames: Frame[]; popped?: Frame[]; asking?: true; discard?: true; fresh?: true; back?: true; note?: { text?: string } }, env: Env, said?: Said): Result {
   const popped = to.popped ?? [];
   let next = putRun(data, patched(l.raw, { frames: to.frames, touchedAt: env.now, reason: undefined, ...(l.raw.status === 'running' && 'mode' in l.raw && { mode: undefined }) }));
   next = settleWait(next, l.run.id, l.at, env);
@@ -2662,7 +2695,9 @@ function moved(data: Data, l: Loaded, to: { frames: Frame[]; popped?: Frame[]; a
   }
   // P-99: a part put down keeps its place and values; a block passed joins what its parts gave.
   // (`fresh`: Start over — the block's parts start afresh, nothing put down.)
-  if (!to.fresh) next = settleParts(next, l.run.id, l.at.frames, isWait(l.at.item) ? l.run.waitingSince : undefined, env, !!to.discard);
+  // (Threads, Revision 121: a part put down takes the run's note with it — Park's, else one not yet dropped by a move.)
+  const reason = text(l.raw.reason) && l.raw.reason.trim() ? l.raw.reason : undefined;
+  if (!to.fresh) next = settleParts(next, l.run.id, l.at.frames, isWait(l.at.item) ? l.run.waitingSince : undefined, env, !!to.discard, to.note ? to.note.text : reason);
   // P-107: a for each gone on to its next item — what the round it leaves gave is collected.
   for (let i = 1; i < Math.min(l.at.frames.length, to.frames.length); i++) {
     const [a, b] = [l.at.frames[i], to.frames[i]];
@@ -4307,6 +4342,8 @@ function verbOf(data: Data, verb: Verb, env: Env): Result {
       return taskOff(data, verb.runId, verb.how, env);
     case 'part':
       return takeUp(data, verb.runId, verb.level, verb.part, env);
+    case 'park':
+      return park(data, verb.runId, verb.note, env);
     default:
       return refuse(data, 'cannot');
   }

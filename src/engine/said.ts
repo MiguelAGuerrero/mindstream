@@ -6,7 +6,7 @@
  * selectors. Nothing here was rewritten; only the imports changed.
  */
 import { placesOf, tidyPlaceText } from './places';
-import { anyBlock, eachWords, isRef, isWait, readRoutine, readRun, RoutineEdit, RunState, Verb, view, wordsOf } from './run';
+import { anyBlock, eachWords, isRef, isWait, partIn, place, readRoutine, readRun, RoutineEdit, RunState, Verb, view, wordsOf } from './run';
 import { Data, Id } from './types';
 import { tidyName } from './values';
 
@@ -132,6 +132,13 @@ export function whatChanged(data: Data, verb: Verb | { kind: 'editRoutine'; rout
     const block = r && f ? anyBlock(data, r, view(data, r, f.seq)?.items.find((i) => i.id === f.at)) : undefined;
     const p = block?.items.find((i) => i.id === verb.part);
     return p ? `Took up ${quoted(wordsOf(data, r!, p))}` : '';
+  }
+  // Threads (Revision 121): a part parked, by its words.
+  if (verb.kind === 'park') {
+    const r = readRun(data, verb.runId);
+    const at = r && place(data, r);
+    const p = r && at ? partIn(data, r, at.frames) : undefined;
+    return p ? `Parked ${quoted(wordsOf(data, r!, p.part))}` : '';
   }
   // P-112: Next over the steps in view.
   if (verb.kind === 'next' && Array.isArray(verb.chunk) && verb.chunk.length > 1) return `Took ${verb.chunk.length} steps as done`;

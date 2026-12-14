@@ -7,7 +7,7 @@
 import { routineInWords } from './atPick';
 import { hash } from './hash';
 import { addressesIn, PlaceShown, placesOf, placesShown, tidyPlaceText } from './places';
-import { activePart, advance, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
+import { activePart, advance, partIn, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
 import { Data, Id } from './types';
 import { joinItems, nameKey, namesIn, parseWords, tidyName, ValueEntry, valueText } from './values';
 
@@ -502,6 +502,12 @@ export interface PartShown {
   state: 'here' | 'down' | 'waiting' | 'new' | 'finished' | 'stopped';
   step?: StepPart[];
   since?: string;
+  /** Threads (Revision 121): the steps broken down between the part and the step it is on, outermost first (none: absent). */
+  path?: string[];
+  /** Threads (Revision 121): the note it was parked with (put down only). */
+  note?: string;
+  /** Threads (Revision 121): what a finished part gave, item by item (nothing: absent). */
+  gave?: string[];
 }
 /** P-99: the parts of one block the run is in (its row's level), and the level it is in, by its words. */
 export interface PartsLevel {
@@ -523,16 +529,24 @@ export function partsTree(data: Data, runId: Id): PartsLevel[] {
     if (!s || !block) return;
     const rec = partsOf(f);
     const active = activePart(data, run, frames, i);
+    // (Threads: the steps broken down between the part, at level i + 1, and the step the frames end on.)
+    const pathOf = (as: RunState, fs: Frame[]) => {
+      const words = fs.slice(i + 2, -1).map((g) => view(data, as, g.seq)?.items.find((x) => x.id === g.at)).filter((x): x is Item => !!x).map((x) => wordsOf(data, as, x));
+      return words.length ? { path: words } : {};
+    };
     const parts = block.items.map((p): PartShown => {
       const words = wordsOf(data, run, p);
       const r = rec?.list.find((x) => x.item === p.id);
       if (p.id === active && at.item) {
         const w = isWait(at.item);
-        return { item: p.id, words, state: 'here', step: partsFor(data, run, wordsOf(data, run, at.item), frames), ...(w && dated(run.waitingSince) && { since: run.waitingSince }) };
+        return { item: p.id, words, state: 'here', step: partsFor(data, run, wordsOf(data, run, at.item), frames), ...pathOf(run, frames), ...(w && dated(run.waitingSince) && { since: run.waitingSince }) };
       }
-      if (r?.ended) return { item: p.id, words, state: r.ended };
+      if (r?.ended) {
+        const gave = r.ended === 'finished' ? (r.values ?? []).flatMap((v) => v.items).filter((x) => x.trim()) : [];
+        return { item: p.id, words, state: r.ended, ...(gave.length && { gave }) };
+      }
       const down = r ? putDown(data, run, frames, i, r) : undefined;
-      if (down?.at) return { item: p.id, words, state: isWait(down.at) ? 'waiting' : 'down', step: partsFor(data, down.run, wordsOf(data, run, down.at), down.frames), ...(down.since && { since: down.since }) };
+      if (down?.at) return { item: p.id, words, state: isWait(down.at) ? 'waiting' : 'down', step: partsFor(data, down.run, wordsOf(data, run, down.at), down.frames), ...pathOf(down.run, down.frames), ...(down.since && { since: down.since }), ...(r?.note && { note: r.note }) };
       // (A part broken down: its first step. A step: it is its own first step, and says nothing more.)
       const inner = isRef(p) ? view(data, run, p.ref) : undefined;
       const first = inner && !inner.named ? inner.items[0] : undefined;
@@ -746,6 +760,8 @@ export interface RunnerView {
    * has returned or been stopped, the filled button is Next (or Done) again: the block is passed.
    */
   choose?: { level: number; parts: PartShown[]; take?: { part: Id; words: string; resume: boolean }; locked?: true };
+  /** Threads (Revision 121): the part the run is in, innermost (Park puts it down): its block's row's level and its words. */
+  inPart?: { level: number; words: string };
   /** P-96: pressing it ends the whole run (`nextStep` then answers `home: true`). */
   ends: boolean;
   /**
@@ -792,6 +808,10 @@ const hoistedOf = (data: Data, run: RunState | undefined, seqId: Id): string[] =
 
 const lastOfRound = (at: Place) => !!at.item && at.seq.repeatFrom !== undefined && at.seq.items[at.seq.items.length - 1]?.id === at.item.id;
 const waitingOf = (run: RunState, at: Place) => (isWait(at.item) ? { words: at.item.wait, ...(dated(run.waitingSince) && { since: run.waitingSince }) } : undefined);
+const inPartOf = (data: Data, run: RunState, frames: Frame[]) => {
+  const p = partIn(data, run, frames);
+  return p ? { inPart: { level: p.level, words: wordsOf(data, run, p.part) } } : {};
+};
 export function runnerView(data: Data, runId: Id): RunnerView | undefined {
   const run = readRun(data, runId);
   const at = run && place(data, run);
@@ -862,6 +882,7 @@ export function runnerView(data: Data, runId: Id): RunnerView | undefined {
     // P-96 audit F5: Done wherever the press ends the run — a last step that is a wait included.
     next: !item ? 'edge' : choose?.take ? 'take' : ends ? 'done' : isWait(item) ? 'itsHappened' : 'next',
     ...(choose && { choose }),
+    ...inPartOf(data, run, frames),
     ends,
     ...(!!item && !run.endedAt && frames[frames.length - 1].back === item.id && { returned: true as const }),
     ...(!run.endedAt && { finish: { name: levelWords(seq), ends: wouldEnd(data, { kind: 'done', runId }) } }),
@@ -1572,6 +1593,7 @@ const LABELS: Record<Acted, string> = {
   value: 'Change',
   queue: 'Move',
   part: 'Move',
+  park: 'Park',
   push: 'Add',
   pushPart: 'Add',
   unqueue: 'Take off',
