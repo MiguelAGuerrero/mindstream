@@ -244,14 +244,14 @@ const lineDoers = computed(() => {
 /** What the step would hand one, as shown: the words after its verb. */
 const handedShown = computed(() => {
   const shown = String(card.value?.shown ?? "");
-  const at = verbSpan(shown);
+  const at = verbSpan(shown, doers.value.map((d) => d.words));
   return at ? shown.slice(at.end).replace(/[.!?;:]+$/, "").trim() : "";
 });
 /** A routine that does the step's verb, used: the step runs it, handed what follows the verb, and the run steps in. */
 function handleUseDoer(routineId) {
   const c = card.value;
   if (!c) return;
-  const r = said(rb.callInto({ seq: c.step.seq, item: c.step.itemId, routineId, hand: handedOf(c.step.words) }));
+  const r = said(rb.callInto({ seq: c.step.seq, item: c.step.itemId, routineId, hand: handedOf(c.step.words, doers.value.map((d) => d.words)) }));
   if (!r.ok) return;
   typedOn.value = true;
   decomposing.value = false;
@@ -319,6 +319,7 @@ const cardProps = computed(() => ({
   canAsk: handoff.askOptions.value.length > 0,
   decomposing: decomposing.value,
   verbMarked: doers.value.length > 0,
+  verbNames: doers.value.map((d) => d.words),
 }));
 // Break down, in its own view over the screen (Revision 114), from the card or the document alike.
 const breakDownOn = {

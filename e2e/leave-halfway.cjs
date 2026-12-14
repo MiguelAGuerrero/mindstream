@@ -940,6 +940,38 @@ const FLOWS = {
     await page.getByText("Say", { exact: true }).first().waitFor({ state: "visible", timeout: 8000 });
   },
 
+  // Revision 120's follow-up: a verb anywhere in the step ("Before class, skim the chapter") is marked where it stands,
+  // offered and handed what follows it; Cancel changes nothing; used, the run steps in; left, Home ends every row.
+  "a verb later in a step offers the routine that does it: marked where it stands, cancelled, then used and ended from Home": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Skim a text");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Takes {text}", "Read the headings of {text}"].join("\n"));
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+
+    await newFocus(page, "Before class, skim the chapter");
+    const verb = page.getByRole("button", { name: "Routines that skim" }).first();
+    await verb.waitFor({ state: "visible", timeout: 8000 });
+    check((await verb.innerText()).trim() === "skim", `the marked word is not the verb: ${await verb.innerText()}`);
+    await shot(page, "verb-anywhere");
+    await tap(page, verb);
+    const offer = page.locator(".break-down-offer");
+    await offer.waitFor({ state: "visible", timeout: 8000 });
+    check(/text:\s*the chapter/.test(await offer.innerText()), `the offer does not hand what follows the verb: ${await offer.innerText()}`);
+    await tap(page, page.getByRole("button", { name: "Cancel break down" }));
+    await page.locator(".srun-focus", { hasText: "Before class, skim the chapter" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, verb);
+    await tap(page, page.getByRole("button", { name: "Use Skim a text" }));
+    await page.locator(".srun-focus", { hasText: "Read the headings of the chapter" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);

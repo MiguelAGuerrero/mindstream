@@ -21,6 +21,8 @@ const props = defineProps({
   autofocus: { type: Boolean, default: false },
   /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
   verbMarked: { type: Boolean, default: false },
+  /** The words of the routines that do the step's verb (VerbWords finds the verb among them). */
+  verbNames: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "next-item", "flow", "park"]);
 
@@ -105,7 +107,7 @@ onMounted(() => {
 <template>
   <section class="inline-step" aria-label="The step you are on">
     <p v-if="where" class="inline-step__where">{{ where }}</p>
-    <p class="inline-step__prompt"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose" @open="emit('decompose')" /></p>
+    <p class="inline-step__prompt"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose" :names="verbNames" @open="emit('decompose')" /></p>
     <p v-if="c.reason" class="inline-step__where">{{ c.inPart ? "Left off" : "Was waiting on" }}: {{ c.reason }}</p>
 
     <div v-for="(f, i) in fields" :key="f.name" class="inline-step__field">

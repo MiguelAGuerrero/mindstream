@@ -40,6 +40,8 @@ const props = defineProps({
   inline: { type: Boolean, default: false },
   /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
   verbMarked: { type: Boolean, default: false },
+  /** The words of the routines that do the step's verb (VerbWords finds the verb among them). */
+  verbNames: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits([
@@ -204,7 +206,7 @@ const pressNext = () => emit("next", chunk.value ? { chunk: chunk.value + 1 } : 
           </button>
         </div>
         <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.text }}</p>
-        <h2 class="srun-focus"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose && !decomposing" @open="emit('decompose')" /></h2>
+        <h2 class="srun-focus"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose && !decomposing" :names="verbNames" @open="emit('decompose')" /></h2>
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
         <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>

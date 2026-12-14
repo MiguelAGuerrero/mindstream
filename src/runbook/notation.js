@@ -559,7 +559,7 @@ const upFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export function linkedLine(words, doer) {
   const takes = doer?.takes ?? [];
   const line = upFirst(bracedWords(doer?.words ?? "", takes));
-  const hand = handedOf(words);
+  const hand = handedOf(words, doer?.words ? [doer.words] : undefined);
   if (!takes[0] || !hand) return line;
   const put = "typed" in hand ? `"${hand.typed.replace(/["“”]/g, "")}"` : `{${hand.name}}`;
   return line.replace(new RegExp(`(?:\\b(?:a|an|the)\\s+)?\\{${esc(takes[0])}\\}`, "i"), put);

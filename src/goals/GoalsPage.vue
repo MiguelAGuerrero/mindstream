@@ -658,7 +658,7 @@ function takeUp(id) {
         <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
           <p v-for="u in used" :key="u" class="goals__about">As I said. {{ u }}</p>
-          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }"><VerbWords :words="titled(view.step.text)" :marked="verbWays.length > 0" @open="workOutByVerb" /></p>
+          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }"><VerbWords :words="titled(view.step.text)" :marked="verbWays.length > 0" :names="verbWays.map((w) => w.name)" @open="workOutByVerb" /></p>
           <template v-if="!view.form">
             <div v-for="l in view.lists" :key="l.name" class="goals__given">
               <p class="goals__label">{{ l.label }}</p>

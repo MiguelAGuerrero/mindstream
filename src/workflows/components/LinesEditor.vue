@@ -57,7 +57,7 @@ function decorate(doc) {
 // The routines that do a line's verb, listed from a tap on it (Revision 120).
 const verbAt = ref(null); // { line: 1-based, text, doers }
 const verbOpen = computed({ get: () => !!verbAt.value, set: (v) => { if (!v) verbAt.value = null; } });
-const verbWord = computed(() => verbOf(verbAt.value?.text) ?? "");
+const verbWord = computed(() => verbOf(verbAt.value?.text, (verbAt.value?.doers ?? []).map((d) => d.words)) ?? "");
 const verbTap = EditorView.domEventHandlers({
   click(e, v) {
     const el = e.target instanceof Element ? e.target.closest(".cm-ms-verb") : null;
