@@ -653,7 +653,7 @@ const FLOWS = {
   "Break down's lines kept as how a verb is done: cancelled, then kept, and offered at the next step with that verb": async (page) => {
     await newFocus(page, "Quickly skim the chapter");
     check(!(await page.getByRole("button", { name: "Routines that skim" }).count()), "a verb no routine does is marked");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).fill("Read the headings of the chapter");
     const keep = page.getByRole("checkbox", { name: /Keep as how I skim/ });
     await keep.waitFor({ state: "visible", timeout: 8000 });
@@ -668,7 +668,7 @@ const FLOWS = {
     // Kept: the step runs the new routine, handed the chapter.
     await page.goto(`${BASE}/focus`);
     await page.locator(".srun-focus", { hasText: "Quickly skim the chapter" }).waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).fill("Read the headings of the chapter");
     await tap(page, page.getByRole("checkbox", { name: /Keep as how I skim/ }));
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
