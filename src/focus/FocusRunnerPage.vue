@@ -26,6 +26,7 @@ import RunOutline from "./components/RunOutline.vue";
 import RunCard from "./components/RunCard.vue";
 import InlineStep from "./components/InlineStep.vue";
 import BreakDownView from "./components/BreakDownView.vue";
+import { doersOf, handedOf } from "../engine/verbs";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
@@ -222,6 +223,26 @@ const decomposing = ref(false);
 watch(() => (card.value ? `${card.value.runId}:${card.value.step.itemId}:${card.value.depth}` : ""), () => { decomposing.value = false; });
 /** The person's kept routines, as a line of a breakdown can run them (Revision 107). */
 const keptRoutines = computed(() => (decomposing.value ? keptForLines(rb.data) : []));
+/**
+ * The routines that do the step's verb (Revision 120): its verb is marked, and Break down offers them while nothing is
+ * written. Not the routine being run, nor the steps it is in (a routine would run itself).
+ */
+const doers = computed(() => {
+  const c = card.value;
+  return c?.canDecompose ? doersOf(rb.data, c.step.words, [c.routineId, c.step.seq].filter(Boolean)) : [];
+});
+/** What the step would hand one, as shown: the words after its verb. */
+const handedShown = computed(() => String(card.value?.shown ?? "").replace(/^\s*[A-Za-z][A-Za-z'-]*\s*/, "").replace(/[.!?;:]+$/, "").trim());
+/** A routine that does the step's verb, used: the step runs it, handed what follows the verb, and the run steps in. */
+function handleUseDoer(routineId) {
+  const c = card.value;
+  if (!c) return;
+  const r = said(rb.callInto({ seq: c.step.seq, item: c.step.itemId, routineId, hand: handedOf(c.step.words) }));
+  if (!r.ok) return;
+  typedOn.value = true;
+  decomposing.value = false;
+  said(rb.stepIn({ runId: c.runId }));
+}
 // Lines with a shape ("For every test:" with lines under it, a {value} written at a step) are a routine written in
 // place (Revision 100's lines); plain lines stay plain steps, list markers and all.
 function handleDecomposeSubmit({ text, known }) {
@@ -276,12 +297,14 @@ const cardProps = computed(() => ({
   backTo: backTo.value?.name ?? "",
   canAsk: handoff.askOptions.value.length > 0,
   decomposing: decomposing.value,
+  verbMarked: doers.value.length > 0,
 }));
 // Break down, in its own view over the screen (Revision 114), from the card or the document alike.
 const breakDownOn = {
   submit: (e) => { typedOn.value = true; handleDecomposeSubmit(e); },
   cancel: () => { decomposing.value = false; },
   source: (kind) => handleDecomposeSource(kind),
+  use: (routineId) => handleUseDoer(routineId),
 };
 const cardOn = {
   next: () => handleNext(),
@@ -558,7 +581,7 @@ function handleUndo() {
             @end="ending = true"
           >
             <template #here>
-              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :autofocus="typedOn" v-on="inlineOn" />
+              <InlineStep v-if="runView === 'document' && inlineFits" :key="cardKey" :card="card" :can-ask="cardProps.canAsk" :flow="flow" :autofocus="typedOn" :verb-marked="doers.length > 0" v-on="inlineOn" />
               <RunCard v-else :key="cardKey" v-bind="cardProps" inline v-on="cardOn" />
             </template>
           </RunOutline>
@@ -570,6 +593,8 @@ function handleUndo() {
             :key="`break-down:${cardKey}`"
             :card="card"
             :kept="keptRoutines"
+            :doers="doers"
+            :handed="handedShown"
             :step-sources="{ pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value }"
             v-on="breakDownOn"
           />

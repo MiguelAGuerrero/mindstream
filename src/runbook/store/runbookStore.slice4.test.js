@@ -161,6 +161,30 @@ describe("a routine run at a step (Focus asked the library)", () => {
     expect(runnerView(s.data, runId)).toMatchObject({ step: { words: "State it" }, level: "Make a decision" });
   });
 
+  // Revision 120: a routine that does the step's verb is handed what follows the verb ("Skim the chapter" → text).
+  it("hands the routine what follows the step's verb, as its first input", async () => {
+    const s = await openPage();
+    const skim = await routine(s, "Skim a text", ["Read the headings of {text}"]);
+    s.editRoutine({ routineId: skim, edit: { kind: "signature", takes: ["text"], gives: [] } });
+    const runId = s.focusOn({ words: "Skim the chapter" }).runId;
+    const v = runnerView(s.data, runId);
+    const r = s.callInto({ seq: v.step.seq, item: v.step.itemId, routineId: skim, hand: { typed: "the chapter" } });
+    expect(r.ok).toBe(true);
+    expect(s.data.routines[r.seq].items[0]).toMatchObject({ ref: skim, with: [{ input: "text", typed: "the chapter" }] });
+    s.stepIn({ runId });
+    expect(runnerView(s.data, runId).step.parts.map((p) => p.text ?? p.value).join("")).toContain("the chapter");
+  });
+
+  it("hands nothing to a routine that asks for nothing", async () => {
+    const s = await openPage();
+    const skim = await routine(s, "Skim notes", ["Read them fast"]);
+    const runId = s.focusOn({ words: "Skim the chapter" }).runId;
+    const v = runnerView(s.data, runId);
+    const r = s.callInto({ seq: v.step.seq, item: v.step.itemId, routineId: skim, hand: { typed: "the chapter" } });
+    expect(r.ok).toBe(true);
+    expect(s.data.routines[r.seq].items[0].with).toBeUndefined();
+  });
+
   it("is refused for a routine that is removed", async () => {
     const s = await openPage();
     const gone = await routine(s, "Old way", ["Step"]);

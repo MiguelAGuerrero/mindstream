@@ -5,6 +5,7 @@
 // first field goes back (src/focus/model/flow.js); at the run's last step Next opens the review. What this form does
 // not hold (a part to pick, a request to another tool) is the card's: the page shows the card for those. Break down is
 // its own view over the screen (BreakDownView, Revision 114).
+import VerbWords from "./VerbWords.vue";
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
 import { say } from "../../runbook/editorWords";
@@ -18,6 +19,8 @@ const props = defineProps({
   flow: { type: Boolean, default: false },
   /** Put the caret in the first field when shown (after a move made here, never on opening the page). */
   autofocus: { type: Boolean, default: false },
+  /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
+  verbMarked: { type: Boolean, default: false },
 });
 const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow"]);
 
@@ -91,7 +94,7 @@ onMounted(() => {
 <template>
   <section class="inline-step" aria-label="The step you are on">
     <p v-if="where" class="inline-step__where">{{ where }}</p>
-    <p class="inline-step__prompt">{{ c.shown }}</p>
+    <p class="inline-step__prompt"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose" @open="emit('decompose')" /></p>
     <p v-if="c.reason" class="inline-step__where">Was waiting on: {{ c.reason }}</p>
 
     <div v-for="(f, i) in fields" :key="f.name" class="inline-step__field">

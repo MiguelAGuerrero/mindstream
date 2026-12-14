@@ -517,11 +517,11 @@ export const useRunbookStore = defineStore("runbook", () => {
    * step that runs the routine (a call), so the step keeps its words and the routine runs inside it, its values handed
    * back to it. A run on that step is then on the call. One write, one Undo. Answers { ok, seq, item: the call's }.
    */
-  function callInto({ seq, item, routineId } = {}) {
+  function callInto({ seq, item, routineId, hand } = {}) {
     if (!ready.value) return LOADING;
     const before = data.value;
     const what = whatChanged(before, { kind: "editRoutine", routineId: seq, edit: { kind: "breakDown", item, steps: [] } });
-    const r = engineCallInto(before, seq, item, routineId, makeEnv);
+    const r = engineCallInto(before, seq, item, routineId, makeEnv, hand);
     if (!r.ok) return { ok: false, reason: r.reason };
     commit(r.data);
     undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };

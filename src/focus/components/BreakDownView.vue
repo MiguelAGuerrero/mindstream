@@ -8,6 +8,10 @@
 // Ends: Start (the step is broken down, its first smaller step is next), Cancel (the step as it was), or walking away
 // (a reload or Home: the page holds it, so it is gone and the step is as it was). Other places steps can come from
 // (a routine, ThinkPad) leave this view for the request the page makes.
+//
+// Revision 120: when routines do the step's verb and nothing is written yet, they are offered above the lines, each with
+// its steps and what it would be handed; Use this makes the step run it (a call, as a routine from the library does).
+// Writing a line hides the offer; ignoring it changes nothing.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { VBottomSheet } from "vuetify/components";
 import { readNotation } from "../../runbook/notation";
@@ -21,8 +25,18 @@ const props = defineProps({
   kept: { type: Array, default: () => [] },
   /** Where else steps can come from: { pick, think }. */
   stepSources: { type: Object, default: () => ({}) },
+  /** The routines that do the step's verb (engine/verbs.js doersOf): [{ id, words, takes, local, from, steps, uses }]. */
+  doers: { type: Array, default: () => [] },
+  /** What the step would hand one, as shown ("the chapter"); "" when nothing. */
+  handed: { type: String, default: "" },
 });
-const emit = defineEmits(["submit", "cancel", "source"]);
+const emit = defineEmits(["submit", "cancel", "source", "use"]);
+
+// The offer (Revision 120): the first routine's steps shown, the others' on a tap.
+const offering = computed(() => props.doers.length > 0 && !lines.value.trim());
+const verb = computed(() => (/^\s*([A-Za-z][A-Za-z'-]*)/.exec(c.value.step?.words ?? "")?.[1] ?? "").toLowerCase());
+const opened = ref(props.doers[0]?.id ?? null);
+const whereFrom = (d) => [d.local ? `written in ${d.from}` : "kept routine", d.uses ? `used in ${d.uses} ${d.uses === 1 ? "place" : "places"}` : ""].filter(Boolean).join(" · ");
 
 const c = computed(() => props.card);
 const lines = ref("");
@@ -91,6 +105,21 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="c.each" class="break-down__each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
       <h2 class="break-down__step">{{ c.shown }}</h2>
+      <section v-if="offering" class="break-down-offer" :aria-label="`Routines that ${verb}`">
+        <p class="break-down-offer__head">{{ doers.length === 1 ? "A routine" : `${doers.length} routines` }} for “{{ verb }}”</p>
+        <div v-for="d in doers" :key="d.id" class="break-down-offer__match">
+          <div class="break-down-offer__name">{{ d.words }}</div>
+          <div class="break-down-offer__from">{{ whereFrom(d) }}</div>
+          <template v-if="opened === d.id">
+            <ol class="break-down-offer__steps">
+              <li v-for="(t, k) in d.steps" :key="k">{{ t }}</li>
+            </ol>
+            <p v-if="handed && d.takes.length" class="break-down-offer__with">{{ d.takes[0] }}: <strong>{{ handed }}</strong></p>
+            <v-btn color="primary" variant="flat" size="small" :aria-label="`Use ${d.words}`" @click="emit('use', d.id)">Use this</v-btn>
+          </template>
+          <v-btn v-else size="small" variant="outlined" :aria-label="`Show the steps of ${d.words}`" @click="opened = d.id">Show steps</v-btn>
+        </div>
+      </section>
       <p class="break-down__hint">One step a line. “For every …:” and “To …:” take the lines indented under them.</p>
       <LinesEditor ref="box" v-model="lines" class="break-down__lines" label="The smaller steps" placeholder="A smaller step" :reading="reading" autofocus />
       <ul class="break-down__problems" aria-label="Problems" aria-live="polite">
@@ -146,6 +175,13 @@ onBeforeUnmount(() => {
 .break-down__problems { flex: 0 0 auto; height: 3.6em; overflow-y: auto; margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; line-height: 1.2; color: rgb(var(--v-theme-error)); }
 .break-down__problem-line { font-weight: 500; }
 .break-down__bar { display: flex; align-items: center; gap: 4px; flex: none; min-height: 44px; }
+.break-down-offer { flex: 0 1 auto; overflow-y: auto; max-height: 55%; border: 1px solid rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), 0.07); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.break-down-offer__head { margin: 0; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--v-theme-primary)); }
+.break-down-offer__match { background: rgb(var(--v-theme-surface)); border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; justify-items: start; }
+.break-down-offer__name { font-weight: 600; font-size: 0.875rem; }
+.break-down-offer__from { font-size: 0.75rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.break-down-offer__steps { margin: 0; padding-inline-start: 20px; font-size: 0.8125rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.break-down-offer__with { margin: 0; font-size: 0.8125rem; }
 .break-down-kept { display: grid; gap: 10px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
 .break-down-kept__head { display: flex; align-items: center; justify-content: space-between; }
 .break-down-kept__heading { font-weight: 600; }

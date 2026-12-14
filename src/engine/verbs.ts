@@ -1,0 +1,124 @@
+/**
+ * A step's verb and the routines that do it (roadmap Revision 120, Miguel). "Skim the chapter" and "Skim the page" share
+ * the verb "skim": a kept routine whose words start with it ("Skim a text"), or a "To skim a {text}:" block written
+ * inside any routine (Revision 118's `local` routines), does it, and is offered at either step, handed what follows the
+ * verb. Offered, never run by itself: the step can always be answered as it stands (Revision 88).
+ *
+ * By rule, no agent (scope rule "No AI agent in this horizon"): the verb is a step's first word, matched with its simple
+ * forms (skim, skims, skimming, skimmed). Pure: (data, words) → answers.
+ */
+import { callersOf, callIO, isRef, isStep, isWait, readRoutine } from './run';
+import { Data, Id } from './types';
+
+/** First words that are not a verb: an article, a pronoun, a "For every …" or "To …" line. */
+const NOT_VERBS = new Set(['a', 'an', 'the', 'my', 'your', 'our', 'their', 'its', 'this', 'that', 'these', 'those', 'i', 'we', 'it', 'to', 'for', 'if', 'when', 'then', 'and', 'or']);
+
+/** A step's verb: its first word, lower case; none when it opens on a value (`{chapter}`), an article or nothing. */
+export function verbOf(words: unknown): string | undefined {
+  const m = /^\s*([A-Za-z][A-Za-z'-]*)/.exec(typeof words === 'string' ? words : '');
+  if (!m) return undefined;
+  const w = m[1].toLowerCase();
+  return NOT_VERBS.has(w) ? undefined : w;
+}
+
+const VOWEL = /[aeiou]/;
+/** The plain forms a word can be of: itself, and with -s, -es, -ies, -ing or -ed taken off (a doubled last letter undone). */
+function basesOf(w: string): Set<string> {
+  const out = new Set([w]);
+  const add = (b: string) => {
+    if (b.length >= 2) out.add(b);
+  };
+  const undouble = (b: string) => {
+    add(b);
+    add(`${b}e`);
+    if (b.length >= 3 && b.at(-1) === b.at(-2) && !VOWEL.test(b.at(-1)!)) add(b.slice(0, -1));
+  };
+  if (w.endsWith('ies')) add(`${w.slice(0, -3)}y`);
+  else if (w.endsWith('es')) {
+    add(w.slice(0, -2));
+    add(w.slice(0, -1));
+  } else if (w.endsWith('s') && !w.endsWith('ss')) add(w.slice(0, -1));
+  if (w.endsWith('ing')) undouble(w.slice(0, -3));
+  if (w.endsWith('ied')) add(`${w.slice(0, -3)}y`);
+  else if (w.endsWith('ed')) undouble(w.slice(0, -2));
+  return out;
+}
+/** Two words are the same verb when a plain form of one is a plain form of the other ("skimming" and "skim"). */
+export function sameVerb(a: string, b: string): boolean {
+  const x = basesOf(a.toLowerCase());
+  for (const y of basesOf(b.toLowerCase())) if (x.has(y)) return true;
+  return false;
+}
+
+/**
+ * What a step hands the routine that does its verb: the words after the verb as typed ("the chapter"), or a value by its
+ * name when they hold one ("the {chapter}": the value, so each round of a For every hands its own). None when the verb
+ * is all there is.
+ */
+export function handedOf(words: unknown): { typed: string } | { name: string } | undefined {
+  const s = typeof words === 'string' ? words : '';
+  const m = /^\s*[A-Za-z][A-Za-z'-]*\s*(.*)$/s.exec(s);
+  const rest = (m?.[1] ?? '').replace(/\s+/g, ' ').replace(/[.!?;:]+$/, '').trim();
+  if (!rest) return undefined;
+  const value = /\{\s*([^{}]*?)\s*\}/.exec(rest);
+  if (value && value[1]) return { name: value[1] };
+  return { typed: rest };
+}
+
+/** A routine that does a step's verb, as offered at it. */
+export interface Doer {
+  id: Id;
+  /** Its name ("Skim a text"). */
+  words: string;
+  /** What it asks for (the first is what the step hands it). */
+  takes: string[];
+  gives: string[];
+  /** A "To …:" block written inside a routine, rather than a kept routine of its own. */
+  local: boolean;
+  /** For a block: the routine it was written in, by its words. */
+  from?: string;
+  /** Its steps, in words, in order. */
+  steps: string[];
+  /** How many routines run it already. */
+  uses: number;
+}
+
+/** A row in words: a step's, a call's routine's, a wait's. */
+function rowWords(data: Data, item: unknown): string {
+  if (isRef(item as never)) return readRoutine(data, (item as { ref: Id }).ref)?.words ?? '';
+  if (isWait(item as never)) return String((item as { wait?: unknown }).wait ?? '');
+  if (isStep(item as never)) return String((item as { text?: unknown }).text ?? '');
+  return '';
+}
+
+/**
+ * The routines that do the verb of `words`: the person's kept routines (named, not removed, not a goal's own copy, not
+ * a task) and the "To …:" blocks written inside any routine (kept while anything could use them, even after the routine
+ * they were written in is removed), whose words start with the same verb and that have steps. `except` are left out
+ * (the routine being worked, which would run itself). Most used first, then by their words.
+ */
+export function doersOf(data: Data, words: unknown, except: Id[] = []): Doer[] {
+  const verb = verbOf(words);
+  if (!verb) return [];
+  const skip = new Set(except);
+  const out: Doer[] = [];
+  for (const id of Object.keys(data.routines ?? {})) {
+    if (skip.has(id)) continue;
+    const r = readRoutine(data, id);
+    const raw = data.routines[id];
+    if (!r || !raw || !r.named || r.removedAt || raw.task) continue;
+    const local = raw.local === true;
+    let from: string | undefined;
+    if (local) {
+      // (A block written in a goal's own copy of a method is that copy's: the goal keeps it.)
+      const owner = typeof raw.ownedBy === 'string' ? data.routines[raw.ownedBy] : undefined;
+      if (!owner || (typeof owner.ownedBy === 'string' && owner.local !== true)) continue;
+      from = owner.words;
+    } else if (raw.ownedBy !== undefined) continue;
+    const v = verbOf(r.words);
+    if (!v || !sameVerb(verb, v) || !r.items.length) continue;
+    const io = callIO(data, id);
+    out.push({ id, words: r.words, takes: io.asks, gives: io.gives, local, ...(from !== undefined && { from }), steps: r.items.map((i) => rowWords(data, i)).filter(Boolean), uses: callersOf(data, id).length });
+  }
+  return out.sort((a, b) => b.uses - a.uses || a.words.localeCompare(b.words) || (a.id < b.id ? -1 : 1));
+}

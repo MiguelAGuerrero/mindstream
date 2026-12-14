@@ -9,7 +9,7 @@
 // (`options`, `expects`: fields the engine keeps and does not read; Focus's
 // card shows them as choices).
 // ---------------------------------------------------------------------------
-import { editRoutine, readRoutine, routineNamed, runVerb } from "../engine/run";
+import { callIO, editRoutine, readRoutine, routineNamed, runVerb } from "../engine/run";
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
@@ -167,9 +167,10 @@ export function routineFromSteps(data, words, steps, env) {
  * A routine run as the step `item` of `seq` (Focus asked the library for steps and a routine was chosen): the step
  * broken down into one step, made a call to `routineId` — the step keeps its words, the routine runs inside it and
  * hands its values back to it. A run on that step is then on the call (the engine's breakDown). Refused as the engine
- * refuses (`not-a-step`, `self` for a routine that would call itself…). Answers { ok, data, seq, item: the call's id }.
+ * refuses (`not-a-step`, `self` for a routine that would call itself…). `hand` (Revision 120): what the step hands the
+ * routine as its first input. Answers { ok, data, seq, item: the call's id }.
  */
-export function callInto(data, seq, item, routineId, env) {
+export function callInto(data, seq, item, routineId, env, hand) {
   const target = readRoutine(data, routineId);
   if (!target || !target.named || target.removedAt) return refused(data, "gone");
   const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [target.words] }, env());
@@ -179,5 +180,12 @@ export function callInto(data, seq, item, routineId, env) {
   if (!inner) return refused(data, "cannot");
   const called = editRoutine(broken.data, sub, { kind: "toCall", item: inner.id, routine: routineId }, env());
   if (!called.ok) return refused(data, called.reason ?? "cannot");
+  // Revision 120: what the step hands it (the words after its verb, `{ typed }`, or a value by its name, `{ name }`)
+  // is its first input; one that asks for nothing is handed nothing.
+  const input = hand ? callIO(called.data, routineId).asks[0] : undefined;
+  if (input && (hand.typed || hand.name)) {
+    const bound = editRoutine(called.data, sub, { kind: "bind", item: inner.id, input, to: hand.typed ? { typed: hand.typed } : { name: hand.name } }, env());
+    if (bound.ok) return { ok: true, data: bound.data, seq: sub, item: inner.id };
+  }
   return { ok: true, data: called.data, seq: sub, item: inner.id };
 }

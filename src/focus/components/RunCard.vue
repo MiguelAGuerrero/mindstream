@@ -18,6 +18,7 @@
 // asked, as content: the words in full and the link (only an http(s) address
 // opens; anything else is words). What other steps were given is in the values
 // row. A run another tool asked for has one tap back to it.
+import VerbWords from "./VerbWords.vue";
 import { computed } from "vue";
 import ListField from "./ListField.vue";
 
@@ -37,6 +38,8 @@ const props = defineProps({
   decomposing: { type: Boolean, default: false },
   /** Shown inside the run's outline (Revision 60): the outline names the levels, so no trail here. */
   inline: { type: Boolean, default: false },
+  /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
+  verbMarked: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
@@ -129,7 +132,7 @@ const openPart = (p) => p.state !== "finished" && p.state !== "stopped";
           </v-chip>
         </div>
         <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
-        <h2 class="srun-focus">{{ c.shown }}</h2>
+        <h2 class="srun-focus"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose && !decomposing" @open="emit('decompose')" /></h2>
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
         <p v-if="c.lastOfRound" class="srun-notes text-medium-emphasis">Last step of this round</p>
