@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, verbInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
+import { callInto as engineCallInto, verbInto, keptVerbRoutine, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -523,6 +523,22 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
     say(what, true);
     return { ok: true, seq: r.seq, item: r.item, routineId: r.routineId };
+  }
+
+  /**
+   * Lines kept as how a step's verb is done, with no step of the runbook's to run them (ThinkPad's Break it down, whose
+   * thread works the lines): a kept routine, keptVerbRoutine, with Undo. Refused as keptVerbRoutine refuses.
+   */
+  function keepVerb({ text, words, known = [] } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = keptVerbRoutine(before, text, known, words, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason, ...(r.problems && { problems: r.problems }) };
+    const what = `Kept as “${r.data.routines[r.routineId]?.words ?? ""}”`;
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    say(what, true, true);
+    return { ok: true, routineId: r.routineId, said: what };
   }
 
   /**
@@ -1308,6 +1324,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     startFromSteps,
     callInto,
     keepAsVerb,
+    keepVerb,
     keepSteps,
     copyRoutine, keepWay, copyFromLibrary,
     editTask,

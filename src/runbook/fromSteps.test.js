@@ -195,6 +195,46 @@ describe("lines kept as how a step's verb is done", () => {
     expect(verbRoutineWords("Quickly skim the {chapter}")).toEqual({ words: "Skim a chapter", input: "chapter" });
     expect(verbRoutineWords("Skim")).toEqual({ words: "Skim", input: "" });
     expect(verbRoutineWords("{x} first")).toBeNull();
+    // Words that do not read as a thing hand no value: the routine is named by its verb.
+    expect(verbRoutineWords("Say what would be true instead")).toEqual({ words: "Say", input: "" });
+  });
+
+  it("keeps a kept routine on its own, for ThinkPad's Break it down (no step to run it)", async () => {
+    const { keptVerbRoutine } = await import("./fromSteps");
+    const env = counterEnv();
+    const r = keptVerbRoutine(emptyData(), "Read the headings of the chapter\nNote what repeats", [], "Skim the chapter", env);
+    expect(r.ok).toBe(true);
+    expect(readRoutine(r.data, r.routineId)).toMatchObject({ words: "Skim a chapter", sig: { takes: ["chapter"], gives: [] } });
+    expect(keptVerbRoutine(emptyData(), "", [], "Skim the chapter", env)).toMatchObject({ ok: false, reason: "empty" });
+    expect(keptVerbRoutine(emptyData(), "Look", [], "{x} first", env)).toMatchObject({ ok: false, reason: "no-verb" });
+  });
+
+  // Routines' lines: a step's indented lines become a "To …:" block above it, and the step runs it.
+  it("turns a step and the lines under it into a To-block the step runs, read back with no problem", async () => {
+    const { keepLinesAs } = await import("./fromSteps");
+    const text = "List the {chapters}\nSkim the chapter\n  Read the headings of the chapter\n\n  Note what repeats\nSum it up";
+    const r = keepLinesAs(text, 2);
+    expect(r.text).toBe('List the {chapters}\nTo skim a {chapter}:\n  Read the headings of {chapter}\n\n  Note what repeats\nSkim "the chapter"\nSum it up');
+    expect(r.words).toBe("Skim a chapter");
+    expect(r.text.slice(0, r.caret).endsWith('Skim "the chapter"')).toBe(true);
+    const read = readNotation(r.text, { inline: true });
+    expect(read.problems).toEqual([]);
+    expect(read.tree.map((n) => n.kind)).toEqual(["step", "def", "call", "step"]);
+  });
+
+  it("writes the block above the top-level line a nested step stands in, keeping the step's indent", async () => {
+    const { keepLinesAs } = await import("./fromSteps");
+    const r = keepLinesAs("List the {chapters}\nFor every chapter in {chapters}:\n  Skim the page\n    Read the headings of the page\n  Note it", 3);
+    expect(r.text).toBe('List the {chapters}\nTo skim a {page}:\n  Read the headings of {page}\nFor every chapter in {chapters}:\n  Skim "the page"\n  Note it');
+  });
+
+  it("is not offered for a step with nothing under it, words it cannot hand, or a block of that name already", async () => {
+    const { keepLinesAs } = await import("./fromSteps");
+    expect(keepLinesAs("Skim the chapter\nNote it", 1)).toBeNull();
+    expect(keepLinesAs("Say what would be true instead\n  Write one sentence", 1)).toBeNull();
+    expect(keepLinesAs("To skim a {chapter}:\n  Look\nSkim the page\n  Read it", 3)).toBeNull();
+    expect(keepLinesAs("For every x in {xs}:\n  Look", 1)).toBeNull();
+    expect(keepLinesAs("Skim", 5)).toBeNull();
   });
 
   it("makes a kept routine of the lines, taking what the step hands it, and the step runs it", async () => {

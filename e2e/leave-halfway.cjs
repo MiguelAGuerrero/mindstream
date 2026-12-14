@@ -827,6 +827,120 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 120's follow-up: in Routines, a step's verb with lines under it offers to keep them as how the verb is done;
+  // Keep it a plain step changes nothing; Keep writes a "To …:" block the step runs; left halfway it is kept; once saved,
+  // another routine's step with the verb is offered it.
+  "lines under a step's verb in Routines kept as how the verb is done: kept plain, then kept, left halfway, saved and offered": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Skim a text");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Takes {text}", "Read the headings of {text}"].join("\n"));
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Study a page");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    const start = ["Open the book", "Skim the page", "  Read the headings of the page", "  Note what repeats"].join("\n");
+    await box.fill(start);
+    await page.waitForTimeout(400);
+    const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    const verb = box.locator(".cm-ms-verb", { hasText: "Skim" });
+    await verb.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, verb);
+    const sheet = page.getByRole("dialog", { name: "Routines that skim" });
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    const keep = sheet.getByRole("button", { name: /Keep these lines as how I skim/ });
+    await keep.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "verb-line-keep");
+    // Backed out: nothing changes.
+    await tap(page, sheet.getByRole("button", { name: "Keep it a plain step" }));
+    await sheet.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    check((await typed()) === start, `Keep it a plain step changed the lines: ${JSON.stringify(await typed())}`);
+    // Kept: a To-block above the step, which runs it handed "the page".
+    await tap(page, verb);
+    await tap(page, page.getByRole("dialog", { name: "Routines that skim" }).getByRole("button", { name: /Keep these lines as how I skim/ }));
+    await page.waitForTimeout(400);
+    const kept = ["Open the book", "To skim a {page}:", "  Read the headings of {page}", "  Note what repeats", 'Skim "the page"'].join("\n");
+    check((await typed()) === kept, `the lines were not kept as a block: ${JSON.stringify(await typed())}`);
+    check(!(await page.locator(".cm-ms-problem-line").count()), "the kept block reads with a problem");
+    await shot(page, "verb-line-kept");
+    // Walked away halfway: the draft is on Home with its ending, and the block is kept.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Study a page/.test(t)), "the routine being written is not on Home");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Study a page").first());
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check((await typed()).includes("To skim a {page}:"), `the block was lost on leaving: ${JSON.stringify(await typed())}`);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+    // Offered elsewhere: another routine's step that skims lists it.
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Read up");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill("Skim the article");
+    await page.waitForTimeout(400);
+    await tap(page, box.locator(".cm-ms-verb", { hasText: "Skim" }));
+    const other = page.getByRole("dialog", { name: "Routines that skim" });
+    await other.getByRole("button", { name: "Run Skim a page" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, other.getByRole("button", { name: "Keep it a plain step" }));
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Revision 120's follow-up: in ThinkPad's routine thread, a step is broken down from ⋯ into lines of its own; Cancel
+  // starts nothing; worked through, a thread runs them and, ticked, they are kept as how the step's verb is done.
+  "a routine thread's step broken down and kept as how its verb is done: cancelled, then worked, left and ended from Home": async (page) => {
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Break down check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Overload is what holds me back most.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    await view.locator("textarea").fill("Too much on is the cause.");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    await page.waitForTimeout(300);
+    await view.locator(".pipe__now textarea, textarea.pipe__field").first().fill("Less on would help.");
+    const openBreak = async () => {
+      await tap(page, view.getByRole("button", { name: "More for this step" }));
+      await tap(page, page.locator(".v-list-item", { hasText: "Break it down…" }));
+      await view.locator(".pipe__break").waitFor({ state: "visible", timeout: 8000 });
+    };
+    // Backed out: Cancel starts nothing.
+    await openBreak();
+    await tap(page, view.locator(".pipe__break").getByRole("button", { name: "Cancel" }));
+    check(!(await view.locator(".pipe__break").count()), "Cancel left the panel open");
+    check(!(await view.locator(".pipe__call").count()), "Cancel started a call");
+    // Worked through, kept.
+    await openBreak();
+    await view.locator("#pipe-break").fill("Name the claim\nWrite what would be true instead");
+    await tap(page, view.getByText("Keep as how I say"));
+    await shot(page, "verb-thread-break");
+    await tap(page, view.getByRole("button", { name: "Work through these" }));
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    check(/Name the claim/.test(await page.locator(".pipe .pipe__now").innerText()), `the thread does not run the lines: ${await page.locator(".pipe .pipe__now").innerText()}`);
+    await page.getByText("Kept as “Say”").waitFor({ state: "visible", timeout: 8000 });
+    // Walked away: every row on Home can be ended, and the routine is kept in the library.
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+    await page.goto(`${BASE}/workflows`);
+    await page.getByText("Say", { exact: true }).first().waitFor({ state: "visible", timeout: 8000 });
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);

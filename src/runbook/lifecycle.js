@@ -46,7 +46,8 @@ export default {
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
     // Revision 76: a goal's own method kept as a way of working (keepWay) makes one too, with Undo. So does Copy from the
     // library (copyFromLibrary), with what it calls; each copy is removed as any routine is.
-    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepWay", "copyFromLibrary"], ends: ["editRoutine"] },
+    // Revision 120's follow-up: lines kept as how a verb is done from ThinkPad's Break it down (keepVerb), with Undo.
+    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepWay", "copyFromLibrary", "keepVerb"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
     // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
     // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).
