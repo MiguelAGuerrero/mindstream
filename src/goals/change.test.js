@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { copyFromLibrary } from "../engine/library";
 import { place, readRoutine, readRun, runVerb } from "../engine/run";
 import { emptyData } from "../engine/types";
-import { ANSWER_KINDS, applyChange, CHANGES, changeTarget, previewChange } from "./change";
+import { ANSWER_KINDS, applyChange, CHANGES, changeTarget, knownAt, previewChange } from "./change";
 import { goalStep } from "./goalView";
 
 let n = 0;
@@ -72,6 +72,36 @@ describe("the changes", () => {
     const later = applyChange(d, t, { kind: "later" }, env());
     expect(readRoutine(later.data, t.seq).items[1].id).toBe(t.item);
     expect(applyChange(d, t, { kind: "earlier" }, env())).toMatchObject({ ok: false, reason: "cannot" });
+  });
+
+  // Revision 121: the smaller steps are written in the steps editor's notation, a For every included.
+  it("split into lines with values and a For every: in the step's place, the goal on the first of them", () => {
+    const { d, runId } = inShape();
+    const t = changeTarget(d, runId);
+    const text = "Name who {aim} is for\nList {examples} of songs like {aim}\nFor every example:\n  Write what works in it";
+    const r = applyChange(d, t, { kind: "split", text }, env());
+    expect(r.ok).toBe(true);
+    const items = readRoutine(r.data, t.seq).items;
+    expect(items.slice(0, 2).map((i) => [i.text, i.out])).toEqual([["Name who {aim} is for", "audience"], ["List examples of songs like {aim}", "examples"]]);
+    const each = readRoutine(r.data, items[2].ref);
+    expect(each.each).toMatchObject({ item: "example", list: "examples" });
+    expect(each.items.map((i) => i.text)).toEqual(["Write what works in it"]);
+    expect(items[3].text).toMatch(/^Say the one or two things/);
+    expect(goalStep(r.data, runId).step.text).toBe("Name who “a song” is for");
+  });
+
+  it("split refuses one plain line, and lines with a problem, changing nothing", () => {
+    const { d, runId } = inShape();
+    const t = changeTarget(d, runId);
+    expect(applyChange(d, t, { kind: "split", text: "Name who {aim} is for" }, env())).toMatchObject({ ok: false, reason: "empty" });
+    expect(applyChange(d, t, { kind: "split", text: "Ask around\nFor every banana:\n  Peel it" }, env())).toMatchObject({ ok: false, reason: "lines" });
+  });
+
+  it("knows the values at the step: what its way takes and what the steps before it give", () => {
+    const { d, runId } = inShape();
+    const t = changeTarget(d, runId);
+    expect(knownAt(d, t)).toEqual(["aim"]);
+    expect(knownAt(d, { ...t, item: readRoutine(d, t.seq).items[2].id })).toEqual(["aim", "audience", "criterion · done"]);
   });
 
   it("wait for something first: a wait before this step, reached the next time this comes up", () => {

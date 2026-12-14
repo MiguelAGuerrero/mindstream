@@ -1,5 +1,5 @@
 <script setup>
-import { isDecision } from "../../handoff/steps.js";
+import { isDecision, linesOfSteps } from "../../handoff/steps.js";
 // Steps handed back by another tool (ThinkPad's decomposition, a workflow).
 // Starting them queues the whole list on the focus and begins at step 1, so no
 // step is lost while you work through the others. Nothing happens until you
@@ -28,6 +28,8 @@ const emit = defineEmits(["start", "dismiss"]);
               <v-icon size="13" icon="mdi-call-split" />
               {{ step.options?.length ? step.options.join(" / ") : "decide" }}
             </span>
+            <!-- (Revision 121: the lines written under it, as they will be read.) -->
+            <pre v-if="step.how?.length" class="return-steps__how">{{ linesOfSteps(step.how) }}</pre>
           </li>
         </ol>
       </v-card-text>
@@ -43,6 +45,13 @@ const emit = defineEmits(["start", "dismiss"]);
 </template>
 
 <style scoped>
+.return-steps__how {
+  margin: 2px 0 0;
+  font: inherit;
+  white-space: pre-wrap;
+  padding-left: 12px;
+  border-left: 1px solid var(--ms-border);
+}
 .return-steps {
   margin: 0;
   padding-left: 1.25rem;

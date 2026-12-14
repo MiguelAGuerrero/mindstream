@@ -115,3 +115,40 @@ export function stepOptions(step) {
 export function allProduceText(steps) {
   return Array.isArray(steps) && steps.every((s) => s?.produces !== "action");
 }
+
+/**
+ * Indented lines as an ordered list of prompts (Revision 121: steps written in the steps editor, sent between tools):
+ * each line a prompt, the lines indented under it its own steps (`how`). Indentation is read against the lines above:
+ * further in than the line above is one level in; back to an earlier indent is that level. List markers ("1.", "-")
+ * are dropped. Capped as cleanSteps caps.
+ * @param {string} text
+ */
+export function stepsOfLines(text) {
+  const MARK = /^(?:\d+[.)]|[-*•])\s+/;
+  const root = [];
+  const stack = [{ indent: -1, steps: root }];
+  for (const raw of String(text ?? "").replace(/\t/g, "  ").split(/\r?\n/)) {
+    const words = raw.trim().replace(MARK, "");
+    if (!words) continue;
+    const indent = raw.length - raw.trimStart().length;
+    while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
+    const step = { prompt: words };
+    stack[stack.length - 1].steps.push(step);
+    step.how = [];
+    stack.push({ indent, steps: step.how });
+  }
+  const bare = (steps) => steps.map(({ how, ...s }) => (how.length ? { ...s, how: bare(how) } : s));
+  return cleanSteps(bare(root));
+}
+
+/** An ordered list of prompts as indented lines, two spaces a level (the inverse of stepsOfLines). */
+export function linesOfSteps(steps, depth = 0) {
+  return (Array.isArray(steps) ? steps : [])
+    .flatMap((s) => {
+      const prompt = typeof s === "string" ? s : s?.prompt;
+      if (typeof prompt !== "string" || !prompt.trim()) return [];
+      return [`${"  ".repeat(depth)}${prompt.trim()}`, ...(s?.how ? [linesOfSteps(s.how, depth + 1)] : [])];
+    })
+    .filter(Boolean)
+    .join("\n");
+}

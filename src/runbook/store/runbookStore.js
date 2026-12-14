@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
+import { callInto as engineCallInto, keptForLines, linesAsAny, linesHaveShape, linesInto, linesUnder, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -1121,6 +1121,49 @@ export const useRunbookStore = defineStore("runbook", () => {
     return { ok: true, routineId };
   }
 
+  /**
+   * Lines written into a routine's draft at one place (Revision 121, the Steps view's sheets, in the notation of
+   * Revision 100): `item` given, that step of `seq` broken down into them ("Break it down"); none, an "In any order"
+   * block of them at the end of `seq`. Read as Save reads lines, with the values `known` there. Plain lines are written
+   * as they always were (one step each). Refused `lines` (with the problems) while a problem keeps them from being
+   * written, `any-parts` for a part that is not a step. One Undo.
+   */
+  function draftLines({ routineId, seq = routineId, item, text, known = [] } = {}) {
+    if (!ready.value) return LOADING;
+    if (!draftOf(data.value, routineId)) return { ok: false, reason: "no-draft" };
+    const read = readNotation(text, { known, inline: true, linkMarked: true, routines: keptForLines(data.value, routineId) });
+    if (!read.tree.length) return { ok: false, reason: "empty" };
+    if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
+    const before = data.value;
+    const env = makeEnv();
+    let cur = before;
+    const apply = (_view, at, edit) => {
+      const ids = [];
+      const rec = { now: env.now, id: () => {
+        const x = env.id();
+        ids.push(x);
+        return x;
+      } };
+      const r = draftEdit(cur, routineId, { seq: at, edit }, rec);
+      if (!r.ok) return { ok: false, reason: r.reason };
+      cur = r.data;
+      return { ok: true, data: r.view, ids };
+    };
+    const view = draftData(before, routineId);
+    const w = item ? linesUnder(view, seq, item, read, apply) : linesAsAny(view, seq, read, apply);
+    if (!w.ok) return { ok: false, reason: w.reason ?? "cannot" };
+    let next = cur;
+    for (const [id, said] of Object.entries(w.said ?? {})) {
+      const m = withMeta(next, routineId, { item: id, said });
+      if (m.ok) next = m.data;
+    }
+    const what = item ? "Broke the step down" : "Added steps in any order";
+    commit(next);
+    undo.value = { entry: undoEntry(before, next), said: what, verb: "draftMeta" };
+    say(what, true);
+    return { ok: true, routineId, seq: w.seq };
+  }
+
   /** The notice read: it goes. */
   function dismissNotice() {
     notice.value = null;
@@ -1301,6 +1344,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     editDraftMeta,
     keepLines,
     writeLines,
+    draftLines,
     saveDraft,
     cancelDraft,
     undoLast,

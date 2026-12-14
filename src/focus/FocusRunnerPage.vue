@@ -20,6 +20,7 @@ import { asksOf } from "../runbook/asks";
 import { documentOf } from "../runbook/document";
 import { readFlow, readRunView, writeFlow, writeRunView } from "./persistence/focusUiStorage.js";
 import { WANTS } from "../handoff/toolRegistry.js";
+import { linesOfSteps } from "../handoff/steps.js";
 import ContextRail from "./components/ContextRail.vue";
 import ContextBoard from "./components/ContextBoard.vue";
 import RunOutline from "./components/RunOutline.vue";
@@ -186,13 +187,12 @@ const given = computed(() => (runningId.value ? givenList(data.value, runningId.
 const backTo = computed(() => handoff.routeBackFor(card.value?.handoffId));
 
 // ── the composer: Decompose, a new focus, a new routine, Pause ──
-const composer = reactive({ open: false, mode: "drill", value: "" });
+// (A step's smaller steps are written in Break down, Revision 114; this dialog names a new focus or routine.)
+const composer = reactive({ open: false, mode: "new", value: "" });
 const composerField = ref(null);
 const COPY = {
-  drill: { title: "Break down this step", label: "What smaller steps does it take?", confirm: "Break down", requireText: true },
   new: { title: "New focus", label: "What do you want to focus on?", confirm: "Start", requireText: true },
   routine: { title: "New routine", label: "What is it called?", hint: "You add its steps next.", confirm: "Make it", requireText: true },
-  pause: { title: "Pause", label: "Waiting on… (optional)", hint: "It stays on the queue, with this note, to pick up again.", confirm: "Pause", requireText: false },
 };
 const composerCopy = computed(() => COPY[composer.mode]);
 const canConfirm = computed(() => !composerCopy.value.requireText || composer.value.trim().length > 0);
@@ -205,10 +205,7 @@ function openComposer(mode) {
 function confirmComposer() {
   if (!canConfirm.value) return;
   const text = composer.value;
-  const c = card.value;
-  if (composer.mode === "drill" && c) said(rb.decompose({ seq: c.step.seq, item: c.step.itemId, steps: stepsFromText(text) }));
-  else if (composer.mode === "new") said(rb.focusOn({ words: text }));
-  else if (composer.mode === "pause" && c) said(rb.pauseRun({ runId: c.runId, reason: text.trim() }));
+  if (composer.mode === "new") said(rb.focusOn({ words: text }));
   else if (composer.mode === "routine") {
     const made = said(rb.newRoutine({ words: text }));
     if (made.ok) {
@@ -340,7 +337,6 @@ function handlePause() {
   const c = card.value;
   if (c) said(rb.pauseRun({ runId: c.runId }));
 }
-const showStepSources = computed(() => composer.mode === "drill" && (handoff.canPickSteps.value || handoff.canDecomposeElsewhere.value));
 
 // ── the card's moves ──
 const runId = () => card.value?.runId;
@@ -417,7 +413,12 @@ function handleStartReturned(steps) {
   const row = asked ? trailSteps.value?.rows.find((r) => r.itemId === asked && r.kind === "step") : null;
   const at = { seq: row?.seq ?? c.step.seq, item: row?.itemId ?? c.step.itemId };
   const called = routineId ? rb.callInto({ ...at, routineId }) : null;
-  const r = called?.ok ? called : said(rb.decompose({ ...at, steps }));
+  // Revision 121: steps written as lines elsewhere (ThinkPad's reply) come as prompts with their own steps; read as
+  // lines again, those with a shape ("For every …:", a value written at a step) are written as Break down writes them.
+  const text = linesOfSteps(steps);
+  const known = [...new Set([...(c.values ?? []).map((v) => v.name), ...(c.fields ?? []).map((f) => f.name)])];
+  const shaped = !called?.ok && linesHaveShape(readNotation(text, { known, routines: keptForLines(rb.data), inline: true })) ? rb.decomposeLines({ ...at, text, known }) : null;
+  const r = called?.ok ? called : shaped?.ok ? shaped : said(rb.decompose({ ...at, steps }));
   if (r.ok && row && !row.here) {
     const first = data.value.routines[r.seq]?.items?.[0]?.id;
     if (first) said(rb.jumpTo({ runId: c.runId, to: { path: [...row.path, first] } }));
@@ -653,15 +654,6 @@ function handleUndo() {
             @keydown.enter.exact.prevent="confirmComposer"
           />
           <p v-if="composerCopy.hint" class="composer-hint">{{ composerCopy.hint }}</p>
-          <div v-if="showStepSources" class="composer-sources">
-            <span class="composer-sources__label">Or get steps from</span>
-            <v-btn v-if="handoff.canPickSteps.value" size="small" variant="outlined" prepend-icon="mdi-format-list-numbered" @click="handleAskForSteps('pick')">
-              A routine
-            </v-btn>
-            <v-btn v-if="handoff.canDecomposeElsewhere.value" size="small" variant="outlined" prepend-icon="mdi-notebook-outline" @click="handleAskForSteps('decompose')">
-              Think it through in ThinkPad
-            </v-btn>
-          </div>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
           <v-spacer />
@@ -943,19 +935,6 @@ function handleUndo() {
 }
 
 .focus-routines__meta {
-  font-size: 0.8rem;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.composer-sources {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.composer-sources__label {
   font-size: 0.8rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }

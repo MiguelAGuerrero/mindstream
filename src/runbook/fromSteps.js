@@ -123,10 +123,13 @@ export function writeLocal(data, owner, tree, apply) {
  * and its breakdown made to say the lines. A run on that step is then at the first line. Refused `lines` while a
  * problem keeps the lines from being written, or as the engine refuses. Answers { ok, data, seq, said }.
  */
-export function linesInto(data, seq, item, read, env) {
-  if (!read || !read.tree.length) return refused(data, "empty");
-  if (read.blocking) return refused(data, "lines");
-  const apply = (d, at, edit) => {
+export function linesInto(data, seq, item, read, env, owner) {
+  return linesUnder(data, seq, item, read, applyWith(env), owner);
+}
+
+/** Engine edits on live data, as `writeNotation` and `writeLocal` make them: (d, at, edit) → { ok, data, ids }. */
+export function applyWith(env) {
+  return (d, at, edit) => {
     const ids = [];
     const e = env();
     const r = editRoutine(d, at, edit, { now: e.now, id: () => {
@@ -136,21 +139,44 @@ export function linesInto(data, seq, item, read, env) {
     } });
     return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
   };
+}
+
+/**
+ * linesInto's work through `apply(d, seq, edit) → { ok, data, ids, reason }`, so the same lines can be written into
+ * live data or a routine's draft (Revision 121: Routines' Break it down). `owner`: where the lines' "To …:" blocks are
+ * kept; none, inside the breakdown itself.
+ */
+export function linesUnder(data, seq, item, read, apply, owner) {
+  if (!read || !read.tree.length) return refused(data, "empty");
+  if (read.blocking) return refused(data, "lines");
   const first = read.tree.find((n) => n.kind !== "def");
   if (!first) return refused(data, "empty");
-  // What is written under the step: only the lines' own (no signature for a breakdown); the routines written in them
-  // first, each its own, kept inside the breakdown.
-  const write = (d0, at) => {
-    const local = writeLocal(d0, at, read.tree, apply);
-    if (!local.ok) return local;
-    return writeNotation(local.data, at, { ...read, tree: local.tree, gives: "" }, apply);
-  };
   // (A focus broken down keeps itself as the step its lines are under, as in `stepsInto`.)
-  const broken = editRoutine(data, seq, { kind: "breakDown", item, steps: [first.kind === "step" ? first.words : first.line] }, env());
+  const broken = apply(data, seq, { kind: "breakDown", item, steps: [first.kind === "step" ? first.words : first.line] });
   if (!broken.ok) return refused(data, broken.reason ?? "cannot");
   const sub = readRoutine(broken.data, seq)?.items.find((i) => i.id === item)?.ref;
   if (!sub) return refused(data, "cannot");
-  const w = write(broken.data, sub);
+  // What is written under the step: only the lines' own (no signature for a breakdown); the routines written in them
+  // first, each its own, kept inside the breakdown (or with `owner`).
+  const local = writeLocal(broken.data, owner ?? sub, read.tree, apply);
+  if (!local.ok) return refused(data, local.reason ?? "cannot");
+  const w = writeNotation(local.data, sub, { ...read, tree: local.tree, gives: "" }, apply);
+  return w.ok ? { ok: true, data: w.data, seq: sub, said: w.said } : refused(data, w.reason ?? "cannot");
+}
+
+/**
+ * Lines written as an "In any order" block at the end of `seq` (Revision 121): each line a part. A part is a step (its
+ * value in braces where it is first written); a "For every …:", a "To …:" block or a line that runs a routine can't be
+ * a part (P-99), refused `any-parts`. Through `apply`, as linesUnder. Answers { ok, data, seq, said }.
+ */
+export function linesAsAny(data, seq, read, apply) {
+  if (!read || !read.tree.length) return refused(data, "empty");
+  if (read.blocking) return refused(data, "lines");
+  if (read.tree.some((n) => n.kind !== "step")) return refused(data, "any-parts");
+  const made = apply(data, seq, { kind: "addAny", parts: [] });
+  if (!made.ok) return refused(data, made.reason ?? "cannot");
+  const sub = made.ids[0];
+  const w = writeNotation(made.data, sub, { ...read, gives: "" }, apply);
   return w.ok ? { ok: true, data: w.data, seq: sub, said: w.said } : refused(data, w.reason ?? "cannot");
 }
 

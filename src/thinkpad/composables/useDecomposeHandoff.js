@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useHandoffStore } from "../../handoff/handoffStore.js";
 import { HANDOFF_QUERY_PARAM } from "../../handoff/toolRegistry.js";
 import { usePadStore } from "../store/padStore";
-import { itemsFromDraft } from "../domain/decomposeReturn.js";
+import { stepsOfLines } from "../../handoff/steps.js";
 import { formTextFromSteps } from "../domain/formFromSteps.js";
 
 /**
@@ -108,13 +108,14 @@ export function useDecomposeHandoff() {
 
   /**
    * Reply with what came of the thinking and go back to the item that asked. `words`: prose (kept whole as the
-   * artifact's words; its first line is the reply's line); `link`: `{ name, where }`; `steps`: lines, one step each;
+   * artifact's words; its first line is the reply's line); `link`: `{ name, where }`; `steps`: lines, one step each, the
+   * lines indented under one its own steps (Revision 121);
    * `question`: send the words back as a sharper question instead of an answer. False when there is nothing to send.
    */
   function replyWith({ words = "", link = null, steps = "", question = false } = {}) {
     const handoff = open.value;
     const prose = typeof words === "string" ? words.trim() : "";
-    const list = question ? [] : itemsFromDraft(steps);
+    const list = question ? [] : stepsOfLines(steps);
     const where = typeof link?.where === "string" ? link.where.trim() : "";
     if (!handoff || (question ? !prose : !prose && !where && !list.length)) return false;
     const first = prose.split(/\r?\n/).find((l) => l.trim()) ?? "";

@@ -36,6 +36,8 @@ import { computed, nextTick, reactive, ref } from "vue";
 import { isName, itemNameFor } from "../../engine/values";
 import { nameFor, say, suggestions, unbraced, wordParts, written } from "../../runbook/editorWords";
 import RoutineLines from "./RoutineLines.vue";
+import StepsEditor from "../../views/StepsEditor.vue";
+import { readNotation } from "../../runbook/notation";
 
 const props = defineProps({
   /** routineViews.routineEditor. */
@@ -49,7 +51,7 @@ const props = defineProps({
   asLines: { type: Object, default: null },
 });
 
-const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out", "log", "mode", "lines"]);
+const emit = defineEmits(["close", "edit", "save", "cancel", "start", "change", "meta", "copy", "remove", "write-out", "log", "mode", "lines", "draft-lines"]);
 
 const e = computed(() => props.editor);
 const change = (seq, edit) => emit("change", { seq, edit });
@@ -97,14 +99,14 @@ const blank = { mode: "reword", row: null, value: "", value2: "", choice: "", in
 const sheet = reactive({ open: false, ...blank });
 
 const SHEET = {
-  breakDown: { title: "Break it down", label: "Smaller steps, one per line", confirm: "Break down", lines: true },
+  breakDown: { title: "Break it down", label: "The smaller steps", hint: "One step a line. “For every …:” and “To …:” take the lines indented under them.", confirm: "Break down", lines: true, steps: true },
   addInside: { title: "Add a step inside", label: "The step", confirm: "Add" },
   rename: { title: "Rename the routine", label: "Its name", confirm: "Rename" },
   gap: { title: "What it is for", label: "Closes the gap when… (optional)", confirm: "Keep", optional: true },
   sigAdd: { title: "", label: "In your words", confirm: "Add" },
   sigName: { title: "", label: "In your words", confirm: "Change" },
   giver: { title: "", label: "", confirm: "" },
-  any: { title: "In any order", label: "Its parts, one per line", hint: "Each part is taken up when you choose; the step after waits for all of them.", confirm: "Add", lines: true },
+  any: { title: "In any order", label: "Its parts", hint: "One part a line. Each part is taken up when you choose; the step after waits for all of them.", confirm: "Add", lines: true, steps: true },
   each: { title: "For each", label: "", confirm: "Add" },
   kept: { title: "The list", label: "Its items, one per line", confirm: "Keep", lines: true, optional: true },
   call: { title: "Run a routine as a step", label: "", confirm: "Add" },
@@ -145,8 +147,16 @@ const nameOffers = computed(() => {
   return suggestions(sheet.value, own);
 });
 
+// Revision 121: smaller steps and an In any order block's parts are typed in the steps editor, in the notation the
+// lines are written in everywhere, read with the values the routine has.
+const stepsReading = computed(() => ({ ...(props.asLines?.reading ?? { inline: true, linkMarked: true }), known: e.value.known ?? [] }));
+const stepsRead = computed(() => (sheetCopy.value?.steps ? readNotation(sheet.value, stepsReading.value) : null));
+/** In any order: a part is a step (P-99), never a For every, a "To …:" block or a routine run. */
+const notAPart = computed(() => sheet.mode === "any" && !!stepsRead.value?.tree.some((n) => n.kind !== "step"));
+
 const canConfirm = computed(() => {
   const m = sheet.mode;
+  if (sheetCopy.value?.steps) return !!stepsRead.value?.tree.length && !stepsRead.value.blocking && !notAPart.value;
   if (m === "each") return !!eachList.value && !!eachItem.value;
   if (m === "call") return !!sheet.choice;
   if (m === "bind") return sheet.choice === "words" ? !!sheet.value.trim() : !!sheet.choice;
@@ -164,7 +174,7 @@ function confirmSheet() {
   const sig = e.value.signature;
   switch (sheet.mode) {
     case "breakDown":
-      change(row.seq, { kind: "breakDown", item: row.itemId, steps: lines(sheet.value).map(stored) });
+      emit("draft-lines", { seq: row.seq, item: row.itemId, text: sheet.value, known: stepsReading.value.known });
       break;
     case "addInside":
       change(row.ref, { kind: "addStep", text: stored(text) });
@@ -192,7 +202,7 @@ function confirmSheet() {
       break;
     }
     case "any":
-      change(id, { kind: "addAny", parts: lines(sheet.value).map(stored) });
+      emit("draft-lines", { seq: id, text: sheet.value, known: stepsReading.value.known });
       break;
     case "each": {
       const own = sheet.choice === "kept" ? "kept" : sheet.choice === "asked" ? "asked" : undefined;
@@ -611,6 +621,11 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             <v-text-field v-model="sheet.value" label="Its name" placeholder="Photo drive" persistent-placeholder variant="outlined" density="compact" hide-details autofocus enterkeyhint="next" />
             <v-text-field v-model="sheet.value2" label="A link, or where it is" placeholder="https://…" persistent-placeholder inputmode="url" autocapitalize="off" variant="outlined" density="compact" hide-details class="mt-3" enterkeyhint="done" @keydown.enter.prevent="confirmSheet" />
           </template>
+          <!-- Smaller steps, a block's parts: the steps editor (Revision 121). -->
+          <template v-else-if="sheetCopy.steps">
+            <StepsEditor v-model="sheet.value" class="rt-sheet__steps" :label="sheetCopy.label" :reading="stepsReading" problems autofocus />
+            <p v-if="notAPart" class="rt-sheet__problem" role="alert">A part is one step: a “For every …:”, a “To …:” or a routine can't be one.</p>
+          </template>
           <v-textarea
             v-else
             v-model="sheet.value"
@@ -708,6 +723,15 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
 
 .rt-editor__hint,
 .rt-editor__tip,
+.rt-sheet__steps :deep(.cm-editor) {
+  min-height: 7.5em;
+  max-height: 50vh;
+}
+.rt-sheet__problem {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: rgb(var(--v-theme-warning));
+}
 .rt-sheet__hint {
   margin: 4px 0 0;
   font-size: 0.8rem;

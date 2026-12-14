@@ -2978,11 +2978,111 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft came back after a reload");
   },
 
+  // Revision 121: every place steps are typed as lines is the one steps editor (StepsEditor), read in the notation.
+  "a step broken down in Routines' Steps view is written in the steps editor: Cancel changes nothing, a For every is kept, left halfway it is ended from Home": async (page) => {
+    await newRoutine(page, "Read a book", ["Pick a book", "Read it"]);
+    await giveValue(page, "Pick a book", "book");
+    const openBreakDown = async () => {
+      await tap(page, page.getByRole("button", { name: "Change Read it" }));
+      await tap(page, page.locator(".rt-open").getByRole("button", { name: "Break it down" }));
+    };
+    const LINES = "Break {book} into {chunks}\nFor every chunk:\n  Write its {main idea}";
+    await openBreakDown();
+    const dialog = page.locator(".v-dialog");
+    const box = dialog.getByLabel("The smaller steps");
+    await box.fill(LINES);
+    check(await dialog.locator(".cm-content .cm-ms-declared").count(), "the box is not the steps editor (no values marked)");
+    check(!(await dialog.locator(".steps-editor__problems li").count()), "a value given above was flagged");
+    check(await dialog.getByRole("button", { name: "Indent" }).count(), "the steps editor has no Indent for a phone");
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    check(!(await page.getByText("Write its main idea").count()), "Cancel broke the step down");
+    await openBreakDown();
+    await dialog.getByLabel("The smaller steps").fill(LINES);
+    await tap(page, dialog.getByRole("button", { name: "Break down" }));
+    await page.getByText("Write its main idea").first().waitFor({ state: "attached", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Editing/.test(r)), `the unsaved break down is not on Home: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Read a book" }));
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.reload();
+    await page.waitForTimeout(800);
+    await page.locator(".rt-mode").getByRole("button", { name: "Steps", exact: true }).click().catch(() => {});
+    await page.getByText("Write its main idea").first().waitFor({ state: "attached", timeout: 8000 });
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "a goal's step split in the steps editor: backed out of, nothing changes; a For every kept, the goal is on its first line": async (page) => {
+    await startGoal(page, "A song for my sister");
+    const step = page.locator(".goals__step .goals__words").first();
+    const first = await step.innerText();
+    const dialog = page.locator(".v-dialog");
+    const open = async () => {
+      await tap(page, page.getByRole("button", { name: "More for this goal" }));
+      await tap(page, page.locator(".v-overlay--active .v-list-item", { hasText: "Change how this goes" }));
+      await tap(page, dialog.getByText("Split it into smaller steps"));
+    };
+    await open();
+    const box = dialog.getByLabel("The smaller steps");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    const was = await box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    check(was.trim().length > 0, "the step's own words are not the first line");
+    await box.fill(`${was.trim()}\nList {examples} like it\nFor every example:\n  Say what works in it`);
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    check((await step.innerText()) === first, "a split backed out of changed the step");
+    await open();
+    await dialog.getByLabel("The smaller steps").fill(`${was.trim()}\nList {examples} like it\nFor every example:\n  Say what works in it`);
+    await tap(page, dialog.getByRole("button", { name: "Next", exact: true }));
+    await dialog.locator(".goals__row--changed", { hasText: "For each example in examples" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, dialog.getByRole("button", { name: "Keep" }));
+    await page.waitForTimeout(400);
+    check((await step.innerText()) === first, `the goal is not on the first smaller step: ${await step.innerText()}`);
+    await goHome(page);
+    check((await pickUp(page)).length === 1, `expected the goal's one row, saw ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  "steps written with a For every in ThinkPad's reply come back to Focus as that loop; discarded, nothing is added": async (page) => {
+    const reply = async () => {
+      await askFromStep(page, "Think it through in ThinkPad");
+      await page.waitForURL(/thinkpad/, { timeout: 8000 });
+      const box = page.getByLabel("Steps, one per line");
+      await box.waitFor({ state: "visible", timeout: 8000 });
+      await box.fill("Pick the {parts}\nFor every part:\n  Write its opening line");
+      check(await page.locator(".decompose-panel .cm-ms-declared").count(), "the reply's steps are not in the steps editor");
+      await tap(page, page.getByRole("button", { name: /Send back to Focus · 2 steps/ }));
+      await page.waitForURL(/focus/, { timeout: 8000 });
+      await page.getByText("Steps from ThinkPad").waitFor({ state: "visible", timeout: 8000 });
+      check(/Write its opening line/.test(await page.locator(".return-steps").innerText()), "the lines under the For every are not shown");
+    };
+    await newFocus(page, "Outline the talk");
+    await reply();
+    await tap(page, page.getByRole("button", { name: "Discard" }));
+    check(!(await page.getByText("Write its opening line").count()), "a discarded reply added steps");
+    await goHome(page);
+    check(!(await pickUp(page)).some((r) => /aiting on/.test(r)), `still waiting: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Outline the talk" }));
+    await page.locator(".srun-focus", { hasText: "Outline the talk" }).waitFor({ state: "visible", timeout: 8000 });
+    await reply();
+    await tap(page, page.getByRole("button", { name: /^Start 2 steps/ }));
+    await page.locator(".srun-focus", { hasText: "Pick the" }).waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Outline the talk|Pick the/.test(r)), `the run is not on Home: ${JSON.stringify(await pickUp(page))}`);
+    await tap(page, page.locator(".home-loops__row", { hasText: /Outline the talk|Pick the/ }));
+    await endRun(page);
+    await goHome(page);
+    check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
   "a run taken into an In any order block and walked away from is picked up from Home and ended": async (page) => {
     await newRoutine(page, "Send the prints", ["Print them"]);
     await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
     await tap(page, page.locator(".v-list-item", { hasText: "In any order" }));
-    await page.locator(".v-dialog textarea").first().fill("Email Ann\nEmail Bo");
+    // (Revision 121: the parts are typed in the steps editor; a For every can't be a part, and Add waits.)
+    const parts = page.locator(".v-dialog").getByLabel("Its parts");
+    await parts.fill("Email Ann\nFor every print:\n  Sign it");
+    await page.locator(".rt-sheet__problem").waitFor({ state: "visible", timeout: 8000 });
+    check(await page.locator(".v-dialog").getByRole("button", { name: "Add" }).isDisabled(), "a For every was taken as a part");
+    await parts.fill("Email Ann\nEmail Bo");
     await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Add" }));
     await tap(page, page.getByRole("button", { name: "Save" }));
     await tap(page, page.getByRole("button", { name: "Start" }));

@@ -85,6 +85,7 @@ const REFUSED = {
   locked: "It was edited by a newer version of the app; it can't be changed here.",
   cannot: "That can't be done here.",
   lines: "Fix the lines marked first.",
+  "any-parts": "A part is one step: a “For every …:”, a “To …:” or a routine can't be one.",
 };
 const refusal = ref("");
 function said(r) {
@@ -229,6 +230,7 @@ function remove() {
           @cancel="said(rb.cancelDraft({ routineId: editor.routineId }))"
           @start="start({ id: editor.routineId, runId: editor.runId })"
           @change="({ seq, edit }) => said(rb.editDraft({ routineId: editor.routineId, seq, edit }))"
+          @draft-lines="(l) => said(rb.draftLines({ routineId: editor.routineId, ...l }))"
           @meta="(m) => said(rb.editDraftMeta({ routineId: editor.routineId, ...m }))"
           @copy="copy"
           @remove="remove"

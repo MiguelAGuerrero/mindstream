@@ -3,14 +3,18 @@
 // "think" request). Think on the pad as usual, then send back what came of it
 // (slice 5): the words (the pad's prose is suggested for you), a link if the
 // thinking made or found one, and steps when it came to some (list lines on the
-// pad are suggested). Or ask back a sharper question, or drop it. Every way
+// pad are suggested), written in the steps editor (Revision 121: values in
+// braces, "For every …:" with lines indented under it; they go as prompts with
+// their own steps, and the tool that asked reads them as lines again). Or ask back a sharper question, or drop it. Every way
 // out, and "Back to …" (which leaves it waiting), returns to the item that
 // asked. It is its own column so it never takes height from the pad, and
 // renders nothing when no one is waiting.
 import { computed, ref, watch } from "vue";
 import { usePadStore } from "../store/padStore";
 import { useDecomposeHandoff } from "../composables/useDecomposeHandoff";
-import { itemsFromDraft, itemsFromPadText, proseFromPadText } from "../domain/decomposeReturn.js";
+import { itemsFromPadText, proseFromPadText } from "../domain/decomposeReturn.js";
+import { stepsOfLines } from "../../handoff/steps.js";
+import StepsEditor from "../../views/StepsEditor.vue";
 import { getTool } from "../../handoff/toolRegistry.js";
 
 const padStore = usePadStore();
@@ -39,7 +43,7 @@ watch(padText, (text) => {
   if (!touched.value.steps) draft.value = itemsFromPadText(text).join("\n");
 });
 
-const count = computed(() => itemsFromDraft(draft.value).length);
+const count = computed(() => stepsOfLines(draft.value).length);
 const canSend = computed(() => !!words.value.trim() || !!linkWhere.value.trim() || count.value > 0);
 // A one-way Send has no one to reply to: the pad is simply the work (Revision 56).
 const handoff = computed(() => (decompose.open.value?.oneWay ? null : decompose.open.value));
@@ -51,9 +55,9 @@ function onWords(event) {
   touched.value = { ...touched.value, words: true };
   words.value = event.target.value;
 }
-function onSteps(event) {
+function onSteps(text) {
   touched.value = { ...touched.value, steps: true };
-  draft.value = event.target.value;
+  draft.value = text;
 }
 const link = () => (linkWhere.value.trim() ? { name: linkName.value, where: linkWhere.value } : null);
 function send() {
@@ -104,14 +108,8 @@ function jumpToReply() {
       <input id="reply-link" v-model="linkWhere" class="decompose-panel__line" placeholder="https://… or where it is" />
       <input v-if="linkWhere.trim()" v-model="linkName" class="decompose-panel__line" aria-label="Its name" placeholder="Its name (optional)" />
 
-      <label class="decompose-panel__label" for="decompose-steps">Steps, one per line (optional)</label>
-      <textarea
-        id="decompose-steps"
-        class="decompose-panel__input"
-        :value="draft"
-        placeholder="1. First small step&#10;2. Next step"
-        @input="onSteps"
-      />
+      <p class="decompose-panel__label">Steps, one per line (optional)</p>
+      <StepsEditor class="decompose-panel__steps" :model-value="draft" label="Steps, one per line" placeholder="First small step&#10;Next step" @update:model-value="onSteps" />
 
       <footer class="decompose-panel__actions">
         <v-btn color="primary" variant="flat" block :disabled="!canSend" @click="send">
@@ -202,6 +200,11 @@ function jumpToReply() {
   margin-top: 6px;
   font-size: 0.8rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+}
+
+.decompose-panel__steps :deep(.cm-editor) {
+  min-height: 6em;
+  max-height: 40vh;
 }
 
 .decompose-panel__input {
