@@ -6,6 +6,8 @@
 // ./pipe.js) and says what was typed, which step was passed, and when the result is to be resolved. It knows no
 // tool, no thread and no store.
 import { computed, nextTick, reactive, ref, watch } from "vue";
+import { doesVerb } from "../engine/verbs";
+import VerbWords from "./VerbWords.vue";
 
 const props = defineProps({
   /** `pipeState(...)`'s result when matched: { at, finished, steps, result, given }. */
@@ -57,10 +59,19 @@ const canPickRoutine = computed(() => canCall(step.value) && !step.value.options
 const canBreakDown = computed(() => canCall(step.value) && step.value.how);
 
 const fold = (s) => String(s ?? "").toLowerCase();
+// Revision 120: the routines that do the step's verb ("Doubt it" and "Doubting a claim"): its verb is marked, a tap on
+// it opens the list, and they are listed first.
+const verbMatches = computed(() => (step.value ? props.routines.filter((r) => doesVerb(step.value.prompt, r.label)) : []));
 const found = computed(() => {
   const q = fold(find.value).trim();
-  return q ? props.routines.filter((r) => fold(`${r.label} ${r.about}`).includes(q)) : props.routines;
+  if (q) return props.routines.filter((r) => fold(`${r.label} ${r.about}`).includes(q));
+  const first = new Set(verbMatches.value.map((r) => r.id));
+  return [...verbMatches.value, ...props.routines.filter((r) => !first.has(r.id))];
 });
+function openPick() {
+  picking.value = true;
+  find.value = "";
+}
 function togglePick() {
   picking.value = !picking.value;
   find.value = "";
@@ -125,7 +136,7 @@ function primary() {
         <!-- The step being worked: the open one, or an earlier one opened again. -->
         <div v-if="s.index === current" class="pipe__now">
           <div class="pipe__count">Step {{ s.index + 1 }} of {{ total }}<template v-if="s.last"> · the result</template></div>
-          <label class="pipe__op" :for="`pipe-step-${s.index}`">{{ s.prompt }}</label>
+          <label class="pipe__op" :for="`pipe-step-${s.index}`"><VerbWords :words="s.prompt" :marked="canPickRoutine && verbMatches.length > 0" @open="openPick" /></label>
           <div v-if="s.before && s.state === 'open'" class="pipe__before">
             <div class="pipe__label">Last time</div>
             <div>{{ s.before }}</div>

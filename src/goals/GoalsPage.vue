@@ -14,7 +14,8 @@ import { goalPlan, goalStep, withoutTitle } from "./goalView";
 import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget } from "./change";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { IN_THE_WAY } from "./starters";
-import { FAMILIES, givenFor, waysFor } from "./ways";
+import { FAMILIES, givenFor, waysByVerb, waysFor } from "./ways";
+import VerbWords from "../views/VerbWords.vue";
 import { splitAt } from "./split";
 import { readRoutine, readRun } from "../engine/run";
 import { SLOTS, lensOf, nextLens, unitOutline } from "./unit";
@@ -46,7 +47,7 @@ function said(r, ok = "") {
 }
 
 // ── Start a goal (wizard 1) ──
-const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false });
+const wizard = reactive({ open: false, at: 0, aim: "", kind: "", done: "", limit: "", from: "", cameFrom: "", partOf: null, need: "", ways: [], how: "", more: false, here: false, byVerb: false });
 // Decision 11: every goal is worked by the general routine, so a goal of its own is started from an earlier one only
 // when its way was kept as a way of working (by its name); otherwise Start a goal asks only for the aim.
 const earlier = computed(() => listed.value.filter((g) => g.routineId && g.status !== "removed" && (wizard.partOf ? g.kind === wizard.kind : !!goals.wayOf(g))));
@@ -62,6 +63,8 @@ const shownWays = computed(() => (wizard.more ? wizard.ways : wizard.ways.slice(
 const questions = computed(() => {
   // Decision 11: a goal of its own asks only for the aim; how to go about it comes up only when Do it is drilled into.
   if (!wizard.partOf) return ["aim", ...(earlier.value.length ? ["from"] : [])];
+  // Revision 120: from the step's marked verb, only the routines that do it.
+  if (wizard.byVerb) return ["how"];
   const how = FAMILIES[wizard.kind] && wizard.ways.length ? ["how"] : [];
   const own = !how.length || wizard.how === "own" ? ["aim", ...(earlier.value.length ? ["from"] : [])] : [];
   return ["kind", ...how, ...own];
@@ -93,9 +96,27 @@ function workOut(f) {
     // The strategies are found once what is in the way is chosen (chooseKind); for the step the goal stands on, two
     // answers that change how it goes here (It's too big, I'm waiting on something).
     need: need ?? "", ways: [], how: "", more: false,
-    here: !f || !!f.here,
+    here: !f || !!f.here, byVerb: false,
   });
 }
+/**
+ * The routines that do the step's verb (Revision 120): its verb is marked, and a tap on it offers them as ways of doing
+ * the step, in the same sheet as "I'm not sure yet" (closing it changes nothing). "None of these" goes on to that sheet's
+ * own questions.
+ */
+const verbWays = computed(() => {
+  const v = view.value;
+  if (!v || !goal.value?.runId || v.form || !v.field || v.field.options || v.canBegin) return [];
+  return waysByVerb(rb.data, goal.value.runId, v.step.text, v.field.name);
+});
+function workOutByVerb() {
+  workOut();
+  if (!wizard.open) return;
+  Object.assign(wizard, { byVerb: true, kind: "verb", ways: verbWays.value, how: "0" });
+}
+watch(() => wizard.how, (how) => {
+  if (wizard.byVerb && how === "own") Object.assign(wizard, { byVerb: false, kind: "", ways: [], how: "", at: 0 });
+});
 const canGoOn = computed(() => (question.value === "aim" ? !!wizard.aim.trim() : question.value === "kind" ? !!wizard.kind : question.value === "how" ? !!wizard.how : true));
 /** "Something else" (Revision 75): answers that change how this step goes, made in the change wizard with its Undo. */
 const ELSE = Object.freeze([
@@ -637,7 +658,7 @@ function takeUp(id) {
         <p v-if="lastTime && goal.status === 'open'" class="goals__about">{{ lastTime }}</p>
         <section v-if="view && goal.status === 'open' && !view.ended" class="goals__step" aria-label="This step">
           <p v-for="u in used" :key="u" class="goals__about">As I said. {{ u }}</p>
-          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }">{{ titled(view.step.text) }}</p>
+          <p v-if="!view.form" class="goals__words" :class="{ goals__waiting: view.step.kind === 'wait' }"><VerbWords :words="titled(view.step.text)" :marked="verbWays.length > 0" @open="workOutByVerb" /></p>
           <template v-if="!view.form">
             <div v-for="l in view.lists" :key="l.name" class="goals__given">
               <p class="goals__label">{{ l.label }}</p>
@@ -829,12 +850,12 @@ function takeUp(id) {
             <v-radio-group v-model="wizard.how" hide-details class="goals__ways" aria-label="Ways to go about it">
               <v-radio v-for="w in shownWays" :key="w.name" :value="String(wizard.ways.indexOf(w))">
                 <template #label>
-                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span>{{ w.name }}</span></span>
+                  <span class="goals__choice"><strong>{{ w.cue }}</strong><span v-if="w.name !== w.cue">{{ w.name }}</span></span>
                 </template>
               </v-radio>
               <v-radio value="own">
                 <template #label>
-                  <span class="goals__choice"><strong>None of these</strong><span>I’ll say what I want to {{ wizard.kind === "find" ? "find out" : wizard.kind === "decide" ? "decide" : "make" }}</span></span>
+                  <span class="goals__choice"><strong>None of these</strong><span>{{ wizard.byVerb ? "I’ll find another way" : `I’ll say what I want to ${wizard.kind === "find" ? "find out" : wizard.kind === "decide" ? "decide" : "make"}` }}</span></span>
                 </template>
               </v-radio>
             </v-radio-group>

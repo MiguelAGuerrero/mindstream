@@ -50,6 +50,13 @@ export function sameVerb(a: string, b: string): boolean {
   return false;
 }
 
+/** Whether a routine of the name `name` does the verb of a step of the words `words` (the same verb first). */
+export function doesVerb(words: unknown, name: unknown): boolean {
+  const a = verbOf(words);
+  const b = verbOf(name);
+  return !!a && !!b && sameVerb(a, b);
+}
+
 /**
  * What a step hands the routine that does its verb: the words after the verb as typed ("the chapter"), or a value by its
  * name when they hold one ("the {chapter}": the value, so each round of a For every hands its own). None when the verb
@@ -115,8 +122,7 @@ export function doersOf(data: Data, words: unknown, except: Id[] = []): Doer[] {
       if (!owner || (typeof owner.ownedBy === 'string' && owner.local !== true)) continue;
       from = owner.words;
     } else if (raw.ownedBy !== undefined) continue;
-    const v = verbOf(r.words);
-    if (!v || !sameVerb(verb, v) || !r.items.length) continue;
+    if (!doesVerb(words, r.words) || !r.items.length) continue;
     const io = callIO(data, id);
     out.push({ id, words: r.words, takes: io.asks, gives: io.gives, local, ...(from !== undefined && { from }), steps: r.items.map((i) => rowWords(data, i)).filter(Boolean), uses: callersOf(data, id).length });
   }

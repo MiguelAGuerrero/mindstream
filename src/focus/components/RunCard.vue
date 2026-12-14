@@ -18,7 +18,7 @@
 // asked, as content: the words in full and the link (only an http(s) address
 // opens; anything else is words). What other steps were given is in the values
 // row. A run another tool asked for has one tap back to it.
-import VerbWords from "./VerbWords.vue";
+import VerbWords from "../../views/VerbWords.vue";
 import { computed } from "vue";
 import ListField from "./ListField.vue";
 

@@ -5,7 +5,7 @@
 // first field goes back (src/focus/model/flow.js); at the run's last step Next opens the review. What this form does
 // not hold (a part to pick, a request to another tool) is the card's: the page shows the card for those. Break down is
 // its own view over the screen (BreakDownView, Revision 114).
-import VerbWords from "./VerbWords.vue";
+import VerbWords from "../../views/VerbWords.vue";
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { goesOn, isListField, itemsOf, keyAt, readingOf } from "../model/flow.js";
 import { say } from "../../runbook/editorWords";

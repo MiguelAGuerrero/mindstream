@@ -132,3 +132,28 @@ describe("the strategies for what is in the way", () => {
     expect(waysFor(ok(on, { kind: "next", runId }).data, runId, "find")).toEqual([]);
   });
 });
+
+// Revision 120, slice 2: the routines that do a goal step's verb, offered as ways of doing it.
+describe("the ways that do a step's verb", () => {
+  it("are the person's routines whose words start with the step's verb, giving what the step needs", async () => {
+    const { verbOf } = await import("../engine/verbs");
+    const { editRoutine } = await import("../engine/run");
+    const { waysByVerb } = await import("./ways");
+    let { d, runId } = decideAt2();
+    const words = goalStep(d, runId).step.text;
+    const verb = verbOf(words);
+    expect(verb).toBeTruthy();
+    const mine = ok(d, { kind: "new", words: `${verb} it my way` });
+    d = editRoutine(mine.data, mine.routineId, { kind: "addStep", text: "Write the {question}" }, env()).data;
+    d = editRoutine(d, mine.routineId, { kind: "signature", takes: [], gives: ["question"] }, env()).data;
+    const other = ok(d, { kind: "new", words: "Zigzag about" });
+    d = editRoutine(other.data, other.routineId, { kind: "addStep", text: "Zig" }, env()).data;
+    const ways = waysByVerb(d, runId, words);
+    expect(ways).toEqual([{ routineId: mine.routineId, name: `${verb} it my way`, about: "", cue: `${verb} it my way`, gives: "question" }]);
+  });
+  it("are none for a step whose verb no routine does", async () => {
+    const { waysByVerb } = await import("./ways");
+    const { d, runId } = decideAt2();
+    expect(waysByVerb(d, runId, "Zigzag the question")).toEqual([]);
+  });
+});

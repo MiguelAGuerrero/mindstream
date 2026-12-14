@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { editRoutine, Env, runVerb } from './run';
 import { Data, emptyData, Id } from './types';
-import { doersOf, handedOf, sameVerb, verbOf } from './verbs';
+import { doersOf, doesVerb, handedOf, sameVerb, verbOf } from './verbs';
 
 let n = 0;
 beforeEach(() => {
@@ -119,5 +119,13 @@ describe('the routines that do a step\'s verb', () => {
       ['Skim a text', 1],
       ['Skim notes', 0],
     ]);
+  });
+});
+
+describe('whether a routine by its name does a step\'s verb', () => {
+  it('is whether their first words are the same verb', () => {
+    expect(doesVerb('Skim the chapter', 'Skimming a text')).toBe(true);
+    expect(doesVerb('Skim the chapter', 'Read a text')).toBe(false);
+    expect(doesVerb('{x} first', 'Skim a text')).toBe(false);
   });
 });

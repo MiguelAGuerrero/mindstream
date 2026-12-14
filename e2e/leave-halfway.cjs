@@ -707,6 +707,87 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 120, slice 2: in ThinkPad's routine thread, a step's verb a writing routine does is marked; a tap opens the
+  // list with those first; Close starts nothing; choosing one runs it in a thread of its own.
+  "a routine thread's step verb offers the routine that does it: closed, then used, left halfway and ended from Home": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Say it plainly");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const lines = page.getByLabel("The steps, one a line");
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill("Write it in one plain sentence");
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+
+    await page.goto(`${BASE}/thinkpad`);
+    await tap(page, page.locator(".thinkpad-new-fab"));
+    await page.locator(".thinkpad-new-dialog textarea").first().fill("Verb thread check");
+    await tap(page, page.getByRole("button", { name: "Create" }));
+    await tap(page, page.locator(".ProseMirror"));
+    await page.keyboard.type("Overload is what holds me back most.");
+    await tap(page, page.getByTitle(/^Reflect/));
+    await page.waitForTimeout(600);
+    await tap(page, page.locator(".ProseMirror p"), { at: "start" });
+    await tap(page, page.locator(".thinkpad-mini-picker").getByRole("button", { name: "Doubt", exact: true }));
+    const view = page.locator(".pipe");
+    await view.waitFor({ state: "visible", timeout: 8000 });
+    await view.locator("textarea").fill("Too much on is the cause.");
+    await tap(page, view.getByRole("button", { name: "Next" }));
+    const verb = view.getByRole("button", { name: "Routines that say" });
+    await verb.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "verb-thread-marked");
+    await tap(page, verb);
+    await view.locator(".pipe__pick").waitFor({ state: "visible", timeout: 8000 });
+    check(/Say it plainly/.test(await view.locator(".pipe__routine").first().innerText()), `the routine that does the verb is not first: ${await view.locator(".pipe__routine").first().innerText()}`);
+    // Closed: nothing starts.
+    await tap(page, view.locator(".pipe__pick").getByRole("button", { name: "Close" }));
+    check(!(await view.locator(".pipe__call").count()), "closing the list started a call");
+    // Used: it runs in a thread of its own; walked away from, every row on Home can be ended.
+    await tap(page, verb);
+    await tap(page, view.locator(".pipe__routine").first());
+    await page.locator(".pipe .pipe__now").waitFor({ state: "visible", timeout: 8000 });
+    await goHome(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Revision 120, slice 2: a goal's step verb a routine does is marked; a tap offers it as the way to do the step;
+  // Cancel changes nothing; Start works it out as a goal of its own, on Home with its ending.
+  "a goal step's verb offers the routine that does it: cancelled, then started as a way, ended from Home": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("List it out");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const lines = page.getByLabel("The steps, one a line");
+    await lines.waitFor({ state: "visible", timeout: 8000 });
+    await lines.fill("Write each {point} on a line");
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+
+    await startGoal(page, "A garden shed", undefined, null);
+    const step = page.locator(".goals__step");
+    const verb = step.getByRole("button", { name: "Routines that list" });
+    await verb.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "verb-goal-marked");
+    await tap(page, verb);
+    const dialog = page.locator(".v-dialog");
+    await dialog.getByText("Which is closest?").waitFor({ state: "visible", timeout: 8000 });
+    check(/List it out/.test(await dialog.innerText()), `the routine is not offered: ${await dialog.innerText()}`);
+    await tap(page, dialog.getByRole("button", { name: "Cancel" }));
+    await page.waitForTimeout(300);
+    const before = await step.locator(".goals__words").first().innerText();
+    check(/^List what/.test(before), `Cancel moved the goal: ${before}`);
+    await tap(page, verb);
+    await dialog.getByText("Which is closest?").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, dialog.getByRole("button", { name: "Start" }));
+    await page.waitForTimeout(800);
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /List it out/.test(r)), `expected the way being worked on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);

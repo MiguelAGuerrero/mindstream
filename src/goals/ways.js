@@ -7,6 +7,7 @@
 // (by its exact name, or by its plain type when the need is qualified, never
 // the reverse) and everything it takes is on hand, by type. Pure.
 // ---------------------------------------------------------------------------
+import { doersOf } from "../engine/verbs";
 import { library } from "../engine/library";
 import { callIO, place, readRoutine, readRun, routineNamed, visibleValue } from "../engine/run";
 import { nameKey } from "../engine/values";
@@ -172,4 +173,20 @@ export function givenFor(data, runId, way, words) {
   const have = onHand(data, run);
   const said = String(words ?? "").trim();
   return takes.map((t) => ({ name: t, items: forTake(have, t)?.items ?? (said && fromWords(t) ? [said] : []) })).filter((g) => g.items.length);
+}
+
+/**
+ * The routines that do the verb of a goal step's words (roadmap Revision 120), as ways of doing the step: the person's
+ * kept routines and the "To …:" blocks written in any routine (engine/verbs.ts doersOf), not one already on the goal's
+ * path; each gives what the step needs when it gives that, else its first value, else the step's need by name.
+ */
+export function waysByVerb(data, runId, words, need) {
+  const v = goalStep(data, runId);
+  const run = readRun(data, runId);
+  const wants = need ?? (v && !v.canBegin ? v.field?.name : undefined);
+  if (!v || !run || !wants || v.ended) return [];
+  const onPath = new Set(v.path.map((p) => nameKey(p)));
+  return doersOf(data, words)
+    .filter((d) => !onPath.has(nameKey(d.words)))
+    .map((d) => ({ routineId: d.id, name: d.words, about: "", cue: d.words, gives: answering(d.gives, wants) ?? d.gives[0] ?? wants }));
 }
