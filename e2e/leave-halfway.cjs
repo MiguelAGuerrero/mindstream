@@ -2071,6 +2071,75 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 124: Next item, in a loop inside a loop. Its sheet backed out of changes nothing; given, the inner loop goes
+  // on to its next item with the outer one where it was; Undo takes the run back to the steps left; a reload forgets the sheet.
+  "Next item in a For every inside a For every goes on to the next item, and its sheet backed out of changes nothing": async (page) => {
+    await newFocus(page, "Read the book");
+    /** The titles in the card's ⋯, read and closed again. */
+    const moves = async () => {
+      await tap(page, page.locator(".srun-note").getByRole("button", { name: "More for this step" }));
+      const list = page.locator(".v-overlay--active .v-list");
+      await list.waitFor({ state: "visible", timeout: 8000 });
+      const titles = (await list.locator(".v-list-item-title").allInnerTexts()).map((t) => t.trim());
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+      return titles;
+    };
+    await cardMove(page, "Break down");
+    await smallerSteps(page).fill(["List the {chapters}", "For every chapter:", "  List its {sections}", "  For every section:", "    Skim the {section}", "    Write its {note}"].join("\n"));
+    await page.waitForTimeout(200);
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    await page.locator(".srun-focus", { hasText: "List the chapters" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await moves()).some((t) => /^Next |^Finish this /.test(t)), "Next item is offered outside a For every");
+    await page.getByLabel("chapters 1").fill("one");
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await page.locator(".srun-focus", { hasText: "List its sections" }).waitFor({ state: "visible", timeout: 8000 });
+    await page.getByLabel("sections 1").fill("1.1");
+    await page.getByLabel("sections 1").press("Enter");
+    await page.getByLabel("sections 2").fill("1.2");
+    await tap(page, page.getByRole("button", { name: /^Next$/ }));
+    const focus = page.locator(".srun-focus");
+    await page.locator(".srun-focus", { hasText: "Skim the 1.1" }).waitFor({ state: "visible", timeout: 8000 });
+    // Started and backed out of: Cancel, and a reload with the sheet open, leave the run on the step it was on.
+    check((await moves()).includes("Next section"), `the control does not name the inner item (${JSON.stringify(await moves())})`);
+    await cardMove(page, "Next section");
+    const sheet = page.getByRole("dialog").filter({ hasText: "Next section" });
+    await sheet.getByLabel("note").waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, sheet.getByRole("button", { name: "Cancel" }));
+    check(!(await sheet.count()), "Cancel left the sheet open");
+    check((await focus.innerText()).includes("Skim the 1.1"), "Cancel moved the run");
+    await cardMove(page, "Next section");
+    await sheet.getByLabel("note").fill("half a note");
+    await page.reload();
+    await page.locator(".srun-focus", { hasText: "Skim the 1.1" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await sheet.count()), "the sheet came back after a reload");
+    // Done: what the section gives is typed, and the inner loop is on its next item; Undo goes back to the steps left.
+    await cardMove(page, "Next section");
+    await sheet.getByLabel("note").fill("n 1.1");
+    await tap(page, sheet.getByRole("button", { name: "Go to the next section" }));
+    await page.locator(".srun-focus", { hasText: "Skim the 1.2" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Undo" }));
+    await page.locator(".srun-focus", { hasText: "Skim the 1.1" }).waitFor({ state: "visible", timeout: 8000 });
+    await cardMove(page, "Next section");
+    await sheet.getByLabel("note").fill("n 1.1");
+    await tap(page, sheet.getByRole("button", { name: "Go to the next section" }));
+    await page.locator(".srun-focus", { hasText: "Skim the 1.2" }).waitFor({ state: "visible", timeout: 8000 });
+    // The last section: the control says so, and the press passes the inner loop (the only chapter's round with it).
+    check((await moves()).includes("Finish this section"), `the last item is not named as the last (${JSON.stringify(await moves())})`);
+    await tap(page, page.locator(".srun-note").getByRole("button", { name: "More for this step" }));
+    const last = menuItem(page, "Finish this section");
+    const box = await last.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= 390 && box.y + box.height <= 844, `Next item is off the screen (${JSON.stringify(box)})`);
+    await tap(page, last);
+    const lastSheet = page.getByRole("dialog").filter({ hasText: "Finish this section" });
+    await lastSheet.getByLabel("note").fill("n 1.2");
+    await tap(page, lastSheet.getByRole("button", { name: "Finish this section" }));
+    await page.locator(".srun-focus", { hasText: "Read the book" }).waitFor({ state: "visible", timeout: 8000 });
+    check(!(await moves()).some((t) => /^Next |^Finish this /.test(t)), "Next item is still offered past the loops");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // Revision 107: a routine written inside the breakdown ("To test a {feature}:") and run each round by its words;
   // a kept routine offered as a line, and the list closed with nothing added; one walked away from halfway.
   "Break down with a routine written inside it runs that routine each round, and one left halfway leaves the step as it was": async (page) => {
