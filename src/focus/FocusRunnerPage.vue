@@ -95,6 +95,7 @@ const inlineOn = {
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
   flow: (on) => setFlow(on),
+  park: (note) => said(rb.parkPart({ runId: card.value.runId, note })),
 };
 function confirmReview() {
   reviewing.value = false;

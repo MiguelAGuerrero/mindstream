@@ -22,9 +22,20 @@ const props = defineProps({
   /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
   verbMarked: { type: Boolean, default: false },
 });
-const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow"]);
+const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow", "park"]);
 
 const c = computed(() => props.card);
+// Park (Revision 123): inside a thread, put it down with a note of where you left off, written in place, as the card does.
+const parking = ref(false);
+const parkNote = ref("");
+function startPark() {
+  parkNote.value = c.value.reason ?? "";
+  parking.value = true;
+}
+function park() {
+  parking.value = false;
+  emit("park", parkNote.value);
+}
 /** A decision's own field is its choices. */
 const fields = computed(() => c.value.fields.filter((f) => !(c.value.decision?.options.length && f.name === c.value.decision.name)));
 const drafts = reactive(Object.fromEntries(c.value.fields.map((f) => [f.name, isListField(f) && f.items?.length ? f.items.join("\n") : f.text ?? ""])));
@@ -95,7 +106,7 @@ onMounted(() => {
   <section class="inline-step" aria-label="The step you are on">
     <p v-if="where" class="inline-step__where">{{ where }}</p>
     <p class="inline-step__prompt"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose" @open="emit('decompose')" /></p>
-    <p v-if="c.reason" class="inline-step__where">Was waiting on: {{ c.reason }}</p>
+    <p v-if="c.reason" class="inline-step__where">{{ c.inPart ? "Left off" : "Was waiting on" }}: {{ c.reason }}</p>
 
     <div v-for="(f, i) in fields" :key="f.name" class="inline-step__field">
       <span v-if="fields.length > 1 || !f.gives" class="inline-step__label">{{ say(f.name) }}{{ f.gives ? "" : " (asked)" }}</span>
@@ -119,8 +130,17 @@ onMounted(() => {
       <button v-for="o in c.decision.options" :key="o" type="button" class="inline-step__option" @click="emit('choose', o)">{{ o }}</button>
     </div>
 
-    <div class="inline-step__line" role="group" aria-label="Moves">
+    <div v-if="parking" class="inline-step__park" role="group" :aria-label="`Park ${c.inPart?.words ?? ''}`">
+      <v-textarea v-model="parkNote" label="Where you left off" rows="2" auto-grow autofocus hide-details variant="outlined" density="compact" />
+      <div class="inline-step__line">
+        <v-btn size="small" variant="text" @click="parking = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn size="small" color="primary" variant="flat" prepend-icon="mdi-bookmark-outline" @click="park">Park</v-btn>
+      </div>
+    </div>
+    <div v-else class="inline-step__line" role="group" aria-label="Moves">
       <v-btn v-if="c.canBack" size="small" variant="text" @click="emit('back')">Back</v-btn>
+      <v-btn v-if="c.inPart" size="small" variant="text" prepend-icon="mdi-bookmark-outline" :title="`Put ${c.inPart.words} down with a note of where you left off`" @click="startPark">Park…</v-btn>
       <v-spacer />
       <v-btn
         v-if="!c.decision?.options.length"
@@ -210,5 +230,6 @@ onMounted(() => {
   gap: 4px;
   margin-top: 6px;
 }
+.inline-step__park { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .inline-step__enter { margin-left: 6px; opacity: 0.8; }
 </style>
