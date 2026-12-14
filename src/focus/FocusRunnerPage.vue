@@ -26,7 +26,7 @@ import RunOutline from "./components/RunOutline.vue";
 import RunCard from "./components/RunCard.vue";
 import InlineStep from "./components/InlineStep.vue";
 import BreakDownView from "./components/BreakDownView.vue";
-import { doersOf, handedOf } from "../engine/verbs";
+import { doersOf, handedOf, verbSpan } from "../engine/verbs";
 import FocusComposer from "./components/FocusComposer.vue";
 import HandoffReadyCard from "./components/HandoffReadyCard.vue";
 import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
@@ -239,7 +239,11 @@ const lineDoers = computed(() => {
   return (words) => doersOf(data, words, except);
 });
 /** What the step would hand one, as shown: the words after its verb. */
-const handedShown = computed(() => String(card.value?.shown ?? "").replace(/^\s*[A-Za-z][A-Za-z'-]*\s*/, "").replace(/[.!?;:]+$/, "").trim());
+const handedShown = computed(() => {
+  const shown = String(card.value?.shown ?? "");
+  const at = verbSpan(shown);
+  return at ? shown.slice(at.end).replace(/[.!?;:]+$/, "").trim() : "";
+});
 /** A routine that does the step's verb, used: the step runs it, handed what follows the verb, and the run steps in. */
 function handleUseDoer(routineId) {
   const c = card.value;
@@ -252,10 +256,17 @@ function handleUseDoer(routineId) {
 }
 // Lines with a shape ("For every test:" with lines under it, a {value} written at a step) are a routine written in
 // place (Revision 100's lines); plain lines stay plain steps, list markers and all.
-function handleDecomposeSubmit({ text, known }) {
+function handleDecomposeSubmit({ text, known, keepAs }) {
   const c = card.value;
   if (!c) return;
   const at = { seq: c.step.seq, item: c.step.itemId };
+  // Kept as how the step's verb is done (Revision 120's follow-up): a routine of its own, run here and stepped into.
+  if (keepAs) {
+    if (!said(rb.keepAsVerb({ ...at, text, known, words: c.step.words })).ok) return;
+    decomposing.value = false;
+    said(rb.stepIn({ runId: c.runId }));
+    return;
+  }
   const r = linesHaveShape(readNotation(text, { known, routines: keptRoutines.value, inline: true })) ? rb.decomposeLines({ ...at, text, known }) : rb.decompose({ ...at, steps: stepsFromText(text) });
   if (!said(r).ok) return;
   decomposing.value = false;

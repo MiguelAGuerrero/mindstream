@@ -5,6 +5,7 @@
 // so the editor marks exactly what Save would write.
 // ---------------------------------------------------------------------------
 import { readNotation } from "./notation";
+import { verbSpan } from "../engine/verbs";
 
 const tidy = (s) => String(s ?? "").trim().replace(/\s+/g, " ");
 
@@ -51,8 +52,8 @@ export function marksOf(text, options) {
       if (line.kind !== "step") continue;
       const from = starts[line.n];
       const raw = src.slice(from, line.n + 1 < starts.length ? starts[line.n + 1] - 1 : src.length);
-      const m = /^(\s*)([A-Za-z][A-Za-z'-]*)/.exec(raw);
-      if (m && options.verbs(raw.trim()).length) marks.push({ from: from + m[1].length, to: from + m[1].length + m[2].length, kind: "verb" });
+      const at = verbSpan(raw);
+      if (at && options.verbs(raw.trim()).length) marks.push({ from: from + at.start, to: from + at.end, kind: "verb" });
     }
     marks.sort((a, b) => a.from - b.from);
   }

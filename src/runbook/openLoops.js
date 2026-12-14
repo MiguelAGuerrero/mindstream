@@ -15,7 +15,7 @@
 //                  where routines are edited.
 // ---------------------------------------------------------------------------
 import { isRunning, openRuns, readRoutine } from "../engine/run";
-import { runnerView } from "../engine/runView";
+import { partsText, runnerView } from "../engine/runView";
 import { draftOf } from "../engine/draft";
 import { draftChanged, draftChanges } from "./routineMeta";
 import { asksOf } from "./asks";
@@ -35,7 +35,9 @@ function waitingOn(data, run, wire) {
 
 function runNext(data, run, wire) {
   if (run.reason) return `Paused: ${run.reason}${waitingOn(data, run, wire)}`;
-  const step = runnerView(data, run.id)?.step.words ?? "";
+  // The step as its card says it: a value in place, not its name in braces (queue 20261214-home-row-shows-braces).
+  const v = runnerView(data, run.id)?.step;
+  const step = (v?.parts?.length ? partsText(v.parts) : "") || v?.words || "";
   if (isRunning(data, run)) return `${step ? `Running: ${step}` : "Running"}${waitingOn(data, run, wire)}`;
   return `${step ? `Continue: ${step}` : "Paused"}${waitingOn(data, run, wire)}`;
 }

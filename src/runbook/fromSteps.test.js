@@ -186,3 +186,46 @@ describe("a focus broken down into threads (Revision 121)", () => {
     expect(v.choose.parts.map((p) => [p.words, p.state])).toEqual([["Login loops after sleep", "new"], ["Export crashes on images", "new"]]);
   });
 });
+
+// Revision 120's follow-up: the lines written for a step, kept as how its verb is done ("Keep as how I skim").
+describe("lines kept as how a step's verb is done", () => {
+  it("names the routine by the verb and what the step hands it", async () => {
+    const { verbRoutineWords } = await import("./fromSteps");
+    expect(verbRoutineWords("Skim the chapter")).toEqual({ words: "Skim a chapter", input: "chapter" });
+    expect(verbRoutineWords("Quickly skim the {chapter}")).toEqual({ words: "Skim a chapter", input: "chapter" });
+    expect(verbRoutineWords("Skim")).toEqual({ words: "Skim", input: "" });
+    expect(verbRoutineWords("{x} first")).toBeNull();
+  });
+
+  it("makes a kept routine of the lines, taking what the step hands it, and the step runs it", async () => {
+    const { verbInto } = await import("./fromSteps");
+    const env = counterEnv();
+    let d = runVerb(emptyData(), { kind: "task", words: "Skim the chapter" }, env());
+    const runId = d.runId;
+    const seq = d.routineId;
+    d = runVerb(d.data, { kind: "resume", runId }, env());
+    const item = readRoutine(d.data, seq).items[0].id;
+    const r = verbInto(d.data, seq, item, "Read the headings of the chapter\nNote what repeats", [], "Skim the chapter", env);
+    expect(r.ok).toBe(true);
+    const made = readRoutine(r.data, r.routineId);
+    expect(made).toMatchObject({ words: "Skim a chapter", named: true });
+    expect(made.sig).toEqual({ takes: ["chapter"], gives: [] });
+    expect(made.items.map((i) => i.text)).toEqual(["Read the headings of {chapter}", "Note what repeats"]);
+    expect(routineList(r.data).map((x) => x.words)).toContain("Skim a chapter");
+    // The step runs it, handed "the chapter".
+    expect(readRoutine(r.data, r.seq).items[0]).toMatchObject({ ref: r.routineId, with: [{ input: "chapter", typed: "the chapter" }] });
+    const stepped = runVerb(r.data, { kind: "stepIn", runId }, env());
+    expect(runnerView(stepped.data, runId).step.parts.map((p) => p.text ?? p.value).join("")).toContain("the chapter");
+  });
+
+  it("is refused for lines with a problem, changing nothing", async () => {
+    const { verbInto } = await import("./fromSteps");
+    const env = counterEnv();
+    let d = runVerb(emptyData(), { kind: "task", words: "Skim the chapter" }, env());
+    const seq = d.routineId;
+    const item = readRoutine(d.data, seq).items[0].id;
+    const r = verbInto(d.data, seq, item, "Read it\nGives {nothing}", [], "Skim the chapter", env);
+    expect(r).toMatchObject({ ok: false, reason: "lines" });
+    expect(r.data).toBe(d.data);
+  });
+});

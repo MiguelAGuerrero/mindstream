@@ -91,3 +91,11 @@ describe("the verb of a line a routine does", () => {
     expect(marksOf("Skim the chapter").marks.filter((m) => m.kind === "verb")).toEqual([]);
   });
 });
+
+describe("the verb after a leading adverb", () => {
+  it("is what is marked", () => {
+    const verbs = (words) => (/skim/i.test(words) ? [{ id: "r1" }] : []);
+    const text = "Quickly skim the chapter";
+    expect(at(text, marksOf(text, { verbs }).marks.filter((m) => m.kind === "verb"))).toEqual([["skim", "verb"]]);
+  });
+});

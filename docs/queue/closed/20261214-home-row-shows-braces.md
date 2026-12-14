@@ -1,13 +1,13 @@
 ---
 title: Home's row for a running run shows the step's value names in braces
 kind: bug
-status: inbox
+status: done
 captured: 2026-12-14
 where: Home > Pick up, a running run's row
-size:
+size: xs
 until:
 investigated_at:
-files: []
+files: [src/runbook/openLoops.js]
 ---
 
 ## Saw
@@ -23,3 +23,6 @@ Home's row says the step as the card does, with the value in place: "Running: Re
 
 ## Exit test
 Same steps; Home's row reads the step with its value in place.
+
+## Log
+- 2026-12-14: done. Home's run row reads the step's parts (`partsText`), as its card does; checked in `src/runbook/store/runbookStore.slice4.test.js`.

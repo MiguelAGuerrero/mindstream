@@ -4,8 +4,8 @@
  * inside any routine (Revision 118's `local` routines), does it, and is offered at either step, handed what follows the
  * verb. Offered, never run by itself: the step can always be answered as it stands (Revision 88).
  *
- * By rule, no agent (scope rule "No AI agent in this horizon"): the verb is a step's first word, matched with its simple
- * forms (skim, skims, skimming, skimmed). Pure: (data, words) → answers.
+ * By rule, no agent (scope rule "No AI agent in this horizon"): the verb is a step's first word (after one leading
+ * adverb, "Quickly skim…"), matched with its simple forms (skim, skims, skimming, skimmed). Pure: (data, words) → answers.
  */
 import { callersOf, callIO, isRef, isStep, isWait, readRoutine } from './run';
 import { Data, Id } from './types';
@@ -13,12 +13,32 @@ import { Data, Id } from './types';
 /** First words that are not a verb: an article, a pronoun, a "For every …" or "To …" line. */
 const NOT_VERBS = new Set(['a', 'an', 'the', 'my', 'your', 'our', 'their', 'its', 'this', 'that', 'these', 'those', 'i', 'we', 'it', 'to', 'for', 'if', 'when', 'then', 'and', 'or']);
 
-/** A step's verb: its first word, lower case; none when it opens on a value (`{chapter}`), an article or nothing. */
+/** Verbs that end in -ly, never taken for an adverb. */
+const LY_VERBS = new Set(['apply', 'reply', 'supply', 'imply', 'comply', 'multiply', 'rely', 'ally', 'rally', 'tally', 'bully', 'sully', 'fly', 'belly']);
+const WORD = /[A-Za-z][A-Za-z'-]*/y;
+/**
+ * Where a step's verb stands in its words: its first word, or (Revision 120's follow-up) the word after one leading
+ * adverb ("Quickly skim the chapter"); `verb` lower case. None when the words open on a value (`{chapter}`), an
+ * article, a pronoun or nothing, or are an adverb alone.
+ */
+export function verbSpan(words: unknown): { start: number; end: number; verb: string } | undefined {
+  const s = typeof words === 'string' ? words : '';
+  const wordAt = (from: number) => {
+    let i = from;
+    while (i < s.length && /\s/.test(s[i])) i++;
+    WORD.lastIndex = i;
+    const m = WORD.exec(s);
+    return m ? { start: i, end: i + m[0].length, word: m[0].toLowerCase() } : undefined;
+  };
+  let w = wordAt(0);
+  if (w && w.word.length > 3 && w.word.endsWith('ly') && !LY_VERBS.has(w.word)) w = wordAt(w.end);
+  if (!w || NOT_VERBS.has(w.word)) return undefined;
+  return { start: w.start, end: w.end, verb: w.word };
+}
+
+/** A step's verb (verbSpan), lower case; none when it has none. */
 export function verbOf(words: unknown): string | undefined {
-  const m = /^\s*([A-Za-z][A-Za-z'-]*)/.exec(typeof words === 'string' ? words : '');
-  if (!m) return undefined;
-  const w = m[1].toLowerCase();
-  return NOT_VERBS.has(w) ? undefined : w;
+  return verbSpan(words)?.verb;
 }
 
 const VOWEL = /[aeiou]/;
@@ -64,8 +84,8 @@ export function doesVerb(words: unknown, name: unknown): boolean {
  */
 export function handedOf(words: unknown): { typed: string } | { name: string } | undefined {
   const s = typeof words === 'string' ? words : '';
-  const m = /^\s*[A-Za-z][A-Za-z'-]*\s*(.*)$/s.exec(s);
-  const rest = (m?.[1] ?? '').replace(/\s+/g, ' ').replace(/[.!?;:]+$/, '').trim();
+  const at = verbSpan(s);
+  const rest = (at ? s.slice(at.end) : '').replace(/\s+/g, ' ').replace(/[.!?;:]+$/, '').trim();
   if (!rest) return undefined;
   const value = /\{\s*([^{}]*?)\s*\}/.exec(rest);
   if (value && value[1]) return { name: value[1] };

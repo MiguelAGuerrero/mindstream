@@ -15,7 +15,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { VBottomSheet } from "vuetify/components";
 import { readNotation } from "../../runbook/notation";
-import { linesHaveShape } from "../../runbook/fromSteps";
+import { linesHaveShape, verbRoutineWords } from "../../runbook/fromSteps";
+import { verbOf } from "../../engine/verbs";
 import LinesEditor from "../../workflows/components/LinesEditor.vue";
 
 const props = defineProps({
@@ -36,7 +37,7 @@ const emit = defineEmits(["submit", "cancel", "source", "use"]);
 
 // The offer (Revision 120): the first routine's steps shown, the others' on a tap.
 const offering = computed(() => props.doers.length > 0 && !lines.value.trim());
-const verb = computed(() => (/^\s*([A-Za-z][A-Za-z'-]*)/.exec(c.value.step?.words ?? "")?.[1] ?? "").toLowerCase());
+const verb = computed(() => verbOf(c.value.step?.words) ?? "");
 const opened = ref(props.doers[0]?.id ?? null);
 /** A step of one, as it would read handed what the step hands it ("Read the headings of the chapter"). */
 const stepShown = (d, t) => {
@@ -55,9 +56,13 @@ const read = computed(() => readNotation(lines.value, reading.value));
 const problems = computed(() => (linesHaveShape(read.value) ? read.value.problems : []));
 const blocked = computed(() => linesHaveShape(read.value) && read.value.blocking);
 const lineAt = (n) => lines.value.split("\n")[n]?.trim() ?? "";
+// Revision 120's follow-up: the lines kept as how the step's verb is done, a routine of its own offered at any step with
+// that verb. Off until switched on; changes nothing until Start.
+const keepName = computed(() => verbRoutineWords(c.value.step?.words));
+const keepAs = ref(false);
 function start() {
   if (!lines.value.trim() || blocked.value) return;
-  emit("submit", { text: lines.value, known: known.value });
+  emit("submit", { text: lines.value, known: known.value, ...(keepAs.value && keepName.value && { keepAs: true }) });
 }
 
 // A kept routine as a line (Revision 107): its words, with what it takes braced where they name it, put at the caret
@@ -133,6 +138,10 @@ onBeforeUnmount(() => {
       <ul class="break-down__problems" aria-label="Problems" aria-live="polite">
         <li v-for="(p, i) in problems" :key="i"><span class="break-down__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>
       </ul>
+      <label v-if="keepName && lines.trim()" class="break-down__keep">
+        <input v-model="keepAs" type="checkbox" class="break-down__keep-box" />
+        <span>Keep as how I {{ verb }}<span class="break-down__keep-hint"> · a routine “{{ keepName.words }}”, offered at any “{{ verb }}”</span></span>
+      </label>
       <div class="break-down__bar">
         <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-decrease" aria-label="Outdent" @mousedown.prevent @click="box?.shift(-1)">Out</v-btn>
         <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-increase" aria-label="Indent" @mousedown.prevent @click="box?.shift(1)">In</v-btn>
@@ -182,6 +191,9 @@ onBeforeUnmount(() => {
 .break-down__lines :deep(.cm-scroller) { overflow: auto; }
 .break-down__problems { flex: 0 0 auto; height: 3.6em; overflow-y: auto; margin: 0; padding-inline-start: 18px; font-size: 0.8125rem; line-height: 1.2; color: rgb(var(--v-theme-error)); }
 .break-down__problem-line { font-weight: 500; }
+.break-down__keep { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 0.875rem; flex: none; cursor: pointer; }
+.break-down__keep-box { width: 20px; height: 20px; accent-color: rgb(var(--v-theme-primary)); flex: none; }
+.break-down__keep-hint { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
 .break-down__bar { display: flex; align-items: center; gap: 4px; flex: none; min-height: 44px; }
 .break-down-offer { flex: 0 1 auto; overflow-y: auto; max-height: 55%; border: 1px solid rgb(var(--v-theme-primary)); background: rgba(var(--v-theme-primary), 0.07); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .break-down-offer__head { margin: 0; font-size: 0.8125rem; font-weight: 600; color: rgb(var(--v-theme-primary)); }

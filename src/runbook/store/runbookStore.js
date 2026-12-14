@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
+import { callInto as engineCallInto, verbInto, keptForLines, linesHaveShape, linesInto, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -506,6 +506,23 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, after), said: what, verb: "editRoutine" };
     say(what, true);
     return { ok: true, seq: r.seq };
+  }
+
+  /**
+   * Break down's lines kept as how the step's verb is done (Revision 120's follow-up, "Keep as how I skim"): a kept
+   * routine of them, named by the verb and taking what the step hands it, which the step then runs. One write, one Undo.
+   * Refused `lines` (with the problems) while a problem keeps them from being written.
+   */
+  function keepAsVerb({ seq, item, text, known = [], words } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = verbInto(before, seq, item, text, known, words, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason, ...(r.problems && { problems: r.problems }) };
+    const what = `Kept as “${before === r.data ? "" : r.data.routines[r.routineId]?.words ?? ""}”`;
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    say(what, true);
+    return { ok: true, seq: r.seq, item: r.item, routineId: r.routineId };
   }
 
   /**
@@ -1290,6 +1307,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     decomposeLines,
     startFromSteps,
     callInto,
+    keepAsVerb,
     keepSteps,
     copyRoutine, keepWay, copyFromLibrary,
     editTask,

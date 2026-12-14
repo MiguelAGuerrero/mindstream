@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { editRoutine, Env, runVerb } from './run';
 import { Data, emptyData, Id } from './types';
-import { doersOf, doesVerb, handedOf, sameVerb, verbOf } from './verbs';
+import { doersOf, doesVerb, handedOf, sameVerb, verbOf, verbSpan } from './verbs';
 
 let n = 0;
 beforeEach(() => {
@@ -127,5 +127,24 @@ describe('whether a routine by its name does a step\'s verb', () => {
     expect(doesVerb('Skim the chapter', 'Skimming a text')).toBe(true);
     expect(doesVerb('Skim the chapter', 'Read a text')).toBe(false);
     expect(doesVerb('{x} first', 'Skim a text')).toBe(false);
+  });
+});
+
+describe('a step that opens on an adverb ("Quickly skim the chapter")', () => {
+  it('has the word after the adverb as its verb, and hands what follows that', () => {
+    expect(verbOf('Quickly skim the chapter')).toBe('skim');
+    expect(handedOf('Quickly skim the chapter')).toEqual({ typed: 'the chapter' });
+    expect(doesVerb('Carefully skim it', 'Skim a text')).toBe(true);
+  });
+  it('keeps a verb that ends in -ly as the verb', () => {
+    expect(verbOf('Apply the patch')).toBe('apply');
+    expect(verbOf('Reply to the email')).toBe('reply');
+    expect(verbOf('Rally the team')).toBe('rally');
+  });
+  it('says where the verb stands in the words', () => {
+    expect(verbSpan('  Quickly skim the chapter')).toEqual({ start: 10, end: 14, verb: 'skim' });
+    expect(verbSpan('Skim the chapter')).toEqual({ start: 0, end: 4, verb: 'skim' });
+    expect(verbSpan('Quickly')).toBeUndefined();
+    expect(verbSpan('The chapter')).toBeUndefined();
   });
 });
