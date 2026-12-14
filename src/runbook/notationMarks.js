@@ -45,6 +45,17 @@ export function marksOf(text, options) {
       cursor = hit[1];
     }
   }
+  // Revision 120: the verb of a plain step a routine does (`verbs(words)` answers those routines), marked "verb".
+  if (typeof options?.verbs === "function") {
+    for (const line of read.lines) {
+      if (line.kind !== "step") continue;
+      const from = starts[line.n];
+      const raw = src.slice(from, line.n + 1 < starts.length ? starts[line.n + 1] - 1 : src.length);
+      const m = /^(\s*)([A-Za-z][A-Za-z'-]*)/.exec(raw);
+      if (m && options.verbs(raw.trim()).length) marks.push({ from: from + m[1].length, to: from + m[1].length + m[2].length, kind: "verb" });
+    }
+    marks.sort((a, b) => a.from - b.from);
+  }
   return { marks, problems: read.problems.map((p) => ({ line: p.n, text: p.text, blocking: p.blocking })) };
 }
 

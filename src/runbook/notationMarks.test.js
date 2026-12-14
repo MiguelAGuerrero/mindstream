@@ -71,3 +71,19 @@ describe("Enter", () => {
     expect(newLineAt("For every book:", 4)).toBe("\n");
   });
 });
+
+// Revision 120, slice 1b: a plain step whose verb a routine does has its verb marked; a line that runs one does not.
+describe("the verb of a line a routine does", () => {
+  const verbs = (words) => (/^\s*skim/i.test(words) ? [{ id: "r1", words: "Skim a text", takes: ["text"] }] : []);
+  it("is marked on a plain step, at its indent", () => {
+    const text = "Open the book\nFor every chapter:\n  Skim the {chapter}";
+    const marks = marksOf(text, { verbs, known: ["chapters"] }).marks.filter((m) => m.kind === "verb");
+    expect(at(text, marks)).toEqual([["Skim", "verb"]]);
+  });
+  it("is not marked on a line that already runs a routine, nor with no verbs to ask", () => {
+    const text = 'Skim "the chapter"';
+    const routines = [{ id: "r1", words: "Skim a text", takes: ["text"], gives: [] }];
+    expect(marksOf(text, { verbs, routines }).marks.filter((m) => m.kind === "verb")).toEqual([]);
+    expect(marksOf("Skim the chapter").marks.filter((m) => m.kind === "verb")).toEqual([]);
+  });
+});

@@ -28,6 +28,7 @@
 // ---------------------------------------------------------------------------
 import { bindingsOf, isRef, isStep, outOf, readRoutine } from "../engine/run";
 import { isName, nameKey, tidyName } from "../engine/values";
+import { handedOf } from "../engine/verbs";
 
 const own = (records, id) => (records && Object.prototype.hasOwnProperty.call(records, id) ? records[id] : undefined);
 const tidy = (s) => String(s ?? "").trim().replace(/\s+/g, " ");
@@ -72,6 +73,9 @@ const DEF = /^to\s+(.+?)\s*:\s*$/i;
 export const isNotationLine = (text) => [LOOP, DEF, GIVES, TAKES].some((re) => re.test(String(text ?? "").trim()));
 /** A line that has lines under it: "For every …:" anywhere, "To …:" at the top. */
 export const opensLines = (text, top) => (LOOP.test(text) && /:\s*$/.test(text)) || (top && DEF.test(text));
+/** Words handed as they are (Revision 120): in straight or curly double quotes, a slot like a value in braces. */
+const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
+const isQuoted = (p) => /^(?:"[^"\n]*"|“[^”\n]*”)$/.test(p);
 const ARTICLES = new Set(["a", "an", "the", "my", "its", "their", "your", "this", "that"]);
 /** The names in braces in some words, in order. */
 const bracedIn = (s) => [...String(s ?? "").matchAll(/\{([^{}]*)\}/g)].map((m) => tidy(m[1]));
@@ -82,6 +86,7 @@ const bracedIn = (s) => [...String(s ?? "").matchAll(/\{([^{}]*)\}/g)].map((m) =
 export function skeleton(words) {
   return String(words ?? "")
     .toLowerCase()
+    .replace(QUOTED, " {} ")
     .replace(/\{[^{}]*\}/g, " {} ")
     .replace(/[.,!?;:"“”‘’'()]/g, " ")
     .split(/\s+/)
@@ -154,7 +159,7 @@ function levelsOf(widths) {
  *   gives    what the routine gives ("" when nothing is written)
  *   problems [{ n, text, blocking }]: blocking ones keep it from being saved
  */
-export function readNotation(text, { known = [], routines = [], inline = false } = {}) {
+export function readNotation(text, { known = [], routines = [], inline = false, linkMarked = false } = {}) {
   const src = [];
   String(text ?? "")
     .replace(/\r\n?/g, "\n")
@@ -189,7 +194,7 @@ export function readNotation(text, { known = [], routines = [], inline = false }
     const takes = bracedIn(header).filter(isName).map(tidyName);
     const body = [];
     for (let j = k + 1; j < src.length && src[j].level > 0; j++) body.push(`${"  ".repeat(src[j].level - 1)}${src[j].text}`);
-    const sub = readNotation(body.join("\n"), { known: takes, routines });
+    const sub = readNotation(body.join("\n"), { known: takes, routines, linkMarked });
     const key = skeleton(header);
     if (defs.has(key)) problem(s.n, `A routine is already written as “To ${header}”.`);
     else defs.set(key, { key, n: s.n, name: plainWords(header), takes, gives: sub.gives });
@@ -312,10 +317,20 @@ export function readNotation(text, { known = [], routines = [], inline = false }
 
     // A line that says a routine's words runs it: one written in these lines, else one kept.
     const sk = skeleton(s.text);
-    const target = !loopAt(k) && sk && (defs.get(sk) ?? kept.get(sk));
+    // (Routines, `linkMarked`: a kept routine only by a line that hands it something, quoted words or a value; a plain
+    // line reads as it always has, a step. Revision 120.)
+    const keptOk = !linkMarked || /[{"“]/.test(s.text);
+    const target = !loopAt(k) && sk && (defs.get(sk) ?? (keptOk ? kept.get(sk) : undefined));
     if (target) {
       const args = [];
-      for (const p of s.text.split(/(\{[^{}]*\})/).filter(Boolean)) {
+      for (const p of s.text.split(/(\{[^{}]*\}|"[^"\n]*"|“[^”\n]*”)/).filter(Boolean)) {
+        if (isQuoted(p)) {
+          // Words handed as they are (Revision 120).
+          parts.push({ text: p, kind: "call" });
+          const typed = tidy(p.slice(1, -1));
+          if (typed) args.push({ typed });
+          continue;
+        }
         if (!/^\{[^{}]*\}$/.test(p)) {
           parts.push({ text: p, kind: "call" });
           continue;
@@ -325,11 +340,13 @@ export function readNotation(text, { known = [], routines = [], inline = false }
         parts.push({ text: name, kind: r ? "used" : "problem" });
         if (r) {
           notes.push({ name, kind: "used", text: say(r) });
-          args.push(r.e.name);
+          args.push({ name: r.e.name });
         } else problem(s.n, `Nothing above writes “${name}”.`);
       }
       if (args.length > target.takes.length) problem(s.n, target.takes.length ? `“${target.name}” is given ${target.takes.length === 1 ? "one value" : `${target.takes.length} values`}: ${target.takes.join(", ")}.` : `“${target.name}” is given nothing.`);
-      const bound = target.takes.map((input, j) => ({ input, name: args[j] })).filter((b) => b.name && nameKey(b.name) !== nameKey(b.input));
+      const bound = target.takes
+        .map((input, j) => (args[j]?.typed ? { input, typed: args[j].typed } : { input, name: args[j]?.name }))
+        .filter((b) => b.typed || (b.name && nameKey(b.name) !== nameKey(b.input)));
       for (const t of target.takes.slice(args.length)) if (!find(t)) notes.push({ name: t, kind: "problem", text: "asked for when it runs" });
       notes.unshift({ name: target.name, kind: "call", text: target.id ? "runs your routine" : `runs the routine written at line ${target.n + 1}` });
       const out = target.gives || "";
@@ -503,6 +520,20 @@ export function bracedWords(words, takes, names = {}) {
 }
 const upFirst = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/**
+ * A line linked to a routine that does its verb (Revision 120): the routine's words (what it takes braced), handed what
+ * followed the line's verb in place of its first input: words as typed in quotes ('Skim "the chapter"'), a value
+ * braced ("Skim {chapter}"). A routine that takes nothing is its words alone. `doer`: { words, takes }.
+ */
+export function linkedLine(words, doer) {
+  const takes = doer?.takes ?? [];
+  const line = upFirst(bracedWords(doer?.words ?? "", takes));
+  const hand = handedOf(words);
+  if (!takes[0] || !hand) return line;
+  const put = "typed" in hand ? `"${hand.typed.replace(/["“”]/g, "")}"` : `{${hand.name}}`;
+  return line.replace(new RegExp(`(?:\\b(?:a|an|the)\\s+)?\\{${esc(takes[0])}\\}`, "i"), put);
+}
+
 /** A routine written in these lines (Revision 118): kept inside `rootId`, by the engine's `local` edit. */
 const isLocalTo = (data, ref, rootId) => {
   const r = own(data.routines, ref);
@@ -537,6 +568,19 @@ export function printNotation(data, routineId, said = {}) {
           const built = upFirst(bracedWords(sub.words, sub.sig?.takes ?? [], names));
           const typed = kept && typeof kept.line === "string" ? kept.line : "";
           const same = typed && skeleton(typed) === skeleton(built) && bracedIn(typed).map(nameKey).join("|") === bracedIn(built).map(nameKey).join("|");
+          out.push(pad + (same ? typed : built));
+        } else if (sub?.named && !sub.removedAt) {
+          // Revision 120: a line that runs another routine (kept, or a block written in another routine): as typed while
+          // it still says the same, else from its words with what it is handed in place (a value braced, words quoted).
+          const bs = bindingsOf(i);
+          const names = Object.fromEntries(bs.filter((b) => b && typeof b.name === "string").map((b) => [nameKey(b.input), b.name]));
+          let built = upFirst(bracedWords(sub.words, sub.sig?.takes ?? [], names));
+          for (const b of bs.filter((x) => x && typeof x.typed === "string")) {
+            built = built.replace(new RegExp(`(?:\\b(?:a|an|the)\\s+)?\\{${esc(b.input)}\\}`, "i"), `"${b.typed}"`);
+          }
+          const typed = kept && typeof kept.line === "string" ? kept.line : "";
+          const handed = (t) => [...bracedIn(t).map(nameKey), ...[...t.matchAll(QUOTED)].map((m) => tidy(m[0].slice(1, -1)))].join("|");
+          const same = typed && skeleton(typed) === skeleton(built) && handed(typed) === handed(built);
           out.push(pad + (same ? typed : built));
         } else {
           const kind = sub?.named ? KIND.call : sub?.any ? KIND.any : sub?.each ? KIND.own : KIND.broken;
@@ -589,8 +633,8 @@ const eachKey = (item, list) => `e|${nameKey(item)}|${nameKey(list)}`;
 /** A call by what it runs and the values it is handed by another name. */
 const callKey = (ref, withs) =>
   `c|${ref}|${(withs ?? [])
-    .filter((b) => b && typeof b.name === "string")
-    .map((b) => `${nameKey(b.input)}=${nameKey(b.name)}`)
+    .filter((b) => b && (typeof b.name === "string" || typeof b.typed === "string"))
+    .map((b) => (typeof b.typed === "string" ? `${nameKey(b.input)}="${tidy(b.typed)}"` : `${nameKey(b.input)}=${nameKey(b.name)}`))
     .sort()
     .join(",")}`;
 
@@ -671,7 +715,7 @@ export function writeNotation(data, routineId, read, apply) {
         if (m) id = m.id;
         else {
           id = run(seq, { kind: "addCall", routine: w.routine, after: prev })[0];
-          for (const b of w.with ?? []) run(seq, { kind: "bind", item: id, input: b.input, to: { name: b.name } });
+          for (const b of w.with ?? []) run(seq, { kind: "bind", item: id, input: b.input, to: b.typed ? { typed: b.typed } : { name: b.name } });
         }
         said[id] = { line: w.line };
       } else {

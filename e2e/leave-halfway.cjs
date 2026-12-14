@@ -643,6 +643,70 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
+  // Revision 120, slice 1b: in Routines' lines, a plain step's verb a routine does is marked; tapping it lists the
+  // routines; choosing one writes the line to run it, handed the rest in quotes; "Keep it a plain step" changes nothing.
+  "a line's verb in Routines offers the routine that does it: kept plain, then linked, left halfway, saved and run": async (page) => {
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Skim a text");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    const box = page.getByLabel("The steps, one a line");
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Takes {text}", "Read the headings of {text}"].join("\n"));
+    await page.waitForTimeout(400);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByRole("button", { name: "New", exact: true }));
+    await page.getByLabel("What is it called?").fill("Study a chapter");
+    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    await box.fill(["Open the book", "Skim the chapter"].join("\n"));
+    await page.waitForTimeout(400);
+    const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    const verb = box.locator(".cm-ms-verb", { hasText: "Skim" });
+    await verb.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await box.locator(".cm-ms-verb", { hasText: "Open" }).count()), "a verb no routine does is marked");
+    await shot(page, "verb-line-marked");
+    // Backed out: Keep it a plain step changes nothing.
+    await tap(page, verb);
+    const sheet = page.getByRole("dialog", { name: "Routines that skim" });
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await shot(page, "verb-line-sheet");
+    await tap(page, sheet.getByRole("button", { name: "Keep it a plain step" }));
+    await sheet.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+    check((await typed()) === "Open the book\nSkim the chapter", `Keep it a plain step changed the lines: ${JSON.stringify(await typed())}`);
+    // Linked: the line runs the routine, handed "the chapter".
+    await tap(page, verb);
+    await tap(page, page.getByRole("dialog", { name: "Routines that skim" }).getByRole("button", { name: "Run Skim a text" }));
+    await page.waitForTimeout(400);
+    check((await typed()) === 'Open the book\nSkim "the chapter"', `the line was not linked: ${JSON.stringify(await typed())}`);
+    check(await box.locator(".cm-ms-call").count(), "the linked line is not marked as running a routine");
+    // Walked away halfway: the draft is on Home with its ending, and the lines are kept.
+    await goHome(page);
+    check((await pickUpRows(page).allInnerTexts()).some((t) => /Study a chapter/.test(t)), "the routine being written is not on Home");
+    await page.goto(`${BASE}/workflows`);
+    await tap(page, page.getByText("Study a chapter").first());
+    await box.waitFor({ state: "visible", timeout: 8000 });
+    check((await typed()).includes('Skim "the chapter"'), `the linked line was lost on leaving: ${JSON.stringify(await typed())}`);
+    await tap(page, page.getByRole("button", { name: "Save" }));
+    await page.waitForTimeout(400);
+    const read = page.locator(".nl-lines");
+    await read.waitFor({ state: "visible", timeout: 8000 });
+    check(/Skim "the chapter"/.test(await read.innerText()), `the saved routine does not print the linked line: ${await read.innerText()}`);
+    await shot(page, "verb-line-saved");
+    // Run: the line runs Skim a text, handed the chapter.
+    await tap(page, page.getByRole("button", { name: "Start" }));
+    await page.waitForURL(/\/focus/, { timeout: 8000 });
+    await page.locator(".srun-focus", { hasText: "Open the book" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: /^Next/ }));
+    await tap(page, page.getByRole("button", { name: "Step in" }));
+    await page.locator(".srun-focus", { hasText: "Read the headings of the chapter" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   // A pad's quick actions (⋯ or a long press): Rename and Delete, Delete undone from its notice.
   "a pad on ThinkPad's list is renamed and deleted from its quick actions, and Undo or a reload keeps it": async (page) => {
     await padWithThread(page);

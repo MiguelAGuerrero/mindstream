@@ -56,13 +56,25 @@ export function stepsInto(data, seq, item, steps, env) {
 
 /**
  * The person's kept routines as lines can run them (Revision 107): `[{ id, words, takes, gives }]`, each by its name,
- * what it takes and gives from its signature.
+ * what it takes and gives from its signature; then the "To …:" blocks written in other routines (Revision 120).
+ * `routineId`: the routine the lines are written in, left out (with its own blocks).
  */
-export function keptForLines(data) {
-  return routineList(data).map((r) => {
+export function keptForLines(data, routineId) {
+  const of = (r) => {
     const sig = readRoutine(data, r.id)?.sig;
     return { id: r.id, words: r.words, takes: sig?.takes ?? [], gives: sig?.gives ?? [] };
-  });
+  };
+  // Revision 120 (Miguel): a "To …:" block written inside any routine is the shared definition of its words, so other
+  // routines' lines run it too (not the routine's own: its lines say the block); kept while anything could use it, even
+  // once the routine it was written in is removed. A goal's own copy keeps its blocks to itself.
+  const blocks = Object.values(data.routines ?? {})
+    .filter((r) => r && r.local === true && r.named && !r.removedAt && r.ownedBy !== routineId && r.id !== routineId)
+    .filter((r) => {
+      const owner = data.routines[r.ownedBy];
+      return !!owner && !(typeof owner.ownedBy === "string" && owner.local !== true);
+    })
+    .sort((a, b) => a.words.localeCompare(b.words) || (a.id < b.id ? -1 : 1));
+  return [...routineList(data).filter((r) => r.id !== routineId), ...blocks].map(of);
 }
 
 /** Whether the lines say more than a list of plain steps: a For every block, or a value written at a step. */

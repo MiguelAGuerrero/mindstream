@@ -231,6 +231,13 @@ const doers = computed(() => {
   const c = card.value;
   return c?.canDecompose ? doersOf(rb.data, c.step.words, [c.routineId, c.step.seq].filter(Boolean)) : [];
 });
+/** The routines that do a line's verb, as Break down's lines are written (Revision 120). */
+const lineDoers = computed(() => {
+  const c = card.value;
+  const data = rb.data;
+  const except = c ? [c.routineId, c.step.seq].filter(Boolean) : [];
+  return (words) => doersOf(data, words, except);
+});
 /** What the step would hand one, as shown: the words after its verb. */
 const handedShown = computed(() => String(card.value?.shown ?? "").replace(/^\s*[A-Za-z][A-Za-z'-]*\s*/, "").replace(/[.!?;:]+$/, "").trim());
 /** A routine that does the step's verb, used: the step runs it, handed what follows the verb, and the run steps in. */
@@ -595,6 +602,7 @@ function handleUndo() {
             :kept="keptRoutines"
             :doers="doers"
             :handed="handedShown"
+            :verbs="lineDoers"
             :step-sources="{ pick: handoff.canPickSteps.value, think: handoff.canDecomposeElsewhere.value }"
             v-on="breakDownOn"
           />

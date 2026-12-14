@@ -370,7 +370,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
       </div>
     </header>
 
-    <RoutineLines v-if="mode === 'lines' && asLines" :key="`${e.editing}`" :text="asLines.text" :editing="e.editing" :cannot="asLines.cannot" @input="(t) => emit('lines', t)" @steps="emit('mode', 'steps')" />
+    <RoutineLines v-if="mode === 'lines' && asLines" :key="`${e.editing}`" :text="asLines.text" :editing="e.editing" :cannot="asLines.cannot" :reading="asLines.reading" @input="(t) => emit('lines', t)" @steps="emit('mode', 'steps')" />
     <template v-else>
     <ol class="rt-editor__rows">
       <template v-for="row in e.rows" :key="row.key">

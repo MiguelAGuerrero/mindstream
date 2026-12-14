@@ -7,12 +7,17 @@
 // marksOf), a line with a problem is tinted, and guides show what is under a
 // loop. On a phone (no Tab key) the Indent and Outdent buttons beside it call
 // shift(). Escape then Tab leaves the box from the keyboard.
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+//
+// Revision 120: with `reading.verbs` (words → the routines that do their verb), a plain step's verb has a dotted
+// underline; tapping it lists those routines, and choosing one writes the line to run it (linkedLine: what followed the
+// verb handed over, typed words in quotes). "Keep it a plain step", or closing the list, changes nothing.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { VBottomSheet } from "vuetify/components";
 import { EditorSelection, EditorState, Prec, StateField } from "@codemirror/state";
 import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
-import { indentLines } from "../../runbook/notation";
+import { indentLines, linkedLine } from "../../runbook/notation";
 import { lineInto, marksOf, newLineAt } from "../../runbook/notationMarks";
 import { cleanPaste } from "../../runbook/pasted";
 
@@ -44,6 +49,32 @@ function decorate(doc) {
     if (lead && lead < l.length) out.push(Decoration.mark({ class: "cm-ms-lead" }).range(l.from, l.from + lead));
   }
   return Decoration.set(out, true);
+}
+// The routines that do a line's verb, listed from a tap on it (Revision 120).
+const verbAt = ref(null); // { line: 1-based, text, doers }
+const verbOpen = computed({ get: () => !!verbAt.value, set: (v) => { if (!v) verbAt.value = null; } });
+const verbWord = computed(() => (/^\s*([A-Za-z][A-Za-z'-]*)/.exec(verbAt.value?.text ?? "")?.[1] ?? "").toLowerCase());
+const verbTap = EditorView.domEventHandlers({
+  click(e, v) {
+    const el = e.target instanceof Element ? e.target.closest(".cm-ms-verb") : null;
+    if (!el || typeof props.reading?.verbs !== "function") return false;
+    const line = v.state.doc.lineAt(v.posAtDOM(el));
+    const doers = props.reading.verbs(line.text.trim());
+    if (!doers.length) return false;
+    verbAt.value = { line: line.number, text: line.text, doers };
+    return true;
+  },
+});
+const doerWhere = (d) => (d.local ? `written in ${d.from}` : "kept routine");
+function useDoer(d) {
+  const at = verbAt.value;
+  verbAt.value = null;
+  if (!view || !at || at.line > view.state.doc.lines) return;
+  const line = view.state.doc.line(at.line);
+  if (line.text !== at.text) return;
+  const lead = /^[ \t]*/.exec(line.text)[0];
+  const insert = `${lead}${linkedLine(line.text.trim(), d)}`;
+  view.dispatch({ changes: { from: line.from, to: line.to, insert }, selection: EditorSelection.cursor(line.from + insert.length), scrollIntoView: true, userEvent: "input" });
 }
 const marksField = StateField.define({
   create: (state) => decorate(state.doc),
@@ -105,6 +136,7 @@ const theme = EditorView.theme({
   ".cm-ms-used": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline", textDecorationColor: "rgba(var(--v-theme-primary), 0.45)", textUnderlineOffset: "3px" },
   ".cm-ms-problem": { color: "rgb(var(--v-theme-warning))", textDecoration: "underline wavy", textDecorationColor: "rgb(var(--v-theme-warning))", textUnderlineOffset: "3px" },
   // A line that runs one of the person's routines (Revision 107): its words in the accent, underlined.
+  ".cm-ms-verb": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline dotted 2px", textUnderlineOffset: "4px", cursor: "pointer" },
   ".cm-ms-call": { color: "rgb(var(--v-theme-primary))", textDecoration: "underline", textUnderlineOffset: "3px" },
   ".cm-ms-problem-line": { backgroundColor: "rgba(var(--v-theme-warning), 0.08)" },
   // A guide every two spaces of indent, at the left of each level.
@@ -137,6 +169,7 @@ onMounted(() => {
         // A list pasted from elsewhere (an agent's answer) comes in as lines: numbers, bullets and marks left out.
         EditorView.clipboardInputFilter.of((text) => cleanPaste(text)),
         marksField,
+        verbTap,
         theme,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
@@ -182,5 +215,31 @@ defineExpose({ shift, putLine, focus: () => view?.focus() });
 </script>
 
 <template>
-  <div ref="host" class="lines-editor" />
+  <div ref="host" class="lines-editor">
+  <VBottomSheet v-model="verbOpen" inset>
+    <v-card class="lines-verbs" flat role="dialog" :aria-label="`Routines that ${verbWord}`">
+      <p class="lines-verbs__head">Routines for “{{ verbWord }}”</p>
+      <ul class="lines-verbs__list">
+        <li v-for="d in verbAt?.doers ?? []" :key="d.id">
+          <button type="button" class="lines-verbs__row" :aria-label="`Run ${d.words}`" @click="useDoer(d)">
+            <span class="lines-verbs__name">{{ d.words }}</span>
+            <span class="lines-verbs__from">{{ doerWhere(d) }}</span>
+          </button>
+        </li>
+      </ul>
+      <button type="button" class="lines-verbs__row lines-verbs__plain" @click="verbAt = null">Keep it a plain step</button>
+    </v-card>
+  </VBottomSheet>
+  </div>
 </template>
+
+<style scoped>
+.lines-verbs { display: grid; gap: 4px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); }
+.lines-verbs__head { margin: 0 0 4px; font-size: 0.8125rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.lines-verbs__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lines-verbs__row { display: grid; width: 100%; text-align: left; padding: 10px 8px; min-height: 44px; border-radius: 8px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.lines-verbs__row:hover { background: rgba(var(--v-theme-primary), 0.06); }
+.lines-verbs__name { font-weight: 500; }
+.lines-verbs__from { font-size: 0.75rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.lines-verbs__plain { border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 0; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); margin-top: 4px; }
+</style>

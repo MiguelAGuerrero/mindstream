@@ -20,6 +20,8 @@ const props = defineProps({
   editing: { type: Boolean, default: false },
   /** What the lines can't say yet (a wait, a call…): shown, and the lines can't be edited. */
   cannot: { type: Array, default: () => [] },
+  /** How the lines are read (readNotation's options, Revision 120: the routines a line can run, and `verbs`). */
+  reading: { type: Object, default: null },
 });
 const emit = defineEmits(["input", "steps"]);
 
@@ -34,8 +36,8 @@ watch(
 );
 const shown = computed(() => (props.editing ? typed.value : props.text));
 // (Revision 118: "To …:" blocks are read here too.)
-const READING = { inline: true };
-const read = computed(() => readNotation(shown.value, READING));
+const READING = computed(() => props.reading ?? { inline: true });
+const read = computed(() => readNotation(shown.value, READING.value));
 const box = ref(null);
 const caretLine = ref(-1);
 

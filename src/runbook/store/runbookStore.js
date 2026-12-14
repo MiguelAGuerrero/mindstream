@@ -1085,8 +1085,9 @@ export const useRunbookStore = defineStore("runbook", () => {
   function writeLines({ routineId, text } = {}) {
     if (!ready.value) return LOADING;
     if (!draftOf(data.value, routineId)) return { ok: false, reason: "no-draft" };
-    // (Revision 118: "To …:" blocks are written here too, each a routine kept inside this one.)
-    const read = readNotation(text, { inline: true });
+    // (Revision 118: "To …:" blocks are written here too, each a routine kept inside this one. Revision 120: a line with
+    // quoted words or a value runs another routine by its words, a kept one or a block written in another routine.)
+    const read = readNotation(text, { inline: true, linkMarked: true, routines: keptForLines(data.value, routineId) });
     if (read.blocking) return { ok: false, reason: "lines", problems: read.problems.filter((p) => p.blocking) };
     const before = data.value;
     const env = makeEnv();

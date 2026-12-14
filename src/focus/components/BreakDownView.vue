@@ -29,6 +29,8 @@ const props = defineProps({
   doers: { type: Array, default: () => [] },
   /** What the step would hand one, as shown ("the chapter"); "" when nothing. */
   handed: { type: String, default: "" },
+  /** Words → the routines that do their verb (Revision 120): a line's verb is marked, to choose one. */
+  verbs: { type: Function, default: null },
 });
 const emit = defineEmits(["submit", "cancel", "source", "use"]);
 
@@ -36,13 +38,19 @@ const emit = defineEmits(["submit", "cancel", "source", "use"]);
 const offering = computed(() => props.doers.length > 0 && !lines.value.trim());
 const verb = computed(() => (/^\s*([A-Za-z][A-Za-z'-]*)/.exec(c.value.step?.words ?? "")?.[1] ?? "").toLowerCase());
 const opened = ref(props.doers[0]?.id ?? null);
+/** A step of one, as it would read handed what the step hands it ("Read the headings of the chapter"). */
+const stepShown = (d, t) => {
+  const take = d.takes?.[0];
+  if (!props.handed || !take) return t;
+  return t.replace(new RegExp(`\\{\\s*${take.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\}`, "gi"), props.handed);
+};
 const whereFrom = (d) => [d.local ? `written in ${d.from}` : "kept routine", d.uses ? `used in ${d.uses} ${d.uses === 1 ? "place" : "places"}` : ""].filter(Boolean).join(" · ");
 
 const c = computed(() => props.card);
 const lines = ref("");
 const box = ref(null);
 const known = computed(() => [...new Set([...(c.value.values ?? []).map((v) => v.name), ...(c.value.fields ?? []).map((f) => f.name)])]);
-const reading = computed(() => ({ known: known.value, routines: props.kept, inline: true }));
+const reading = computed(() => ({ known: known.value, routines: props.kept, inline: true, ...(props.verbs && { verbs: props.verbs }) }));
 const read = computed(() => readNotation(lines.value, reading.value));
 const problems = computed(() => (linesHaveShape(read.value) ? read.value.problems : []));
 const blocked = computed(() => linesHaveShape(read.value) && read.value.blocking);
@@ -112,7 +120,7 @@ onBeforeUnmount(() => {
           <div class="break-down-offer__from">{{ whereFrom(d) }}</div>
           <template v-if="opened === d.id">
             <ol class="break-down-offer__steps">
-              <li v-for="(t, k) in d.steps" :key="k">{{ t }}</li>
+              <li v-for="(t, k) in d.steps" :key="k">{{ stepShown(d, t) }}</li>
             </ol>
             <p v-if="handed && d.takes.length" class="break-down-offer__with">{{ d.takes[0] }}: <strong>{{ handed }}</strong></p>
             <v-btn color="primary" variant="flat" size="small" :aria-label="`Use ${d.words}`" @click="emit('use', d.id)">Use this</v-btn>

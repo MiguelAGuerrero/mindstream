@@ -4,7 +4,7 @@ import { editRoutine, readRoutine, runVerb, outOf, isRef } from "../engine/run";
 import { namesIn } from "../engine/values";
 import { emptyData } from "../engine/types";
 import { library } from "../engine/library";
-import { indentLines, pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
+import { indentLines, linkedLine, pluralsOf, printNotation, readNotation, singularsOf, writeNotation } from "./notation";
 import { keptForLines, writeLocal } from "./fromSteps";
 
 describe("indenting lines", () => {
@@ -325,6 +325,10 @@ describe("printing a routine", () => {
       if (!r.named || r.removedAt) continue;
       const p = printNotation(lib, r.id);
       if (p.cannot.length) continue;
+      // (A line that runs another routine prints since Revision 120; its round trip is checked with the routines it
+      // runs, under "a line handed words as they are". This checks steps and loops.)
+      const hasCall = (seq) => readRoutine(lib, seq).items.some((i) => isRef(i) && (readRoutine(lib, i.ref)?.named || hasCall(i.ref)));
+      if (hasCall(r.id)) continue;
       const read = readNotation(p.text);
       if (read.blocking) continue;
       const flat = (nodes) => nodes.flatMap((x) => (x.kind === "each" ? [`each ${x.item} in ${x.list}`, ...flat(x.children)] : [[x.words, x.gives ?? null]]));
@@ -374,9 +378,75 @@ describe("a routine written inside a routine's lines", () => {
     expect(readRoutine(again.data, inner.id).items.map((i) => i.text)).toEqual(["Open {feature}", "Note the result", "Close {feature}"]);
   });
 
-  it("is not in the routine list", () => {
+  // Revision 120 (Miguel): a block is the shared definition of its words; other routines' lines can run it.
+  it("is not among what its own routine's lines run by name, and is among what other routines' lines can run", () => {
     const { data, id, apply } = world();
     const w = write(data, id, apply, TESTS);
-    expect(keptForLines(w.data).map((r) => r.words)).toEqual(["Read a book"]);
+    expect(keptForLines(w.data, id).map((r) => r.words)).toEqual([]);
+    expect(keptForLines(w.data).map((r) => r.words)).toEqual(["Read a book", "Test a feature"]);
+    expect(keptForLines(w.data).find((r) => r.words === "Test a feature")).toMatchObject({ takes: ["feature"], gives: ["result"] });
+  });
+});
+
+// Revision 120, slice 1b: a line whose verb a routine does is linked by a choice, written with what it hands in quotes.
+describe("a line handed words as they are, in quotes", () => {
+  const routines = [{ id: "r1", words: "Skim a text", takes: ["text"], gives: [] }, { id: "r2", words: "Skim notes", takes: [], gives: [] }];
+
+  it("runs the routine whose words it says, handed the quoted words", () => {
+    const r = readNotation('Skim "the chapter"', { routines });
+    expect(r.blocking).toBe(false);
+    expect(r.tree[0]).toMatchObject({ kind: "call", routine: "r1", with: [{ input: "text", typed: "the chapter" }] });
+    expect(r.lines[0].kind).toBe("call");
+    // Curly quotes too.
+    expect(readNotation("Skim “the chapter”", { routines }).tree[0]).toMatchObject({ kind: "call", with: [{ input: "text", typed: "the chapter" }] });
+  });
+
+  it("in Routines (linkMarked), only a line with a quote or a value runs a kept routine; a plain line stays a step", () => {
+    const opts = { routines, linkMarked: true };
+    expect(readNotation("Skim notes", opts).tree[0]).toMatchObject({ kind: "step" });
+    expect(readNotation('Skim "the chapter"', opts).tree[0]).toMatchObject({ kind: "call", routine: "r1" });
+    expect(readNotation("Pick the {chapter}\nSkim the {chapter}", opts).tree[1]).toMatchObject({ kind: "call", routine: "r1", with: [{ input: "text", name: "chapter" }] });
+  });
+
+  it("is written as a call bound to the typed words, and printed back as typed", () => {
+    const { data, id, apply } = world();
+    let d = data;
+    const skim = runVerb(d, { kind: "new", words: "Skim a text" }, { now: "2026-12-14T09:00:00.000Z", id: () => "skim" });
+    d = apply(skim.data, "skim", { kind: "addStep", text: "Read the headings of {text}" }).data;
+    d = apply(d, "skim", { kind: "signature", takes: ["text"], gives: [] }).data;
+    const read = readNotation('Open it\nSkim "the chapter"', { routines: keptForLines(d, id), linkMarked: true });
+    const w = writeNotation(d, id, read, apply);
+    expect(w.ok).toBe(true);
+    const call = readRoutine(w.data, id).items[1];
+    expect(call).toMatchObject({ ref: "skim", with: [{ input: "text", typed: "the chapter" }] });
+    expect(printNotation(w.data, id, w.said)).toEqual({ text: 'Open it\nSkim "the chapter"', cannot: [] });
+    // Without the typed sentence, it is said from the routine's words with the quoted words in place.
+    expect(printNotation(w.data, id).text).toBe('Open it\nSkim "the chapter"');
+    // Read again as printed, it writes nothing new.
+    const again = writeNotation(w.data, id, readNotation(printNotation(w.data, id).text, { routines: keptForLines(w.data, id), linkMarked: true }), apply);
+    expect(again.data).toBe(w.data);
+  });
+
+  it("a call to another routine, handed a value, prints back as a line rather than handing the routine to Steps", () => {
+    const { data, id, apply } = world();
+    const skim = runVerb(data, { kind: "new", words: "Skim a text" }, { now: "2026-12-14T09:00:00.000Z", id: () => "skim" });
+    let d = apply(skim.data, "skim", { kind: "addStep", text: "Read {text}" }).data;
+    d = apply(d, "skim", { kind: "signature", takes: ["text"], gives: [] }).data;
+    const read = readNotation("Pick a {chapter}\nSkim the {chapter}", { routines: keptForLines(d, id), linkMarked: true });
+    const w = writeNotation(d, id, read, apply);
+    expect(printNotation(w.data, id)).toEqual({ text: "Pick a {chapter}\nSkim a {chapter}", cannot: [] });
+  });
+});
+
+describe("a line linked to a routine that does its verb", () => {
+  it("is the routine's words, handed what followed the verb: typed words quoted, a value braced", () => {
+    const doer = { words: "Skim a text", takes: ["text"] };
+    expect(linkedLine("Skim the chapter", doer)).toBe('Skim "the chapter"');
+    expect(linkedLine("Skim the {chapter}", doer)).toBe("Skim {chapter}");
+    expect(linkedLine("skimming the chapter", { words: "Skim a text quickly", takes: ["text"] })).toBe('Skim "the chapter" quickly');
+  });
+  it("is the routine's words alone when it takes nothing, or nothing follows the verb", () => {
+    expect(linkedLine("Skim the chapter", { words: "Skim notes", takes: [] })).toBe("Skim notes");
+    expect(linkedLine("Skim", { words: "Skim a text", takes: ["text"] })).toBe("Skim a {text}");
   });
 });

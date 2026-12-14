@@ -26,6 +26,8 @@ import { logOf } from "../runbook/log";
 import { draftData } from "../engine/draft";
 import { draftMeta } from "../runbook/routineMeta";
 import { printNotation } from "../runbook/notation";
+import { keptForLines } from "../runbook/fromSteps";
+import { doersOf } from "../engine/verbs";
 
 const route = useRoute();
 const router = useRouter();
@@ -51,7 +53,11 @@ const linesOf = computed(() => {
   const meta = draftMeta(rb.data, id);
   const said = Object.fromEntries(Object.entries(meta.items ?? {}).filter(([, v]) => v?.said).map(([k, v]) => [k, v.said]));
   const printed = printNotation(editor.value.editing ? draftData(rb.data, id) : rb.data, id, said);
-  return { text: typeof meta.lines === "string" ? meta.lines : printed.text, cannot: printed.cannot };
+  // (Revision 120: a line with quoted words or a value runs another routine by its words, kept or a block written in
+  // another routine; a plain step's verb a routine does is marked, to choose one.)
+  const data = rb.data;
+  const reading = { inline: true, linkMarked: true, routines: keptForLines(data, id), verbs: (words) => doersOf(data, words, [id]) };
+  return { text: typeof meta.lines === "string" ? meta.lines : printed.text, cannot: printed.cannot, reading };
 });
 const chosenMode = ref(null);
 watch(editingId, () => (chosenMode.value = null));
