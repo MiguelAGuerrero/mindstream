@@ -11,7 +11,9 @@ import { useRoute, useRouter } from "vue-router";
 import { useRunbook } from "../runbook/useRunbook";
 import { useGoalsStore } from "./store/goalsStore";
 import { goalPlan, goalStep, withoutTitle } from "./goalView";
-import { ANSWER_KINDS, CHANGES, changeTarget, ownedOf, previewChange, rowTarget } from "./change";
+import { ANSWER_KINDS, CHANGES, changeTarget, knownAt, ownedOf, previewChange, rowTarget } from "./change";
+import StepsEditor from "../views/StepsEditor.vue";
+import { readNotation } from "../runbook/notation";
 import { STARTS_A_GOAL, goalsView, partOfGoal, partsAt, writtenSoFar } from "./goalModel";
 import { IN_THE_WAY } from "./starters";
 import { FAMILIES, givenFor, waysByVerb, waysFor } from "./ways";
@@ -413,18 +415,30 @@ watch(
   () => changing.kind,
   (k) => {
     if (k === "reword") changing.text = changing.target?.text ?? "";
-    if (k === "split") changing.lines = changing.target?.text ? `${changing.target.text}\n` : "";
+    // (Revision 123: the step as it is written, its values in braces, the first of the lines.)
+    if (k === "split") {
+      const t = changing.target;
+      const words = t ? readRoutine(rb.data, t.seq)?.items.find((i) => i.id === t.item)?.text ?? t.text : "";
+      changing.lines = words ? `${words}\n` : "";
+    }
   },
 );
 // (A wait from "I'm waiting on something" is waited on now: Revision 75.)
-const changeSpec = computed(() => ({ kind: changing.kind, text: changing.text, lines: changing.lines.split(/\r?\n/), type: changing.type, ...(changing.fromSheet && changing.kind === "wait" && { now: true }) }));
+// Split (Revision 123): the smaller steps written in the steps editor, read with the values known at the step.
+const splitReading = computed(() => ({ known: changing.target ? knownAt(rb.data, changing.target) : [], inline: true }));
+const splitRead = computed(() => (changing.kind === "split" ? readNotation(changing.lines, splitReading.value) : null));
+const splitOk = computed(() => {
+  const top = splitRead.value?.tree.filter((n) => n.kind !== "def") ?? [];
+  return !splitRead.value?.blocking && (top.length >= 2 || (top.length === 1 && top[0].kind !== "step"));
+});
+const changeSpec = computed(() => ({ kind: changing.kind, text: changing.kind === "split" ? changing.lines : changing.text, ...(changing.kind === "split" && { known: splitReading.value.known }), type: changing.type, ...(changing.fromSheet && changing.kind === "wait" && { now: true }) }));
 let previewN = 0;
 const preview = computed(() => (changing.target && changing.kind && changeAt.value === "preview" ? previewChange(rb.data, changing.target, changeSpec.value, { now: new Date().toISOString(), id: () => `preview${++previewN}` }) : []));
 const canGoOnChange = computed(() => {
   const at = changeAt.value;
   if (at === "pick") return !!changing.target;
   if (at === "what") return !!changing.kind;
-  if (at === "detail") return changing.kind === "split" ? changing.lines.split(/\r?\n/).filter((l) => l.trim()).length >= 2 : !!changing.text.trim();
+  if (at === "detail") return changing.kind === "split" ? splitOk.value : !!changing.text.trim();
   return preview.value.length > 0;
 });
 /** Choosing a change moves on by itself, as choosing a kind does. */
@@ -929,7 +943,7 @@ function takeUp(id) {
             </template>
             <template v-else-if="changing.kind === 'split'">
               <p class="goals__q">What are the smaller steps? One per line.</p>
-              <v-textarea v-model="changing.lines" label="One per line" variant="outlined" rows="3" auto-grow hide-details autofocus autocapitalize="sentences" />
+              <StepsEditor v-model="changing.lines" class="goals__steps" label="The smaller steps" :reading="splitReading" problems autofocus />
             </template>
             <template v-else>
               <p class="goals__q">What do you wait for first?</p>
@@ -1041,6 +1055,7 @@ function takeUp(id) {
 .goals__workout { margin: 6px 0 0 -8px; }
 .goals__from-link { color: rgb(var(--v-theme-primary)); }
 .goals__q { margin: 0 0 12px; font-size: 1.05rem; font-weight: 500; }
+.goals__steps :deep(.cm-editor) { min-height: 7.5em; max-height: 45vh; }
 .goals__waiting { color: rgb(var(--v-theme-primary)); }
 .goals__how { margin: 2px 0 0 -8px; }
 .goals__how-text { margin: 0 0 4px; }

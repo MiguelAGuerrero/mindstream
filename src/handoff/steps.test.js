@@ -85,3 +85,22 @@ describe("cleanSteps / helpers", () => {
     expect(allProduceText([{ prompt: "a", produces: "action" }])).toBe(false);
   });
 });
+
+// Revision 123: steps written as indented lines travel as prompts with their own steps (`how`), and back.
+describe("indented lines as prompts", () => {
+  const LINES = "Break {chapter} into {sections}\nFor every section:\n  Skim it\n  Write its {point}\nJoin the {points}";
+  it("reads the lines under a line as its own steps, and prints them back", async () => {
+    const { stepsOfLines, linesOfSteps } = await import("./steps.js");
+    const steps = stepsOfLines(LINES);
+    expect(steps.map((s) => s.prompt)).toEqual(["Break {chapter} into {sections}", "For every section:", "Join the {points}"]);
+    expect(steps[1].how.map((s) => s.prompt)).toEqual(["Skim it", "Write its {point}"]);
+    expect(linesOfSteps(steps)).toBe(LINES);
+  });
+  it("drops list marks and reads an indent against the lines above", async () => {
+    const { stepsOfLines } = await import("./steps.js");
+    const steps = stepsOfLines("1. First\n    - Inner\n   Back a little\nLast");
+    expect(steps.map((s) => s.prompt)).toEqual(["First", "Last"]);
+    expect(steps[0].how.map((s) => s.prompt)).toEqual(["Inner", "Back a little"]);
+    expect(stepsOfLines("  \n")).toEqual([]);
+  });
+});

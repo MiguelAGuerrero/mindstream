@@ -68,10 +68,11 @@ export default {
   // importWorkflows: the same, for the library's workflows (the routines it makes are routines, above).
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // keepLines, writeLines (Revision 100): the lines typed in a draft, and the draft made to say them; both end with the
-  // draft by Save (which writes lines still typed) or Cancel.
+  // draft by Save (which writes lines still typed) or Cancel. draftLines (Revision 123): lines written into a draft at
+  // one place (Break it down, In any order), with Undo; ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
   // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.
   // correctEntry (Log, Revision 95): a part of an ended run's entry edited in place, with Undo; it starts nothing (the
   // editing box is the page's own, closed by Done or Cancel, and by leaving the page).
-  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "keepLines", "writeLines", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed", "correctEntry"],
+  other: ["hydrate", "refresh", "whenSaved", "setRunLabel", "typeValue", "changeValue", "moveInQueue", "editTask", "editDraft", "editDraftMeta", "keepLines", "writeLines", "draftLines", "undoLast", "dismissNotice", "linkRun", "importFocusContexts", "importWorkflows", "putWire", "exportBackup", "setRunOwner", "applyComputed", "correctEntry"],
 };

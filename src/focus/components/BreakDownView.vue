@@ -1,7 +1,7 @@
 <script setup>
 // Break down, on its own (Revision 114): over the whole screen, the step being broken down and nothing else of the
 // app — no header, no run, no document. Its words at the top; the smaller steps written as lines (Revision 100's
-// notation, with "For every …:" and Revision 107's "To …:" blocks) in the lines editor, read with the values the run
+// notation, with "For every …:" and Revision 107's "To …:" blocks) in the steps editor (StepsEditor, its own bar off), read with the values the run
 // already has; problems in a set strip; Out · In · Cancel · Start on a set line at the bottom. The same from the
 // Steps view's card and from the Document view.
 //
@@ -17,7 +17,7 @@ import { VBottomSheet } from "vuetify/components";
 import { readNotation } from "../../runbook/notation";
 import { linesHaveShape, verbRoutineWords } from "../../runbook/fromSteps";
 import { verbOf } from "../../engine/verbs";
-import LinesEditor from "../../workflows/components/LinesEditor.vue";
+import StepsEditor from "../../views/StepsEditor.vue";
 
 const props = defineProps({
   /** The runner's card for the step being broken down. */
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
         </div>
       </section>
       <p class="break-down__hint">One step a line. “For every …:”, “In any order:” and “To …:” take the lines indented under them.</p>
-      <LinesEditor ref="box" v-model="lines" class="break-down__lines" label="The smaller steps" placeholder="A smaller step" :reading="reading" autofocus />
+      <StepsEditor ref="box" v-model="lines" class="break-down__lines" label="The smaller steps" placeholder="A smaller step" :reading="reading" :bar="false" autofocus />
       <ul class="break-down__problems" aria-label="Problems" aria-live="polite">
         <li v-for="(p, i) in problems" :key="i"><span class="break-down__problem-line">{{ lineAt(p.n) }}</span> {{ p.text }}</li>
       </ul>

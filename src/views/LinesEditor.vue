@@ -17,10 +17,10 @@ import { EditorSelection, EditorState, Prec, StateField } from "@codemirror/stat
 import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
-import { indentLines, linkedLine } from "../../runbook/notation";
-import { verbOf } from "../../engine/verbs";
-import { lineInto, marksOf, newLineAt } from "../../runbook/notationMarks";
-import { cleanPaste } from "../../runbook/pasted";
+import { indentLines, linkedLine } from "../runbook/notation";
+import { verbOf } from "../engine/verbs";
+import { lineInto, marksOf, newLineAt } from "../runbook/notationMarks";
+import { cleanPaste } from "../runbook/pasted";
 
 const props = defineProps({
   modelValue: { type: String, default: "" },

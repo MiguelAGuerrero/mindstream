@@ -3,17 +3,16 @@
 // braces where it is first written, indented lines under "For every …:". Read,
 // it shows each line with its values marked (written here: outlined in the
 // accent; used: a plain outline; a problem: dashed). In Edit, the lines are
-// typed in a text editor (LinesEditor: line numbers, Tab to indent, names
-// coloured as read), with Indent and Outdent for the lines the cursor is on
-// and the lines read back beneath as they are typed; what each name of the
+// typed in the steps editor (StepsEditor, Revision 123: the one used wherever
+// steps are typed as lines; line numbers, Tab to indent, names coloured as
+// read, Outdent · Indent · Paste steps), the lines read back beneath as they
+// are typed; what each name of the
 // cursor's line is read as is said under it. The text is kept in the draft as
 // it is typed (keepLines); Save writes it (src/runbook/notation.js).
 import { computed, ref, watch } from "vue";
 import { readNotation } from "../../runbook/notation";
 import { sayQualified } from "../../runbook/editorWords";
-import LinesEditor from "./LinesEditor.vue";
-import PasteRoutineDialog from "./PasteRoutineDialog.vue";
-import { appendLines } from "../../runbook/pasted";
+import StepsEditor from "../../views/StepsEditor.vue";
 
 const props = defineProps({
   text: { type: String, default: "" },
@@ -63,16 +62,6 @@ function onInput(v) {
   emit("input", v);
 }
 
-/** Paste steps: the lines read from what was pasted, after the last line written. */
-const pasting = ref(false);
-function addPasted({ lines }) {
-  onInput(appendLines(typed.value, lines));
-  pasting.value = false;
-}
-
-/** Indent (by = 1) or outdent (by = -1) every line the selection touches, snapped to two spaces a level. */
-const shift = (by) => box.value?.shift(by);
-
 const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:\n  Write its {main idea}\nJoin the {main ideas} into {notes}";
 </script>
 
@@ -84,26 +73,18 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
     </div>
 
     <template v-if="editing && !cannot.length">
-      <LinesEditor
+      <StepsEditor
         ref="box"
         :model-value="typed"
         :placeholder="PLACEHOLDER"
         label="The steps, one a line"
         :reading="READING"
         :autofocus="!typed"
+        gives
         @update:model-value="onInput"
         @caret="(n) => (caretLine = n)"
       />
-      <div class="nl-bar" role="toolbar" aria-label="Indent">
-        <v-btn variant="outlined" prepend-icon="mdi-format-indent-decrease" @mousedown.prevent @click="shift(-1)">Outdent</v-btn>
-        <v-btn variant="outlined" prepend-icon="mdi-format-indent-increase" @mousedown.prevent @click="shift(1)">Indent</v-btn>
-        <v-btn variant="outlined" prepend-icon="mdi-content-paste" @click="pasting = true">Paste steps</v-btn>
-        <v-spacer />
-        <span class="nl-gives">Gives <span v-if="read.gives" class="nl-used">{{ sayQualified(read.gives) }}</span><span v-else>nothing yet</span></span>
-      </div>
     </template>
-
-    <PasteRoutineDialog v-if="editing" v-model="pasting" mode="add" @done="addPasted" />
 
     <ol class="nl-lines" :class="{ 'nl-lines--preview': editing }" :aria-label="editing ? 'As read' : 'Steps'">
       <li v-for="row in rows" :key="row.n" class="nl-line" :class="{ 'nl-line--in': row.level > 0, 'nl-line--here': row.here }" :style="{ marginLeft: row.level ? `${8 + (row.level - 1) * 22}px` : 0 }">
@@ -134,12 +115,6 @@ const PLACEHOLDER = "Pick a {book}\nBreak {book} into {chunks}\nFor every chunk:
   gap: 8px;
   font-size: 0.875rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-.nl-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 .nl-lines {
   list-style: none;

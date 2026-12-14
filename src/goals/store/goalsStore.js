@@ -253,7 +253,8 @@ export const useGoalsStore = defineStore("goals", () => {
     const done = runbook().applyComputed({ from: before, to: r.data, said: r.said });
     if (!done.ok) return done;
     const label = CHANGES.find((c) => c.kind === change.kind)?.label ?? change.kind;
-    const detail = change.text ? `: “${String(change.text).trim()}”` : change.lines ? `: ${change.lines.filter(Boolean).join(" / ")}` : "";
+    const many = change.kind === "split" ? (Array.isArray(change.lines) ? change.lines : String(change.text ?? "").split(/\r?\n/)).map((l) => l.trim()).filter(Boolean) : null;
+    const detail = many ? `: ${many.join(" / ")}` : change.text ? `: “${String(change.text).trim()}”` : "";
     put(noteChange(goals.value, { id, way: target.way, what: `${label}${detail} (${target.text})`, why }, e));
     return { ok: true, reach: r.reach, said: r.said };
   }

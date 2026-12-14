@@ -14,6 +14,8 @@ import { editRoutine, isRef, isWait, place, readRoutine, readRun, runVerb, view 
 import { stepText } from "./phrases";
 import { readTyped } from "./vocabulary";
 import { goalStep } from "./goalView";
+import { readNotation } from "../runbook/notation";
+import { linesInto } from "../runbook/fromSteps";
 
 /** The changes, as the wizard offers them. `needs`: what it asks for next. */
 export const CHANGES = Object.freeze([
@@ -59,6 +61,19 @@ export function rowTarget(data, routineId, itemId) {
 }
 
 const refused = (data, reason = "cannot") => ({ ok: false, data, reason });
+
+/**
+ * The values known at the step a change is for (Revision 123: how its smaller steps are read): what its way of working
+ * takes, and what the steps before it in its sequence give.
+ */
+export function knownAt(data, t) {
+  const s = t && readRoutine(data, t.seq);
+  if (!s) return [];
+  const at = s.items.findIndex((i) => i.id === t.item);
+  const takes = [...(readRoutine(data, t.wayId ?? t.seq)?.sig?.takes ?? []), ...(s.sig?.takes ?? [])];
+  const before = s.items.slice(0, at < 0 ? 0 : at).map((i) => i.out).filter((o) => typeof o === "string" && o);
+  return [...new Set([...takes, ...before])];
+}
 /** Whether the step a change is for is in one goal's own copy of its method (Revision 71). */
 export const ownedOf = (data, t) => !!(t && readRoutine(data, t.seq)?.ownedBy) || !!(t?.wayId && readRoutine(data, t.wayId)?.ownedBy);
 const tidy = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -97,26 +112,43 @@ export function applyChange(data, t, change, env) {
       break;
     }
     case "split": {
-      // The step says its first part; the others follow it, each giving the same kind of answer (together they give
-      // what the step gave). A step that gives a value can't be broken down in the engine, and most steps here do.
-      const lines = (change.lines ?? []).map(tidy).filter(Boolean);
-      if (lines.length < 2) return refused(data, "empty");
+      // Revision 123: the smaller steps are lines in the notation the steps editor writes (values in braces, "For
+      // every …:", "To …:"), put in the step's place. Without a value of their own, each gives what the step gave
+      // (together they give it), as before; when the lines name values, the last plain step that names none gives it.
       const item = s.items[at];
       if (isRef(item) || isWait(item)) return refused(data);
+      const text = Array.isArray(change.lines) ? change.lines.join("\n") : String(change.text ?? change.lines ?? "");
+      const read = readNotation(text, { known: change.known ?? knownAt(data, t), inline: true });
+      const top = read.tree.filter((n) => n.kind !== "def");
+      if (!top.length || (top.length === 1 && top[0].kind === "step")) return refused(data, "empty");
+      if (read.blocking) return refused(data, "lines");
       const out = item.out;
-      let d = edit(data, { kind: "reword", item: t.item, text: lines[0] });
-      let after = t.item;
-      for (const line of lines.slice(1)) {
-        if (!d.ok) break;
-        const had = new Set(readRoutine(d.data, t.seq).items.map((i) => i.id));
-        const added = edit(d.data, { kind: "addStep", text: line, after });
-        if (!added.ok) {
-          d = added;
-          break;
+      // (A step that gives a value can't be broken down in the engine: what it gives is set again below.)
+      let d = out ? edit(data, { kind: "gives", item: t.item }) : { ok: true, data };
+      if (d.ok) {
+        const w = linesInto(d.data, t.seq, t.item, read, () => env, t.wayId ?? t.seq);
+        d = w.ok ? edit(w.data, { kind: "ungroup", item: t.item }) : w;
+      }
+      if (d.ok && out) {
+        const names = (nodes) => nodes.flatMap((n) => [...(n.gives ? [n.gives] : []), ...names(n.children ?? [])]);
+        const given = names(top);
+        const lifted = readRoutine(d.data, t.seq).items.slice(at, at + top.length);
+        const plain = lifted.filter((i, k) => top[k]?.kind === "step");
+        const giving = !given.length ? plain : given.some((g) => g.toLowerCase() === out.toLowerCase()) ? [] : plain.filter((i) => !i.out).slice(-1);
+        for (const i of giving) {
+          if (!d.ok) break;
+          d = edit(d.data, { kind: "gives", item: i.id, name: out });
         }
-        const fresh = readRoutine(added.data, t.seq).items.find((i) => !had.has(i.id));
-        d = out ? edit(added.data, { kind: "gives", item: fresh.id, name: out }) : added;
-        after = fresh.id;
+      }
+      // The goal standing on the step stands on the first of its smaller steps (it was moved past them when they were
+      // lifted into its place).
+      const was = t.runId ? readRun(data, t.runId) : undefined;
+      const stood = was && place(data, was);
+      if (d.ok && stood?.item?.id === t.item) {
+        const first = readRoutine(d.data, t.seq).items[at]?.id;
+        const path = [...stood.frames.slice(0, -1).map((f) => f.at), first];
+        const j = first ? runVerb(d.data, { kind: "jump", runId: t.runId, to: { path } }, env) : null;
+        if (j?.ok) d = j;
       }
       r = d;
       break;
@@ -158,7 +190,7 @@ export function previewChange(data, t, change, env) {
   if (!r.ok) return [];
   const before = new Set(readRoutine(data, t.seq).items.map((i) => i.id));
   return readRoutine(r.data, t.seq).items.map((i) => {
-    const text = isRef(i) ? (readRoutine(r.data, i.ref)?.words ?? "") : isWait(i) ? `Wait for: ${stepText(i.wait)}` : stepText(i.text);
+    const text = isRef(i) ? stepText(readRoutine(r.data, i.ref)?.words ?? "") : isWait(i) ? `Wait for: ${stepText(i.wait)}` : stepText(i.text);
     const changed = !before.has(i.id) || (i.id === t.item && (change.kind === "reword" || change.kind === "split"));
     return { text, ...(i.id === t.item && !changed && { here: true }), ...(changed && { changed: true }) };
   });
