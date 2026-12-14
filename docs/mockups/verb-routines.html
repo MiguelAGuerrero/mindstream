@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock: a step's verb offers the routines that do it</title>
+<style>
+  :root {
+    --bg: #ffffff; --line: #d9dde3; --text: #1f2328; --muted: #6b7280; --faint: #9aa1ac;
+    --primary: #0d7564; --tint: #eaf4f1; --soft: #f3f4f6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebee; color: var(--text); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 28px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 980px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { font-size: 13px; color: var(--muted); margin: 0 0 8px; width: 390px; min-height: 60px; }
+  .phone { width: 390px; height: 844px; background: var(--bg); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+  .bar { display: flex; align-items: center; gap: 8px; padding: 16px 14px 10px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .bar b { color: var(--text); font-weight: 500; }
+  .icon { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); font-size: 17px; flex: none; }
+  .spacer { flex: 1; }
+  .head { display: flex; align-items: center; padding: 16px 18px 6px; color: var(--muted); font-size: 20px; }
+  .head .count { font-size: 15px; margin-inline-end: 10px; }
+  .body { flex: 1; overflow: hidden; padding: 8px 18px; }
+
+  .outline { margin: 4px 0 12px; color: var(--muted); font-size: 14px; }
+  .outline div { padding: 3px 0; }
+  .outline .done { text-decoration: line-through; color: var(--faint); }
+  .outline .in { padding-inline-start: 18px; }
+
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 14px; }
+  .card__ctx { color: var(--muted); font-size: 13px; margin: 0 0 4px; }
+  .card__q { font-size: 22px; font-weight: 500; margin: 0 0 12px; line-height: 1.3; }
+  .field { border: 2px solid var(--text); border-radius: 6px; padding: 10px 12px; color: var(--faint); margin: 8px 0 14px; position: relative; }
+  .field__label { position: absolute; top: -10px; left: 10px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--text); }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .btn { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+  .btn--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn--text { border-color: transparent; }
+
+  /* The verb with routines behind it: a dotted underline, not yet a call */
+  .verb { color: var(--primary); text-decoration: underline dotted 2px; text-underline-offset: 4px; }
+  /* A line that runs a routine (already built, Revision 107): solid accent underline */
+  .runs { color: var(--primary); text-decoration: underline solid 1.5px; text-underline-offset: 4px; }
+
+  .tap { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: rgba(13,117,100,.18); border: 2px solid rgba(13,117,100,.5); }
+
+  /* Break down */
+  .bd__title { color: var(--primary); font-size: 19px; font-weight: 500; margin: 2px 0 4px; }
+  .bd__hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .offer { border: 1px solid var(--primary); background: var(--tint); border-radius: 10px; padding: 12px 14px; margin: 0 0 12px; }
+  .offer__h { font-size: 13px; color: var(--primary); font-weight: 600; margin: 0 0 8px; }
+  .match { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+  .match__name { font-weight: 600; font-size: 14px; }
+  .match__from { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .match ol { margin: 0 0 8px; padding-inline-start: 20px; font-size: 13px; color: var(--muted); }
+  .match .with { font-size: 12px; color: var(--text); margin-bottom: 8px; }
+  .with code, .editor code { font-family: ui-monospace, Menlo, monospace; }
+  .editor { border: 1px solid var(--primary); border-radius: 8px; display: flex; font: 14px/1.9 ui-monospace, Menlo, monospace; min-height: 150px; }
+  .editor .nums { width: 34px; border-right: 1px solid var(--line); color: var(--faint); text-align: center; padding-top: 6px; }
+  .editor .lines { padding: 6px 10px; flex: 1; }
+  .editor .ph { color: var(--faint); }
+  .foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px 22px; border-top: 1px solid var(--line); }
+
+  .pop { position: absolute; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 8px 0; width: 300px; font-size: 14px; }
+  .pop div { padding: 8px 14px; }
+  .pop .sub { font-size: 12px; color: var(--muted); padding-top: 0; }
+  .pop .h { font-size: 12px; color: var(--muted); padding-bottom: 2px; }
+
+  .notes { margin-top: 32px; max-width: 1640px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+  .notes h2 { font-size: 15px; margin: 0 0 8px; }
+  .notes ul { margin: 0; padding-inline-start: 18px; color: var(--muted); }
+  .notes li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+  <h1>A step's verb offers the routines that do it (mock, for alignment)</h1>
+  <p class="lede">"Skim the chapter" in a plan with no routine named. "Skim" is defined elsewhere: a "To skim a {text}:" block in <i>Read a paper</i>, and a kept routine <i>Skim notes</i>. The verb is marked so you can see a way of doing it exists; drilling into the step offers it. Nothing runs until you choose. Phone, 390 × 844.</p>
+
+  <div class="row">
+    <!-- 1 -->
+    <div>
+      <p class="cap"><b>1 · Focus, the step.</b> "Skim" has a dotted underline: routines do this verb. The step can be answered as it stands; nothing else on the card changes.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Board</b><span class="spacer"></span><span class="icon">⚙</span><span class="icon">☰</span></div>
+        <div class="head">Study chapter 4<span class="spacer"></span><span class="count">2 / 4</span><span class="icon">⏸</span><span class="icon">⋯</span></div>
+        <div class="body">
+          <div class="outline">
+            <div class="done">Open the book at chapter 4</div>
+            <div style="color:var(--text)">▸ Skim the chapter</div>
+            <div>Write three questions it should answer</div>
+            <div>Read it against the questions</div>
+          </div>
+          <div class="card">
+            <p class="card__q"><span class="verb">Skim</span> the chapter</p>
+            <div class="field"><span class="field__label">answer</span>Write…</div>
+            <div class="actions">
+              <button class="btn btn--text">← Back</button>
+              <span class="spacer"></span>
+              <button class="btn">Break down</button>
+              <button class="btn btn--primary">Next ↵</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 -->
+    <div>
+      <p class="cap"><b>2 · Break down, with no routine named on the step.</b> Before the empty lines, the routines that do "skim", each with its steps and what it would be given. Ignore them and write your own lines as now.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">✕</span>Break down<span class="spacer"></span><span class="icon">▷</span><span class="icon">☰</span></div>
+        <div class="body">
+          <p class="bd__title">Skim the chapter</p>
+          <p class="bd__hint">One step a line. "For every …:" and "To …:" take the lines indented under them.</p>
+          <div class="offer">
+            <p class="offer__h">2 routines skim</p>
+            <div class="match">
+              <div class="match__name">Skim a text</div>
+              <div class="match__from">written in Read a paper · used in 3 places</div>
+              <ol><li>Read the headings and the first lines</li><li>Note the words that repeat</li><li>Say what it is about in one line</li></ol>
+              <div class="with">text: <code>the chapter</code></div>
+              <button class="btn btn--primary">Use this</button>
+            </div>
+            <div class="match">
+              <div class="match__name">Skim notes</div>
+              <div class="match__from">kept routine · 2 steps</div>
+              <button class="btn">Show steps</button>
+            </div>
+          </div>
+          <div class="editor"><div class="nums">1</div><div class="lines"><span class="ph">Or write your own…</span></div></div>
+        </div>
+        <div class="foot"><button class="btn btn--text">⇤ Out</button><button class="btn btn--text">⇥ In</button><span class="spacer"></span><button class="btn btn--text">Cancel</button><button class="btn btn--primary">Start</button></div>
+      </div>
+    </div>
+
+    <!-- 3 -->
+    <div>
+      <p class="cap"><b>3 · After Use this.</b> The step now runs Skim a text, handed "the chapter". The underline turns solid (a step that runs a routine, as today). Its steps are the shared ones: change them and every step that uses "skim" changes.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Board</b><span class="spacer"></span><span class="icon">⚙</span><span class="icon">☰</span></div>
+        <div class="head">Study chapter 4<span class="spacer"></span><span class="count">2 / 4</span><span class="icon">⏸</span><span class="icon">⋯</span></div>
+        <div class="body">
+          <div class="outline">
+            <div class="done">Open the book at chapter 4</div>
+            <div style="color:var(--text)">▾ <span class="runs">Skim</span> the chapter</div>
+            <div class="in" style="color:var(--text)">▸ Read the headings and the first lines</div>
+            <div class="in">Note the words that repeat</div>
+            <div class="in">Say what it is about in one line</div>
+            <div>Write three questions it should answer</div>
+            <div>Read it against the questions</div>
+          </div>
+          <div class="card">
+            <p class="card__ctx">Skim a text · text: the chapter</p>
+            <p class="card__q">Read the headings and the first lines</p>
+            <div class="field"><span class="field__label">answer</span>Write…</div>
+            <div class="actions">
+              <button class="btn btn--text">← Back</button>
+              <span class="spacer"></span>
+              <button class="btn btn--primary">Next ↵</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 -->
+    <div>
+      <p class="cap"><b>4 · Writing lines (Routines' Edit, or Break down).</b> The verb is marked as you type. Tapping it lists the routines that do it; choosing one makes the line run it. Left alone, the line stays a plain step.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Study a chapter</b><span class="spacer"></span><button class="btn btn--text">Cancel</button><button class="btn btn--primary">Save</button></div>
+        <div class="body" style="padding-top:16px">
+          <div class="editor" style="min-height:300px">
+            <div class="nums">1<br>2<br>3</div>
+            <div class="lines">Open the book at {chapter}<br><span class="verb">Skim</span> the {chapter}<br>Write three questions</div>
+          </div>
+          <span class="tap" style="left:58px;top:105px"></span>
+          <div class="pop" style="left:44px;top:168px">
+            <div class="h">Routines that skim</div>
+            <div>Skim a text</div>
+            <div class="sub">in Read a paper · text: the {chapter}</div>
+            <div>Skim notes</div>
+            <div class="sub">kept routine</div>
+            <div style="color:var(--muted);border-top:1px solid var(--line);margin-top:4px;padding-top:10px">Keep it a plain step</div>
+          </div>
+        </div>
+        <div class="foot"><button class="btn btn--text">⇤ Out</button><button class="btn btn--text">⇥ In</button><span class="spacer"></span><button class="btn btn--text">Paste steps</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div>
+      <h2>How it reads</h2>
+      <ul>
+        <li><b>Dotted underline on the verb</b>: routines do this word; nothing is linked yet.</li>
+        <li><b>Solid underline</b> (as built in Revisions 107 and 118): this line runs a routine.</li>
+        <li>The verb is the step's first word; skims / skimming / skimmed match too. Matching is by rule, not AI.</li>
+        <li>What follows the verb ("the chapter") is what the routine is handed.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Where the offer appears</h2>
+      <ul>
+        <li>Focus: Break down on a step with no routine named (screen 2).</li>
+        <li>Lines editor: tap the marked verb (screen 4).</li>
+        <li>Slice 2, the same offer: ThinkPad's routine thread (⋯ → Use a routine for this step) and a goal's step.</li>
+        <li>No offer when the step already runs a routine, or nothing does its verb: Break down opens empty as today.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Open in this mock</h2>
+      <ul>
+        <li>In Focus, should tapping the dotted verb open the offer straight away, or only Break down?</li>
+        <li>When you write your own lines for "Skim the chapter", do they become another definition of "skim" offered elsewhere?</li>
+        <li>Using one from inside a run changes this run's plan (the step now runs it). Should it also change the routine the run came from?</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
