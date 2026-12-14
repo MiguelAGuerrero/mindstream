@@ -54,8 +54,9 @@ export function marksOf(text, options) {
       if (line.kind !== "step") continue;
       const from = starts[line.n];
       const raw = src.slice(from, line.n + 1 < starts.length ? starts[line.n + 1] - 1 : src.length);
-      const at = verbSpan(raw);
-      if (at && (options.verbs(raw.trim()).length || keepLinesAs(src, line.n + 1))) marks.push({ from: from + at.start, to: from + at.end, kind: "verb" });
+      const doers = options.verbs(raw.trim());
+      const at = verbSpan(raw, doers.map((d) => d.words));
+      if (at && (doers.length || keepLinesAs(src, line.n + 1))) marks.push({ from: from + at.start, to: from + at.end, kind: "verb" });
     }
     marks.sort((a, b) => a.from - b.from);
   }

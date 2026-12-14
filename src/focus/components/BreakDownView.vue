@@ -37,7 +37,9 @@ const emit = defineEmits(["submit", "cancel", "source", "use"]);
 
 // The offer (Revision 120): the first routine's steps shown, the others' on a tap.
 const offering = computed(() => props.doers.length > 0 && !lines.value.trim());
-const verb = computed(() => verbOf(c.value.step?.words) ?? "");
+// The verb the routines do, wherever it stands in the step; Keep as names its routine by the step's first verb.
+const verb = computed(() => verbOf(c.value.step?.words, props.doers.map((d) => d.words)) ?? "");
+const keepVerb = computed(() => verbOf(c.value.step?.words) ?? "");
 const opened = ref(props.doers[0]?.id ?? null);
 /** A step of one, as it would read handed what the step hands it ("Read the headings of the chapter"). */
 const stepShown = (d, t) => {
@@ -140,7 +142,7 @@ onBeforeUnmount(() => {
       </ul>
       <label v-if="keepName && lines.trim()" class="break-down__keep">
         <input v-model="keepAs" type="checkbox" class="break-down__keep-box" />
-        <span>Keep as how I {{ verb }}<span class="break-down__keep-hint"> · a routine “{{ keepName.words }}”, offered at any “{{ verb }}”</span></span>
+        <span>Keep as how I {{ keepVerb }}<span class="break-down__keep-hint"> · a routine “{{ keepName.words }}”, offered at any “{{ keepVerb }}”</span></span>
       </label>
       <div class="break-down__bar">
         <v-btn size="small" variant="text" prepend-icon="mdi-format-indent-decrease" aria-label="Outdent" @mousedown.prevent @click="box?.shift(-1)">Out</v-btn>

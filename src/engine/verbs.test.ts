@@ -148,3 +148,30 @@ describe('a step that opens on an adverb ("Quickly skim the chapter")', () => {
     expect(verbSpan('The chapter')).toBeUndefined();
   });
 });
+
+// Revision 120's follow-up (Miguel: "matching a verb anywhere in the step"): the first word while a routine does it,
+// else the first later word one does; never a value, quoted words, or a word after "a", "the", "my" (a thing).
+describe('a verb anywhere in the step', () => {
+  const names = ['Skim a text', 'List the points'];
+  it('is the first later word a routine does when none does the first word', () => {
+    expect(verbSpan('Before class, skim the chapter', names)).toEqual({ start: 14, end: 18, verb: 'skim' });
+    expect(handedOf('Before class, skim the chapter', names)).toEqual({ typed: 'the chapter' });
+    expect(verbOf('Go back and skimming it again', names)).toBe('skimming');
+  });
+  it('is the first word while a routine does it, and the first word with no routine doing any', () => {
+    expect(verbOf('List what to skim', names)).toBe('list');
+    expect(verbOf('Open the book and read', names)).toBe('open');
+    expect(verbOf('Open the book and read')).toBe('open');
+  });
+  it('is never a value, quoted words, or a word after an article or a possessive', () => {
+    expect(verbOf('Make a list of {skim}', names)).toBe('make');
+    expect(verbOf('Open "skim the page"', names)).toBe('open');
+    expect(verbOf('Read my skim notes', names)).toBe('read');
+  });
+  it('is found by doersOf, and doesVerb, wherever it stands', () => {
+    let { d } = routine(emptyData(), 'Skim a text', ['Read the headings'], ['text']);
+    expect(doersOf(d, 'Before class, skim the chapter').map((r) => r.words)).toEqual(['Skim a text']);
+    expect(doersOf(d, 'Make a skim of it')).toEqual([]);
+    expect(doesVerb('Then skim the chapter', 'Skim a text')).toBe(true);
+  });
+});

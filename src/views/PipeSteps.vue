@@ -165,7 +165,7 @@ function primary() {
         <!-- The step being worked: the open one, or an earlier one opened again. -->
         <div v-if="s.index === current" class="pipe__now">
           <div class="pipe__count">Step {{ s.index + 1 }} of {{ total }}<template v-if="s.last"> · the result</template></div>
-          <label class="pipe__op" :for="`pipe-step-${s.index}`"><VerbWords :words="s.prompt" :marked="canPickRoutine && verbMatches.length > 0" @open="openPick" /></label>
+          <label class="pipe__op" :for="`pipe-step-${s.index}`"><VerbWords :words="s.prompt" :marked="canPickRoutine && verbMatches.length > 0" :names="verbMatches.map((r) => r.label)" @open="openPick" /></label>
           <div v-if="s.before && s.state === 'open'" class="pipe__before">
             <div class="pipe__label">Last time</div>
             <div>{{ s.before }}</div>

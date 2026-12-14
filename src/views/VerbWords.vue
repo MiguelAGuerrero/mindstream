@@ -10,11 +10,13 @@ const props = defineProps({
   words: { type: String, default: "" },
   /** Whether routines do its verb. */
   marked: { type: Boolean, default: false },
+  /** The words of the routines that do it: the verb is found among them, anywhere in the step (verbSpan). */
+  names: { type: Array, default: () => [] },
 });
 const emit = defineEmits(["open"]);
 
 const parts = computed(() => {
-  const at = props.marked ? verbSpan(props.words) : undefined;
+  const at = props.marked ? verbSpan(props.words, props.names) : undefined;
   return at ? { lead: props.words.slice(0, at.start), verb: props.words.slice(at.start, at.end), rest: props.words.slice(at.end) } : null;
 });
 </script>

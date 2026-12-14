@@ -92,6 +92,16 @@ describe("the verb of a line a routine does", () => {
   });
 });
 
+// A verb anywhere in the line: marked where it stands when a routine does it.
+describe("a verb later in the line", () => {
+  it("is marked where it stands", () => {
+    const verbs = (words) => (/skim/i.test(words) ? [{ id: "r1", words: "Skim a text", takes: ["text"] }] : []);
+    const text = "Open the book\nBefore class, skim the chapter";
+    const marks = marksOf(text, { verbs }).marks.filter((m) => m.kind === "verb");
+    expect(marks.map((m) => text.slice(m.from, m.to))).toEqual(["skim"]);
+  });
+});
+
 // A step with lines under it has its verb marked even when no routine does it: its lines can be kept as how it is done.
 describe("the verb of a step with lines under it", () => {
   it("is marked with no routine doing it, and not without lines under it", () => {
