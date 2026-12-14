@@ -68,7 +68,7 @@ const emit = defineEmits([
 const c = computed(() => props.card);
 // Revision 103: back on a step broken down after its last smaller step, the press closes that step: "Done with <step>".
 const nextLabel = computed(() =>
-  c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
+  chunk.value ? `Next: ${chunk.value + 1} steps done` : c.value.returned ? `Done with ${c.value.shown || c.value.step.words}` : c.value.next === "done" ? "Done" : c.value.next === "itsHappened" ? "It’s happened" : c.value.next === "take" ? `${c.value.choose?.take?.resume ? "Resume" : "Start"} ${c.value.choose?.take?.words ?? "part"}` : "Next",
 );
 const nextIcon = computed(() => (c.value.next === "done" || c.value.returned ? "mdi-check" : "mdi-arrow-right"));
 /** The fields under the step: a decision's own field is its choices (or a free answer). */
@@ -109,6 +109,30 @@ const toThreads = () => emit("park", c.value.reason ?? "");
 // Step out of a thread that is one step ends that thread early, not the block.
 const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any order" ? "End this thread" : `Finish ${c.value.moves.stepOut?.name ?? ""}`));
 
+// Revision 122: the card shows the step and Next. The moves are behind ⋯ (one menu, the step's own), the run's values
+// behind a chip that opens a sheet, and a note left on the way out is one line, read whole by tapping it.
+const moreItems = computed(() => [
+  ...(c.value.canBack ? [{ title: "Back", icon: "mdi-arrow-left", act: () => emit("back") }] : []),
+  ...(c.value.moves.stepOut ? [{ title: stepOutLabel.value, icon: "mdi-check-all", act: () => emit("step-out") }] : []),
+  ...(c.value.inPart && !parking.value ? [{ title: "Park…", icon: "mdi-bookmark-outline", act: startPark }] : []),
+  ...(c.value.canDecompose && !props.decomposing ? [{ title: "Break down", icon: "mdi-arrow-down-circle-outline", act: () => emit("decompose") }] : []),
+  ...(props.canAsk && plainStep.value ? [{ title: "Ask…", icon: "mdi-call-made", act: () => emit("ask"), divider: true }] : []),
+  ...(plainStep.value ? [{ title: "Keep words or a link", icon: "mdi-link-variant-plus", act: () => emit("give") }] : []),
+  { title: "Send to…", icon: "mdi-send-outline", act: () => emit("send") },
+]);
+const valuesOpen = ref(false);
+const sheetValues = computed(() => c.value.values.filter((v) => !v.each));
+const hasValues = computed(() => !!c.value.each || values.value.length > 0 || givenElsewhere.value.length > 0);
+const noteOpen = ref(false);
+// Revision 122 (chunked Next): the steps ahead, peeked; tapping one pulls it and those before it in, and one Next takes
+// them all as done. `pulled`: how many of them are in (0: Next is this step alone).
+const pulled = ref(0);
+watch(() => c.value.step.itemId, () => { pulled.value = 0; noteOpen.value = false; valuesOpen.value = false; });
+const ahead = computed(() => (props.decomposing || parking.value || c.value.decision?.options.length || c.value.next !== "next" ? [] : c.value.ahead ?? []));
+const pull = (i) => { pulled.value = pulled.value === i + 1 ? i : i + 1; };
+const chunk = computed(() => Math.min(pulled.value, ahead.value.length));
+const pressNext = () => emit("next", chunk.value ? { chunk: chunk.value + 1 } : undefined);
+
 </script>
 
 <template>
@@ -127,9 +151,10 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
             <v-btn icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this step" title="More" v-bind="moreProps" />
           </template>
           <v-list density="compact" min-width="220">
-            <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
-            <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
-            <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
+            <template v-for="m in moreItems" :key="m.title">
+              <v-divider v-if="m.divider" />
+              <v-list-item :prepend-icon="m.icon" :title="m.title" @click="m.act()" />
+            </template>
           </v-list>
         </v-menu>
         <v-btn icon="mdi-close" size="small" variant="text" aria-label="End run" title="End this run where it stands" @click="emit('end')" />
@@ -142,14 +167,12 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
           <span class="srun-thread-top__words text-body-small text-medium-emphasis">{{ c.inPart.words }}</span>
         </div>
         <!-- A thread's note of where you left off, read whole on the way back in (Revision 121). -->
-        <div v-if="c.reason && c.inPart" class="srun-left-off" aria-label="Where you left off">
-          <p class="srun-thread__note">{{ c.reason }}</p>
+        <!-- Revision 122: one line, read whole by tapping it. -->
+        <div v-if="c.reason" class="srun-left-off" :aria-label="c.inPart ? 'Where you left off' : 'Was waiting on'">
+          <button type="button" class="srun-peek" :class="{ 'srun-peek--open': noteOpen }" :aria-expanded="noteOpen" @click="noteOpen = !noteOpen">
+            <span class="srun-peek__label">{{ c.inPart ? "Left off" : "Was waiting on" }}:</span> {{ c.reason }}
+          </button>
           <v-btn icon="mdi-close" size="x-small" variant="text" aria-label="Clear the note" @click="emit('dismiss-reason')" />
-        </div>
-        <div v-else-if="c.reason" class="srun-waiting">
-          <v-chip size="small" variant="outlined" color="warning" prepend-icon="mdi-pause-circle-outline" closable @click:close="emit('dismiss-reason')">
-            Was waiting on: {{ c.reason }}
-          </v-chip>
         </div>
         <div v-if="asks.length" class="srun-waiting srun-asks" role="group" aria-label="Waiting on">
           <v-chip
@@ -169,7 +192,15 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
             <span class="srun-ask__text">Waiting on {{ a.tool }}<template v-if="!a.here"> for “{{ a.words }}”</template> · open</span>
           </v-chip>
         </div>
-        <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.name }} {{ c.each.n }} of {{ c.each.of }}: <strong>{{ c.each.text }}</strong></p>
+        <!-- Revision 122: the run's values behind one chip; the sheet has them all. -->
+        <div v-if="hasValues" class="srun-context">
+          <button type="button" class="srun-values-chip" aria-haspopup="dialog" :aria-label="c.each ? `${c.each.name} ${c.each.n} of ${c.each.of}: the run's values` : 'The run\'s values'" @click="valuesOpen = true">
+            <template v-if="c.each"><span>{{ c.each.name }}</span> <span class="srun-values-chip__of">{{ c.each.n }} of {{ c.each.of }}</span></template>
+            <template v-else>Values</template>
+            <v-icon icon="mdi-chevron-down" size="16" />
+          </button>
+        </div>
+        <p v-if="c.each" class="srun-each" aria-label="For each">{{ c.each.text }}</p>
         <h2 class="srun-focus"><VerbWords :words="c.shown" :marked="verbMarked && c.canDecompose && !decomposing" @open="emit('decompose')" /></h2>
         <p v-if="c.waiting" class="srun-notes text-medium-emphasis"><v-icon icon="mdi-timer-sand" size="14" /> Waiting{{ c.waitingSince ? ` since ${c.waitingSince}` : "" }}</p>
         <p v-if="c.notes" class="srun-notes text-medium-emphasis text-truncate" :title="c.notes">{{ c.notes }}</p>
@@ -189,16 +220,30 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
             <span class="srun-given__where">{{ g.link.href ? g.link.host : g.link.where !== g.link.name ? g.link.where : "" }}</span>
           </p>
         </section>
-        <ul v-if="values.length || givenElsewhere.length" class="srun-values" aria-label="Values">
-          <li v-for="v in values" :key="`${v.level}:${v.name}`" class="srun-value">
-            <span class="srun-value__name">{{ v.name }}</span> {{ v.text }}
-          </li>
-          <li v-for="g in givenElsewhere" :key="g.id" class="srun-value">
-            <span class="srun-value__name">{{ g.step || g.from }}</span>
-            <a v-if="g.link?.href" :href="g.link.href" target="_blank" rel="noopener noreferrer">{{ g.link.name }}</a>
-            <template v-else>{{ g.link?.name ?? g.text ?? g.words.split("\n")[0] }}</template>
-          </li>
-        </ul>
+        <v-bottom-sheet v-model="valuesOpen" max-width="460">
+          <v-card class="srun-sheet" role="dialog" aria-label="This run's values">
+            <div class="srun-sheet__head">
+              <span class="srun-sheet__title">This run’s values</span>
+              <v-btn icon="mdi-close" size="small" variant="text" aria-label="Close" @click="valuesOpen = false" />
+            </div>
+            <p v-if="c.each" class="srun-sheet__label">{{ c.each.name.toUpperCase() }} {{ c.each.n }} OF {{ c.each.of }}</p>
+            <p v-if="c.each" class="srun-sheet__now">{{ c.each.text }}</p>
+            <ul class="srun-values" aria-label="Values">
+              <li v-for="v in sheetValues" :key="`${v.level}:${v.name}`" class="srun-value">
+                <span class="srun-value__name">{{ v.name }}</span>
+                <ul v-if="v.items.length > 1" class="srun-value__items">
+                  <li v-for="(x, i) in v.items" :key="i" :class="{ 'srun-value__item--now': c.each && x === c.each.text }">{{ x }}</li>
+                </ul>
+                <span v-else class="srun-value__text">{{ v.text }}</span>
+              </li>
+              <li v-for="g in givenElsewhere" :key="g.id" class="srun-value">
+                <span class="srun-value__name">{{ g.step || g.from }}</span>
+                <a v-if="g.link?.href" :href="g.link.href" target="_blank" rel="noopener noreferrer">{{ g.link.name }}</a>
+                <span v-else class="srun-value__text">{{ g.link?.name ?? g.text ?? g.words.split("\n")[0] }}</span>
+              </li>
+            </ul>
+          </v-card>
+        </v-bottom-sheet>
 
         <!-- A step that gives a value (or asks for one): its field. -->
         <div v-for="f in fields" :key="f.name" class="srun-field">
@@ -219,6 +264,16 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
             @update:model-value="emit('type', { name: f.name, text: $event })"
           />
         </div>
+
+        <!-- Revision 122: the steps ahead, peeked; tap one to take it (and those before it) with this one. -->
+        <ol v-if="ahead.length" class="srun-ahead" aria-label="Steps ahead">
+          <li v-for="(a, i) in ahead" :key="i">
+            <button type="button" class="srun-ahead__step" :class="{ 'srun-ahead__step--in': i < chunk }" :aria-pressed="i < chunk" :title="i < chunk ? 'Leave it for later' : 'Take it with this step'" @click="pull(i)">
+              <v-icon :icon="i < chunk ? 'mdi-check-circle-outline' : 'mdi-circle-outline'" size="18" />
+              <span>{{ a.shown || a.words }}</span>
+            </button>
+          </li>
+        </ol>
 
         <!-- In any order: its threads (Revision 121) — tap one to take it up where it was. -->
         <div v-if="c.choose" class="srun-decide" role="group" aria-label="Threads">
@@ -264,12 +319,8 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
         </div>
       </div>
 
-      <div class="srun-moves" role="group" aria-label="Moves">
-        <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
-        <v-btn v-if="c.moves.stepOut" class="srun-finish" size="small" variant="text" prepend-icon="mdi-check-all" :title="`Finish ${c.moves.stepOut.name} here, even with steps left`" @click="emit('step-out')">{{ stepOutLabel }}</v-btn>
-        <v-btn v-if="c.inPart && !parking" size="small" variant="text" prepend-icon="mdi-bookmark-outline" :title="`Put ${c.inPart.words} down with a note of where you left off`" @click="startPark">Park…</v-btn>
+      <div v-if="inline || c.moves.stepIn || backTo" class="srun-moves" role="group" aria-label="Moves">
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
-        <v-btn v-if="c.canDecompose && !decomposing" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Break down</v-btn>
         <v-btn v-if="backTo" size="small" variant="text" prepend-icon="mdi-arrow-u-left-top" @click="emit('back-to-asker')">Back to {{ backTo }}</v-btn>
         <v-spacer v-if="inline" />
         <v-menu v-if="inline" location="bottom end" offset="4">
@@ -277,9 +328,10 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
               <v-btn icon="mdi-dots-horizontal" size="small" variant="text" aria-label="More for this step" title="More" v-bind="moreProps" />
             </template>
             <v-list density="compact" min-width="220">
-              <v-list-item v-if="canAsk && plainStep" prepend-icon="mdi-call-made" title="Ask…" @click="emit('ask')" />
-              <v-list-item v-if="plainStep" prepend-icon="mdi-link-variant-plus" title="Keep words or a link" @click="emit('give')" />
-              <v-list-item prepend-icon="mdi-send-outline" title="Send to…" @click="emit('send')" />
+              <template v-for="m in moreItems" :key="m.title">
+                <v-divider v-if="m.divider" />
+                <v-list-item :prepend-icon="m.icon" :title="m.title" @click="m.act()" />
+              </template>
             </v-list>
           </v-menu>
       </div>
@@ -294,7 +346,7 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
         </div>
       </div>
       <div v-if="!decomposing && !parking" class="srun-resolve-row">
-        <v-btn class="srun-resolve" color="primary" variant="flat" :prepend-icon="nextIcon" :disabled="c.next === 'edge'" @click="emit('next')">
+        <v-btn class="srun-resolve" color="primary" variant="flat" :prepend-icon="nextIcon" :disabled="c.next === 'edge'" @click="pressNext">
           {{ nextLabel }}
         </v-btn>
       </div>
@@ -369,7 +421,7 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0.5rem 0 1.25rem;
+  padding: 0.5rem 0 0.75rem;
 }
 
 .srun-waiting {
@@ -634,6 +686,38 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
   display: flex;
   align-items: center;
 }
+
+.srun-context { display: flex; margin: 0 0 0.35rem; }
+.srun-values-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px;
+  border: 1px solid rgb(var(--v-theme-primary)); border-radius: 999px; background: none;
+  color: rgb(var(--v-theme-primary)); font-size: 0.8125rem; font-weight: 500; cursor: pointer;
+}
+.srun-values-chip__of { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); font-weight: 400; }
+.srun-sheet { padding: 0.75rem 1.25rem 1.5rem; max-height: 75vh; overflow-y: auto; }
+.srun-sheet__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.25rem; }
+.srun-sheet__title { font-size: 1rem; font-weight: 500; }
+.srun-sheet__label { margin: 0.25rem 0 0; font-size: 0.7rem; letter-spacing: 0.08em; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.srun-sheet__now { margin: 0 0 0.75rem; font-weight: 500; }
+.srun-sheet .srun-values { flex-direction: column; gap: 0; }
+.srun-sheet .srun-value { padding: 8px 0; border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); }
+.srun-value__items { margin: 4px 0 0; padding-inline-start: 1.25rem; }
+.srun-value__item--now { color: rgb(var(--v-theme-primary)); font-weight: 500; }
+.srun-value__text { margin-inline-start: 6px; }
+.srun-peek {
+  flex: 1; min-width: 0; min-height: 36px; border: 0; border-inline-start: 2px solid rgb(var(--v-theme-primary));
+  background: none; padding: 0 8px; text-align: start; font-size: 0.875rem; color: inherit; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.srun-peek--open { white-space: pre-line; overflow-wrap: anywhere; }
+.srun-peek__label { color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.srun-ahead { list-style: none; margin: 0 0 0.75rem; padding: 0.5rem 0 0; border-top: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity)); }
+.srun-ahead__step {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none;
+  text-align: start; font-size: 0.95rem; cursor: pointer; color: rgba(var(--v-theme-on-surface), 0.55);
+}
+.srun-ahead__step--in { color: rgb(var(--v-theme-on-surface)); }
+.srun-ahead__step--in .v-icon { color: rgb(var(--v-theme-primary)); }
 
 .srun-field {
   margin: 0.25rem 0 0.5rem;

@@ -314,7 +314,7 @@ const breakDownOn = {
   use: (routineId) => handleUseDoer(routineId),
 };
 const cardOn = {
-  next: () => handleNext(),
+  next: (o) => handleNext(o),
   back: () => said(rb.backTo({ runId: card.value.runId })),
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
@@ -345,10 +345,12 @@ const showStepSources = computed(() => composer.mode === "drill" && (handoff.can
 
 // ── the card's moves ──
 const runId = () => card.value?.runId;
-function handleNext() {
+function handleNext(o) {
   const c = card.value;
   if (!c) return;
-  if (c.next === "take" && c.choose?.take) said(rb.takePart({ runId: c.runId, level: c.choose.level, part: c.choose.take.part }));
+  // Revision 122: this step and the steps pulled in after it, taken as done in one press (one Undo).
+  if (o?.chunk > 1 && c.next === "next") said(rb.nextStep({ runId: c.runId, chunk: Array.from({ length: o.chunk }, () => ({})) }));
+  else if (c.next === "take" && c.choose?.take) said(rb.takePart({ runId: c.runId, level: c.choose.level, part: c.choose.take.part }));
   else said(rb.nextStep({ runId: c.runId }));
 }
 function handleChoose(option) {

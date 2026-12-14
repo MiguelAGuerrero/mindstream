@@ -144,6 +144,8 @@ export function runCard(data, runId) {
     ...v,
     // The step's words with the values it reads in place ({name} where none is given yet).
     shown: partsText(v.step.parts ?? []) || v.step.words,
+    // Revision 122: the steps ahead one Next can take with it, each as the card shows it.
+    ...(v.ahead && { ahead: v.ahead.map((a) => ({ words: a.words, shown: partsText(a.parts ?? []) || a.words })) }),
     each: each ? { name: each.name, text: each.text, n: each.each.n, of: each.each.of } : null,
     waitingSince: v.waiting?.since ? sinceWords(v.waiting.since) : "",
     title: runTitle(data, runId),

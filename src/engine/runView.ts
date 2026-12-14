@@ -7,7 +7,7 @@
 import { routineInWords } from './atPick';
 import { hash } from './hash';
 import { addressesIn, PlaceShown, placesOf, placesShown, tidyPlaceText } from './places';
-import { activePart, advance, partIn, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
+import { activePart, advance, routesOf, partIn, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
 import { Data, Id } from './types';
 import { joinItems, nameKey, namesIn, parseWords, tidyName, ValueEntry, valueText } from './values';
 
@@ -762,6 +762,13 @@ export interface RunnerView {
   choose?: { level: number; parts: PartShown[]; take?: { part: Id; words: string; resume: boolean }; locked?: true };
   /** Threads (Revision 121): the part the run is in, innermost (Park puts it down): its block's row's level and its words. */
   inPart?: { level: number; words: string };
+  /**
+   * Revision 122 (chunked Next): the steps after this one, at this level, that one Next could take with it — at most
+   * `AHEAD`, in order (`nextStep({ chunk })` with a row for this step and one for each pulled in). It stops before a wait,
+   * a routine or a step broken down, a block, a decision, a step asking for a value not given, the end of the level (of
+   * the item of a For every, of a thread) and the end of the run. Absent: none.
+   */
+  ahead?: { words: string; parts: StepPart[] }[];
   /** P-96: pressing it ends the whole run (`nextStep` then answers `home: true`). */
   ends: boolean;
   /**
@@ -812,6 +819,38 @@ const inPartOf = (data: Data, run: RunState, frames: Frame[]) => {
   const p = partIn(data, run, frames);
   return p ? { inPart: { level: p.level, words: wordsOf(data, run, p.part) } } : {};
 };
+/** Revision 122: how many steps ahead the card peeks. */
+export const AHEAD = 3;
+/** A step one Next can take as done without asking anything: plain words, nothing it needs empty. */
+const chunkable = (data: Data, run: RunState, at: Place) => {
+  const i = at.item;
+  return !!i && isStep(i) && !isRef(i) && !anyBlock(data, run, i) && !ownBlock(data, run, i) && !routesOf(i);
+};
+const sameLevel = (a: Frame[], b: Frame[]) => {
+  if (a.length !== b.length) return false;
+  const bare = (fs: Frame[]) => JSON.stringify(fs.map(({ back: _b, at: _a, eachSeen: _s, ...f }) => f));
+  return bare(a) === bare(b);
+};
+/** Revision 122: the steps ahead one Next could take with it — read by going Next on a copy (nothing of it is kept). */
+function aheadOf(data: Data, run: RunState, at: Place): { words: string; parts: StepPart[] }[] {
+  if (run.endedAt || !chunkable(data, run, at)) return [];
+  const out: { words: string; parts: StepPart[] }[] = [];
+  let d = data;
+  let index = at.seq.items.findIndex((i) => i.id === at.item!.id);
+  while (out.length < AHEAD) {
+    const r = runVerb(d, { kind: 'next', runId: run.id }, INSIDE_ENV);
+    const now = r.ok ? readRun(r.data, run.id) : undefined;
+    const to = now && !now.endedAt ? place(r.data, now) : undefined;
+    if (!to?.item || to.seq.id !== at.seq.id || !sameLevel(to.frames, at.frames)) break;
+    const k = to.seq.items.findIndex((i) => i.id === to.item!.id);
+    if (k <= index || !chunkable(r.data, now!, to) || fieldsFor(r.data, now!, to).some((f) => !f.text.trim())) break;
+    const words = wordsOf(r.data, now!, to.item);
+    out.push({ words, parts: partsFor(r.data, now!, words, to.frames) });
+    d = r.data;
+    index = k;
+  }
+  return out;
+}
 export function runnerView(data: Data, runId: Id): RunnerView | undefined {
   const run = readRun(data, runId);
   const at = run && place(data, run);
@@ -883,6 +922,10 @@ export function runnerView(data: Data, runId: Id): RunnerView | undefined {
     next: !item ? 'edge' : choose?.take ? 'take' : ends ? 'done' : isWait(item) ? 'itsHappened' : 'next',
     ...(choose && { choose }),
     ...inPartOf(data, run, frames),
+    ...(() => {
+      const a = choosing || waiting ? [] : aheadOf(data, run, at);
+      return a.length ? { ahead: a } : {};
+    })(),
     ends,
     ...(!!item && !run.endedAt && frames[frames.length - 1].back === item.id && { returned: true as const }),
     ...(!run.endedAt && { finish: { name: levelWords(seq), ends: wouldEnd(data, { kind: 'done', runId }) } }),

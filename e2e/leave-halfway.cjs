@@ -172,6 +172,11 @@ async function longPress(page, locator, ms = 750) {
 /** A pad's card on ThinkPad's document list, by its title. */
 const padTile = (page, title) => page.locator(".thinkpad-doc-tile", { hasText: title });
 const menuItem = (page, name) => page.locator(".v-overlay--active .v-list-item", { hasText: name });
+/** Revision 122: a move of Focus's run card, behind its ⋯. */
+async function cardMove(page, name) {
+  await tap(page, page.locator(".srun-note").getByRole("button", { name: "More for this step" }));
+  await tap(page, menuItem(page, name));
+}
 
 const FLOWS = {
   // Revision 109: a run's document. The step is written at its place in the document (no input boxes): Enter goes on,
@@ -1836,18 +1841,18 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Clear the garage");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).fill("Sort the boxes");
     check(/Sort the boxes/.test(await smallerSteps(page).innerText()), "the typed step is not shown");
     await tap(page, page.getByRole("button", { name: "Cancel break down" }));
     check(!(await page.locator(".break-down").count()), "Decompose did not close");
     // The phone's Back closes it from the card as well (Revision 115).
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
     await page.goBack();
     await page.locator(".break-down").waitFor({ state: "detached", timeout: 8000 });
     await page.locator(".srun-focus", { hasText: "Clear the garage" }).waitFor({ state: "visible", timeout: 8000 });
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).fill("Sweep");
     await goHome(page);
     check((await pickUp(page)).some((r) => /Clear the garage/.test(r)), `expected the run, saw ${JSON.stringify(await pickUp(page))}`);
@@ -1861,7 +1866,7 @@ const FLOWS = {
   // Revision 103: finishing the last smaller step goes back to the step broken down; the run ends only when it is done.
   "the last smaller step of a focus broken down goes back to the focus; walked away from it is on Home, and Done with it ends the run": async (page) => {
     await newFocus(page, "Paint the fence");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await smallerSteps(page).fill(["Sand it", "Paint it"].join("\n"));
     await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
     const button = page.locator(".srun-resolve");
@@ -1893,7 +1898,7 @@ const FLOWS = {
     await field.fill("Test the release");
     await field.press("Enter");
     // Started, then walked away from halfway through a For every.
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     const line = smallerSteps(page);
     await line.fill(["List the {tests}", "For every test:"].join("\n"));
     await goHome(page);
@@ -1901,7 +1906,7 @@ const FLOWS = {
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator(".break-down").count()), "Break down is still open after coming back");
     // Done: the lines become a list step and a For every over it; a For every with nothing under it cannot start.
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await line.fill(["List the {tests}", "For every test:"].join("\n"));
     await page.waitForTimeout(200);
     check(await page.getByRole("button", { name: "Start the first smaller step" }).isDisabled(), "a For every with nothing under it could start");
@@ -1931,14 +1936,14 @@ const FLOWS = {
     await field.press("Enter");
     const line = smallerSteps(page);
     // Walked away from halfway through the routine written inside it.
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await line.fill(["To test a {feature}:", "  Open {feature}"].join("\n"));
     await goHome(page);
     await tap(page, page.locator(".home-loops__row", { hasText: "Test the release" }));
     await page.locator(".srun-focus", { hasText: "Test the release" }).waitFor({ state: "visible", timeout: 8000 });
     check(!(await page.locator(".break-down").count()), "Break down is still open after coming back");
     // A kept routine offered as a line: the list closed adds nothing; picked, it is put at the caret.
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await line.fill("List the {tests}");
     await tap(page, page.getByRole("button", { name: "Run a routine here" }));
     const picker = page.getByRole("dialog", { name: "Run one of your routines" });
@@ -1983,7 +1988,7 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Plan the move");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     // (Queue 20261207-think-it-through-no-redirect: pressing a source keeps the box focused, so on a phone the keyboard
     // does not close under the tap and move the button away: one tap goes to ThinkPad.)
     for (const source of [".composer-sources__think", ".composer-sources__pick"]) {
@@ -3009,7 +3014,7 @@ const FLOWS = {
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Resolve the open issues");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     const view = page.getByRole("dialog", { name: "Break down" });
     await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
     await smallerSteps(page).fill(["In any order:", "  Login loops after sleep", "  Export crashes on images"].join("\n"));
@@ -3020,11 +3025,11 @@ const FLOWS = {
     const threads = page.getByRole("group", { name: "Threads" });
     await threads.waitFor({ state: "visible", timeout: 8000 });
     await tap(page, threads.locator(".srun-thread", { hasText: "Login loops after sleep" }));
-    await tap(page, page.getByRole("button", { name: "Park…" }));
+    await cardMove(page, "Park…");
     // Cancel backs out of parking with nothing changed.
     await tap(page, page.getByRole("button", { name: "Cancel" }));
     check(!(await threads.count()), "Cancel on Park left the thread");
-    await tap(page, page.getByRole("button", { name: "Park…" }));
+    await cardMove(page, "Park…");
     await page.getByLabel("Where you left off").fill("Timer fires late after sleep");
     await tap(page, page.locator(".srun-park").getByRole("button", { name: "Park" }));
     await threads.waitFor({ state: "visible", timeout: 8000 });
@@ -3048,13 +3053,74 @@ const FLOWS = {
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
   },
 
+  // Revision 122: the card is the step and Next. The steps ahead are peeked under it; tapping one pulls it (and those
+  // before it) in, and one Next takes them all. The run's values are behind a chip that opens a sheet. A chunk pulled in
+  // and walked away from is not kept: the run is where it was, and ends from Home.
+  "a chunk pulled in takes its steps with one Next, and one pulled in and walked away from leaves the run where it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Test the release");
+    await field.press("Enter");
+    await cardMove(page, "Break down");
+    await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
+    await smallerSteps(page).fill(["List the {features}", "For every feature:", "  Assert happy path", "  Assert edge cases", "  Note what broke", "Write it up"].join("\n"));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    const list = page.getByRole("group", { name: "The list features" });
+    await list.waitFor({ state: "visible", timeout: 8000 });
+    await list.getByLabel("features 1").fill("Login redirect");
+    await list.getByLabel("features 1").press("Enter");
+    await list.getByLabel("features 2").fill("Alert coloring");
+    await tap(page, page.getByRole("button", { name: "Next", exact: true }));
+    await page.locator(".srun-focus", { hasText: "Assert happy path" }).waitFor({ state: "visible", timeout: 8000 });
+    // The moves are not on the card; the values are behind the chip, and its sheet closes.
+    const card = page.locator(".srun-note");
+    check(!(await card.getByRole("button", { name: "Break down" }).count()), "Break down is still a button on the card");
+    check(!(await card.locator(".srun-values").count()), "the values row is still on the card");
+    await tap(page, card.locator(".srun-values-chip"));
+    const sheet = page.getByRole("dialog", { name: "This run's values" });
+    await sheet.waitFor({ state: "visible", timeout: 8000 });
+    check(/Login redirect/.test(await sheet.innerText()) && /Alert coloring/.test(await sheet.innerText()), "the sheet does not list the features");
+    await tap(page, sheet.getByRole("button", { name: "Close" }));
+    await sheet.waitFor({ state: "hidden", timeout: 8000 });
+    // Peeked: the rest of this item, never the next item's steps or what comes after the For every.
+    const ahead = page.getByRole("list", { name: "Steps ahead" });
+    const peeked = (await ahead.locator("button").allInnerTexts()).map((t) => t.trim());
+    check(JSON.stringify(peeked) === JSON.stringify(["Assert edge cases", "Note what broke"]), `peeked ${JSON.stringify(peeked)}`);
+    // Pulled in, then let go of: Next is this step alone again.
+    await tap(page, ahead.locator("button", { hasText: "Note what broke" }));
+    await page.getByRole("button", { name: "Next: 3 steps done" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, ahead.locator("button", { hasText: "Assert edge cases" }));
+    await page.getByRole("button", { name: "Next: 2 steps done" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, ahead.locator("button", { hasText: "Assert edge cases" }));
+    await page.getByRole("button", { name: "Next", exact: true }).waitFor({ state: "visible", timeout: 8000 });
+    // Pulled in and taken: one Next, and the run is on the next feature's first step.
+    await tap(page, ahead.locator("button", { hasText: "Note what broke" }));
+    await tap(page, page.getByRole("button", { name: "Next: 3 steps done" }));
+    await page.locator(".srun-each", { hasText: "Alert coloring" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/Assert happy path/.test(await page.locator(".srun-focus").innerText()), "the chunk did not land on the next feature's first step");
+    // Pulled in and walked away from: nothing is taken.
+    await tap(page, ahead.locator("button", { hasText: "Note what broke" }));
+    await goHome(page);
+    check((await pickUp(page)).some((r) => /Test the release|Assert happy path/.test(r)), `the run is not on Pick up: ${JSON.stringify(await pickUp(page))}`);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: /Test the release|Assert happy path/ }));
+    await page.locator(".srun-each", { hasText: "Alert coloring" }).waitFor({ state: "visible", timeout: 8000 });
+    check(/Assert happy path/.test(await page.locator(".srun-focus").innerText()), "walking away took the chunk");
+    await page.getByRole("button", { name: "Next", exact: true }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
   "a focus that asked the library for a routine and was walked away from stops waiting from Home": async (page) => {
     await page.goto(`${BASE}/focus`);
     const field = page.locator("textarea, input").first();
     await field.waitFor({ state: "visible", timeout: 8000 });
     await field.fill("Plan the move");
     await field.press("Enter");
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await tap(page, page.locator(".composer-sources__pick"));
     await page.getByRole("button", { name: "Use this routine" }).waitFor({ state: "visible", timeout: 8000 });
     await goHome(page);
@@ -3063,7 +3129,7 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Waiting on/.test(r)), "still waiting after Stop waiting");
     // Asked again and answered: the routine runs at the step that asked.
     await tap(page, page.locator(".home-loops__row", { hasText: "Plan the move" }));
-    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await cardMove(page, "Break down");
     await tap(page, page.locator(".composer-sources__pick"));
     await tap(page, page.locator(".v-radio", { hasText: "Plan execution" }), { at: "start" });
     await tap(page, page.getByRole("button", { name: "Use this routine" }));
