@@ -63,6 +63,7 @@ const emit = defineEmits([
   "choose",
   "take-part",
   "park",
+  "next-item",
 ]);
 
 const c = computed(() => props.card);
@@ -267,6 +268,7 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
       <div class="srun-moves" role="group" aria-label="Moves">
         <v-btn v-if="c.canBack" size="small" variant="text" prepend-icon="mdi-arrow-left" @click="emit('back')">Back</v-btn>
         <v-btn v-if="c.moves.stepOut" class="srun-finish" size="small" variant="text" prepend-icon="mdi-check-all" :title="`Finish ${c.moves.stepOut.name} here, even with steps left`" @click="emit('step-out')">{{ stepOutLabel }}</v-btn>
+        <v-btn v-if="c.moves.nextItem" class="srun-next-item" size="small" variant="text" prepend-icon="mdi-skip-next-outline" :title="`Leave the steps left for this ${c.moves.nextItem.name} and go on`" @click="emit('next-item')">{{ c.moves.nextItem.last ? `Finish this ${c.moves.nextItem.name}` : `Next ${c.moves.nextItem.name}` }}</v-btn>
         <v-btn v-if="c.inPart && !parking" size="small" variant="text" prepend-icon="mdi-bookmark-outline" :title="`Put ${c.inPart.words} down with a note of where you left off`" @click="startPark">Park…</v-btn>
         <v-btn v-if="c.moves.stepIn" size="small" variant="text" prepend-icon="mdi-arrow-down" @click="emit('step-in')">Step in</v-btn>
         <v-btn v-if="c.canDecompose && !decomposing" size="small" variant="text" prepend-icon="mdi-arrow-down-circle-outline" @click="emit('decompose')">Break down</v-btn>

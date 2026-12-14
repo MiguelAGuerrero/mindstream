@@ -101,6 +101,13 @@ const onWaitStep = (data, runId) => {
  * What a run verb or Plan edit did, in words, for its notice: the engine's own (`noticeFor`: finished, done with, jumped
  * from), else what it changed (`whatChanged`, read before), else a plain line for the move. Never empty.
  */
+/** The item the innermost For every a run is in is on, as words ("the dancer"); "this item" when it has none. */
+function itemOf(data, runId) {
+  const run = readRun(data, runId);
+  const frames = (run && place(data, run)?.frames) || [];
+  return [...frames].reverse().find((f) => typeof f.eachText === "string" && f.eachText)?.eachText ?? "this item";
+}
+
 function noticeText(before, after, action, r, what) {
   const runId = r.runId ?? action.runId;
   const own = noticeFor(action.kind, r.said, onWaitStep(before, action.runId)).text;
@@ -116,6 +123,7 @@ function noticeText(before, after, action, r, what) {
     case "home": return `Put down ${name}`;
     case "next": return `Next: ${q(stepOf(after, runId))}`;
     case "stepIn": return `Into ${q(stepOf(after, runId))}`;
+    case "nextItem": return `Moved on from ${q(itemOf(before, runId))}`;
     case "back": return `Back to ${q(stepOf(after, runId))}`;
     case "jump": return `On ${q(stepOf(after, runId))}`;
     case "done": return `Done with ${name}`;
@@ -400,6 +408,9 @@ export const useRunbookStore = defineStore("runbook", () => {
   const leaveRun = ({ runId } = {}) => act({ kind: "home", runId });
   const nextStep = ({ runId, owed, chunk } = {}) => act({ kind: "next", runId, ...(owed?.length && { owed }), ...(chunk && { chunk }) });
   const stepIn = ({ runId } = {}) => act({ kind: "stepIn", runId });
+  // Revision 122: inside a For every, this item's round ended where it stands and on to the next item (with an Undo).
+  // `given`: what was typed for what the round gives and had not been given.
+  const nextItem = ({ runId, given } = {}) => act({ kind: "nextItem", runId, ...(given?.length && { given }) });
   const backTo = ({ runId } = {}) => act({ kind: "back", runId });
   // With an Undo (each replaces the slot), except a finished run (P-102: Done is final).
   const newRoutine = ({ words } = {}) => act({ kind: "new", words });
@@ -1275,6 +1286,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     newRoutine,
     setRunLabel,
     doneLevel,
+    nextItem,
     endRun,
     jumpTo,
     restartRun,

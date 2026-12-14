@@ -33,6 +33,7 @@ import DecomposeReturnDialog from "./components/DecomposeReturnDialog.vue";
 import SendSheet from "../shelf/SendSheet.vue";
 import AskSheet from "./components/AskSheet.vue";
 import GiveSheet from "./components/GiveSheet.vue";
+import NextItemSheet from "./components/NextItemSheet.vue";
 import FocusSettings from "./components/FocusSettings.vue";
 
 const rb = useRunbook();
@@ -94,6 +95,7 @@ const inlineOn = {
   card: () => { focusUi.expanded = true; },
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
+  "next-item": () => handleNextItem(),
   flow: (on) => setFlow(on),
 };
 function confirmReview() {
@@ -318,6 +320,7 @@ const cardOn = {
   back: () => said(rb.backTo({ runId: card.value.runId })),
   "step-in": () => said(rb.stepIn({ runId: card.value.runId })),
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
+  "next-item": () => handleNextItem(),
   decompose: () => { decomposing.value = true; },
   pause: () => handlePause(),
   end: () => { ending.value = true; },
@@ -368,6 +371,20 @@ function handleTakePart(part) {
 }
 function handleBackToBoard() {
   if (runId()) said(rb.leaveRun({ runId: runId() }));
+}
+// Next item (Revision 122): inside a For every, on to the next item without the steps left. What the item still gives is
+// asked first (a sheet, a state of this page: Cancel or the press ends it, a reload forgets it); nothing owed, it goes.
+const nextItemOpen = ref(false);
+function handleNextItem() {
+  const m = card.value?.moves.nextItem;
+  if (!m) return;
+  if (m.owes.length) nextItemOpen.value = true;
+  else goNextItem([]);
+}
+function goNextItem(given) {
+  nextItemOpen.value = false;
+  typedOn.value = true;
+  said(rb.nextItem({ runId: card.value.runId, given }));
 }
 // End: final (no Undo), so it asks first. The request the run answers is answered "abandoned"; what it waits on is cancelled.
 const ending = ref(false);
@@ -692,6 +709,15 @@ function handleUndo() {
     </v-snackbar>
     <SendSheet :text="sendText" from="focus" @close="sendText = ''" />
     <AskSheet :open="asking" :step="card?.step.words ?? ''" :options="handoff.askOptions.value" @ask="handleAsk" @close="asking = false" />
+    <NextItemSheet
+      :open="nextItemOpen && !!card?.moves.nextItem"
+      :name="card?.moves.nextItem?.name ?? ''"
+      :item="card?.each?.text ?? ''"
+      :owes="card?.moves.nextItem?.owes ?? []"
+      :last="!!card?.moves.nextItem?.last"
+      @go="goNextItem"
+      @close="nextItemOpen = false"
+    />
     <GiveSheet :open="giving" :step="card?.step.words ?? ''" @give="handleGive" @close="giving = false" />
     <FocusSettings :open="settingsOpen" :time="rb.settings.time" :flow="flow" @time="(on) => said(rb.setRecordTime({ on }))" @flow="setFlow" @close="settingsOpen = false" />
   </div>
