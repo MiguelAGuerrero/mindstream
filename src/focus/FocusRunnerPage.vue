@@ -97,6 +97,7 @@ const inlineOn = {
   "step-out": () => said(rb.doneLevel({ runId: card.value.runId })),
   "next-item": () => handleNextItem(),
   flow: (on) => setFlow(on),
+  park: (note) => said(rb.parkPart({ runId: card.value.runId, note })),
 };
 function confirmReview() {
   reviewing.value = false;
@@ -385,7 +386,7 @@ function handleTakePart(part) {
 function handleBackToBoard() {
   if (runId()) said(rb.leaveRun({ runId: runId() }));
 }
-// Next item (Revision 123): inside a For every, on to the next item without the steps left. What the item still gives is
+// Next item (Revision 124): inside a For every, on to the next item without the steps left. What the item still gives is
 // asked first (a sheet, a state of this page: Cancel or the press ends it, a reload forgets it); nothing owed, it goes.
 const nextItemOpen = ref(false);
 function handleNextItem() {

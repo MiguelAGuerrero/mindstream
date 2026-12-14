@@ -1,5 +1,5 @@
 /**
- * Revision 123 (Miguel): Next item — inside a For each, this item's round is ended where it stands and the run goes on to
+ * Revision 124 (Miguel): Next item — inside a For each, this item's round is ended where it stands and the run goes on to
  * the next item (the innermost loop; an outer one keeps its place). What the round gives and has not been given can be
  * given with the press, so the collected list stays whole. Expected values come from Miguel's answers and P-107's words
  * ("a for each collects", "ends when it passes the last item"), never from running the engine.

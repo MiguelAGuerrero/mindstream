@@ -789,7 +789,7 @@ export interface RunnerView {
    * (Next, or Done, covers it).
    */
   /**
-   * Revision 123: `nextItem` — inside a for each: this item's round ended here, on to the next item of the innermost
+   * Revision 124: `nextItem` — inside a for each: this item's round ended here, on to the next item of the innermost
    * one (`nextItem(runId, given)`). `name`: the item's name ("photo"); `owes`: what the round gives and has not been
    * given — the press first shows a field for each; `last`: no item after this one (the press passes the block).
    */
@@ -1620,7 +1620,7 @@ export function routineView(data: Data, routineId: Id): RoutineView | undefined 
   };
 }
 
-/** Revision 123: Next item where the run stands (see `RunnerView.moves`), or nothing. */
+/** Revision 124: Next item where the run stands (see `RunnerView.moves`), or nothing. */
 function nextItemOf(data: Data, run: RunState, at: Place | undefined): { nextItem: { name: string; owes: string[]; last: boolean } } | undefined {
   if (!at?.item || run.endedAt || run.mode === 'plan') return undefined;
   const j = itemLevel(data, run, at.frames);

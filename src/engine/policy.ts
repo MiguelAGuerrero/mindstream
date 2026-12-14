@@ -83,7 +83,7 @@ export function undoModeFor(data: Data, action: Action, opts: UndoModeOptions = 
     case 'new':
     case 'setLabel':
     case 'done':
-    // Revision 123: Next item leaves steps of the round behind — an Undo takes the run back to them.
+    // Revision 124: Next item leaves steps of the round behind — an Undo takes the run back to them.
     case 'nextItem':
     case 'jump':
     case 'restart':

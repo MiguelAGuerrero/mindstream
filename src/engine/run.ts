@@ -410,7 +410,7 @@ export type Verb =
   | { kind: 'done'; runId: Id; whole?: true; owed?: { name: string; text: string }[]; given?: Given[] }
   | { kind: 'stepIn'; runId: Id }
   /**
-   * Revision 123: Next item — inside a for each, this item's round ends where the run stands and the run goes on to the
+   * Revision 124: Next item — inside a for each, this item's round ends where the run stands and the run goes on to the
    * next item of the innermost for each it is in (past the last: after the block). `given`: what the round gives and
    * has not been given, typed with the press — each is this round's, collected with the rest.
    */
@@ -3014,7 +3014,7 @@ function leaveLevel(data: Data, runId: Id, env: Env, whole?: true): Result {
 }
 
 /**
- * Revision 123: the level of the innermost for each the run is in, where Next item can leave this item's round — 0 for
+ * Revision 124: the level of the innermost for each the run is in, where Next item can leave this item's round — 0 for
  * none: not inside one, a part of an In any order block open inside the round (it is put down or ended first), or a
  * block that goes round its own steps.
  */
@@ -3028,7 +3028,7 @@ export function itemLevel(data: Data, run: RunState, frames: Frame[]): number {
   return j;
 }
 
-/** Revision 123: the for each level `j` is on the last item of its list as it reads now (nothing comes round after it). */
+/** Revision 124: the for each level `j` is on the last item of its list as it reads now (nothing comes round after it). */
 export const onLastItem = (data: Data, run: RunState, frames: Frame[], j: number): boolean => !nextEach(eachList(data, run, frames, j), frames[j]);
 
 /** The step of a for each block (a row of its own) that gives `key`: itself, or through what is inside it. */
@@ -3037,7 +3037,7 @@ function roundGiver(data: Data, run: RunState, s: Seq, key: string): Item | unde
 }
 
 /**
- * Revision 123: what this item's round gives that has not been given yet — the names Next item shows a field for.
+ * Revision 124: what this item's round gives that has not been given yet — the names Next item shows a field for.
  * (Not what a call the run is inside of gives: leaving it hands back what it was given.)
  */
 export function nextItemOwes(data: Data, run: RunState, at: Place | undefined = place(data, run)): string[] {

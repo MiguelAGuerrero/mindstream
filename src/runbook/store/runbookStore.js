@@ -408,7 +408,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   const leaveRun = ({ runId } = {}) => act({ kind: "home", runId });
   const nextStep = ({ runId, owed, chunk } = {}) => act({ kind: "next", runId, ...(owed?.length && { owed }), ...(chunk && { chunk }) });
   const stepIn = ({ runId } = {}) => act({ kind: "stepIn", runId });
-  // Revision 123: inside a For every, this item's round ended where it stands and on to the next item (with an Undo).
+  // Revision 124: inside a For every, this item's round ended where it stands and on to the next item (with an Undo).
   // `given`: what was typed for what the round gives and had not been given.
   const nextItem = ({ runId, given } = {}) => act({ kind: "nextItem", runId, ...(given?.length && { given }) });
   const backTo = ({ runId } = {}) => act({ kind: "back", runId });

@@ -1,5 +1,5 @@
 <script setup>
-// Next item (Revision 123): inside a For every, this item is ended where it stands and the run goes on to the next one.
+// Next item (Revision 124): inside a For every, this item is ended where it stands and the run goes on to the next one.
 // What the item gives and has not been given is asked here, one box a value, so the list the loop collects stays
 // whole; a box left empty gives nothing. Cancel changes nothing. Not closed by a tap outside: words typed are kept.
 import { ref, watch } from "vue";

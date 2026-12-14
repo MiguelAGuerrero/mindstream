@@ -1963,7 +1963,7 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 123: Next item, in a loop inside a loop. Its sheet backed out of changes nothing; given, the inner loop goes
+  // Revision 124: Next item, in a loop inside a loop. Its sheet backed out of changes nothing; given, the inner loop goes
   // on to its next item with the outer one where it was; Undo takes the run back to the steps left; a reload forgets the sheet.
   "Next item in a For every inside a For every goes on to the next item, and its sheet backed out of changes nothing": async (page) => {
     await newFocus(page, "Read the book");
@@ -3159,6 +3159,42 @@ const FLOWS = {
     await endRun(page);
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 123: Park in the Document view — a thread put down with a note from the step written in the document;
+  // Cancel backs out with nothing changed; the parked thread keeps its note on the threads, and the run ends from Home.
+  "a thread parked from the Document view keeps its note, and one backed out of is left as it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Resolve the open issues");
+    await field.press("Enter");
+    await cardMove(page, "Break down");
+    await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
+    await smallerSteps(page).fill(["In any order:", "  Login loops after sleep", "  Export crashes on images"].join("\n"));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("dialog", { name: "Break down" }).getByRole("button", { name: "Start the first smaller step" }));
+    const threads = page.getByRole("group", { name: "Threads" });
+    await tap(page, threads.locator(".srun-thread", { hasText: "Login loops after sleep" }));
+    await tap(page, page.getByRole("button", { name: "Document", exact: true }));
+    const step = page.getByRole("region", { name: "The step you are on" });
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, step.getByRole("button", { name: "Park…" }));
+    await tap(page, step.getByRole("button", { name: "Cancel" }));
+    check(!(await threads.count()) && (await step.innerText()).includes("Login loops after sleep"), "Cancel on Park left the thread");
+    await tap(page, step.getByRole("button", { name: "Park…" }));
+    await step.getByLabel("Where you left off").fill("Timer fires late after sleep");
+    await tap(page, step.getByRole("button", { name: "Park", exact: true }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/parked/.test(await threads.innerText()) && /Timer fires late after sleep/.test(await threads.innerText()), "the thread parked from the document does not show its note");
+    await goHome(page);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Resolve the open issues" }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/Timer fires late after sleep/.test(await threads.innerText()), "the note was lost across a reload");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
   },
 
   // Revision 122: the card is the step and Next. The steps ahead are peeked under it; tapping one pulls it (and those
