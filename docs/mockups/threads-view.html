@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock: In any order, seen as threads</title>
+<style>
+  :root {
+    --bg: #ffffff; --line: #d9dde3; --text: #1f2328; --muted: #6b7280; --faint: #9aa1ac;
+    --primary: #0d7564; --tint: #eaf4f1; --soft: #f3f4f6; --wait: #8a6d1f; --wait-tint: #fbf6e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9ebee; color: var(--text); font: 15px/1.5 Inter, system-ui, sans-serif; padding: 28px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 1100px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { font-size: 13px; color: var(--muted); margin: 0 0 8px; width: 390px; min-height: 80px; }
+  .phone { width: 390px; height: 844px; background: var(--bg); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+  .bar { display: flex; align-items: center; gap: 8px; padding: 16px 14px 10px; border-bottom: 1px solid var(--line); color: var(--muted); }
+  .bar b { color: var(--text); font-weight: 500; }
+  .icon { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); font-size: 17px; flex: none; }
+  .spacer { flex: 1; }
+  .head { display: flex; align-items: center; padding: 16px 18px 2px; font-size: 20px; }
+  .sub { padding: 0 18px 10px; color: var(--muted); font-size: 13px; }
+  .body { flex: 1; overflow: hidden; padding: 4px 14px; }
+
+  /* A thread: one stack */
+  .th { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; position: relative; }
+  .th__top { display: flex; align-items: center; gap: 8px; }
+  .th__name { font-weight: 600; font-size: 15px; flex: 1; }
+  .chip { font-size: 11px; font-weight: 600; letter-spacing: .04em; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--muted); white-space: nowrap; }
+  .chip--ready { color: var(--primary); border-color: var(--primary); }
+  .chip--reply { color: #fff; background: var(--primary); border-color: var(--primary); }
+  .chip--wait { color: var(--wait); border-color: #e2cf96; background: var(--wait-tint); }
+  .chip--done { color: var(--faint); }
+  .path { font-size: 12px; color: var(--faint); margin: 4px 0 2px; }
+  .now { font-size: 14px; color: var(--text); }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .result { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .result::before { content: "→ "; }
+  .th--wait { background: #fcfcfa; }
+  .th--done { border-style: dashed; }
+  .th--done .th__name { color: var(--muted); font-weight: 500; }
+  .th--reply { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+  .group { font-size: 11px; letter-spacing: .06em; color: var(--faint); margin: 12px 4px 6px; font-weight: 600; }
+
+  .join { border-top: 1px solid var(--line); padding: 12px 16px 22px; display: flex; align-items: center; gap: 10px; }
+  .join__count { font-size: 13px; color: var(--muted); flex: 1; }
+  .btn { height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+  .btn--primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn--off { color: var(--faint); border-color: var(--line); background: var(--soft); }
+  .btn--text { border-color: transparent; }
+
+  /* Focus card inside a thread */
+  .crumbs { padding: 10px 18px 4px; font-size: 13px; color: var(--muted); }
+  .crumbs b { color: var(--primary); font-weight: 500; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 14px; margin: 8px 4px; }
+  .card__ctx { color: var(--muted); font-size: 13px; margin: 0 0 4px; }
+  .card__q { font-size: 22px; font-weight: 500; margin: 0 0 12px; line-height: 1.3; }
+  .field { border: 2px solid var(--text); border-radius: 6px; padding: 10px 12px; color: var(--text); margin: 8px 0 14px; position: relative; font-size: 14px; min-height: 64px; }
+  .field__label { position: absolute; top: -10px; left: 10px; background: var(--bg); padding: 0 4px; font-size: 12px; color: var(--text); }
+  .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .outline { margin: 4px 6px 8px; color: var(--muted); font-size: 14px; }
+  .outline div { padding: 3px 0; }
+  .outline .done { text-decoration: line-through; color: var(--faint); }
+  .outline .in { padding-inline-start: 18px; }
+  .others { margin: 14px 4px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+  .others__h { font-size: 11px; letter-spacing: .06em; color: var(--faint); font-weight: 600; margin-bottom: 6px; }
+  .mini { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 5px 0; color: var(--muted); }
+  .mini span:first-child { flex: 1; color: var(--text); }
+
+  /* Sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.28); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; border-radius: 18px 18px 0 0; padding: 18px 18px 26px; }
+  .sheet h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
+  .sheet p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .opt { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 14px; }
+  .opt small { display: block; color: var(--muted); font-size: 12px; }
+  .opt--on { border-color: var(--primary); background: var(--tint); }
+  .sheet .field { min-height: 48px; color: var(--muted); }
+
+  .tap { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: rgba(13,117,100,.18); border: 2px solid rgba(13,117,100,.5); }
+
+  /* Home */
+  .homerow { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .homerow__t { font-weight: 600; }
+  .homerow__m { font-size: 13px; color: var(--muted); }
+  .homerow__a { display: flex; gap: 6px; margin-top: 8px; }
+  .snack { position: absolute; left: 14px; right: 14px; bottom: 90px; background: #2b2f36; color: #fff; border-radius: 8px; padding: 10px 14px; font-size: 13px; display: flex; align-items: center; }
+  .snack b { color: #8fe0cf; font-weight: 600; margin-inline-start: auto; }
+
+  .notes { margin-top: 32px; max-width: 2100px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .notes h2 { font-size: 15px; margin: 0 0 8px; }
+  .notes ul { margin: 0; padding-inline-start: 18px; color: var(--muted); }
+  .notes li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+  <h1>In any order, seen as threads (mock, for alignment)</h1>
+  <p class="lede">A step "Resolve the open issues" broken down <i>In any order</i>: five issues, each its own thread with its own stack. The engine already keeps a stack per part (P-99); this mock is the view of all of them at once, a wait that a reply ends, and the results gathered at the join. You are the scheduler: take up a thread that can move, push it until it waits or ends, switch. Phone, 390 × 844.</p>
+
+  <div class="row">
+    <!-- 1 -->
+    <div>
+      <p class="cap"><b>1 · Threads.</b> Replaces today's "Pick a part" list. One card per thread: where it is in its stack (path, then the step it is on) and what it is waiting on. Ready threads sort to the top, waiting ones sink, finished ones fold to the bottom with what they gave.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Board</b><span class="spacer"></span><span class="icon">⚙</span><span class="icon">☰</span></div>
+        <div class="head">Resolve the open issues<span class="spacer"></span><span class="icon">⋯</span></div>
+        <div class="sub">5 threads · 2 ready · 2 waiting · 1 done</div>
+        <div class="body">
+          <div class="group">CAN MOVE</div>
+          <div class="th">
+            <div class="th__top"><span class="th__name">Login loops after sleep</span><span class="chip chip--ready">READY</span></div>
+            <div class="path">Reproduce › Find the cause</div>
+            <div class="now">Check the token refresh path</div>
+          </div>
+          <div class="th">
+            <div class="th__top"><span class="th__name">Search is slow on long docs</span><span class="chip">NOT STARTED</span></div>
+            <div class="now" style="color:var(--muted)">Reproduce</div>
+          </div>
+
+          <div class="group">WAITING</div>
+          <div class="th th--wait">
+            <div class="th__top"><span class="th__name">Export crashes on images</span><span class="chip chip--wait">AGENT</span></div>
+            <div class="path">Find the cause › Fix it</div>
+            <div class="now">"Fix the blob encoding and add a test"</div>
+            <div class="meta">Handed off 10:42 · 38 min</div>
+          </div>
+          <div class="th th--wait">
+            <div class="th__top"><span class="th__name">Billing page wording</span><span class="chip chip--wait">DANA</span></div>
+            <div class="now">"Which plan names are final?"</div>
+            <div class="meta">Asked yesterday</div>
+          </div>
+
+          <div class="group">DONE</div>
+          <div class="th th--done">
+            <div class="th__top"><span class="th__name">Help link 404s</span><span class="chip chip--done">✓ DONE</span></div>
+            <div class="result">Pointed it at /help/v2</div>
+          </div>
+        </div>
+        <div class="join">
+          <span class="join__count">4 threads still open</span>
+          <button class="btn btn--off">Continue with results</button>
+        </div>
+        <div class="tap" style="left:290px; top:228px"></div>
+      </div>
+    </div>
+
+    <!-- 2 -->
+    <div>
+      <p class="cap"><b>2 · Inside a thread.</b> The usual Focus card, at that thread's depth. The path starts with "Threads", one tap back. Below the card, the other threads in one line each, so you see a reply come in without leaving. "Hand off…" is one tap, not behind ⋯.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Threads</b><span class="spacer"></span><span class="icon">⋯</span></div>
+        <div class="crumbs"><b>Threads</b> › Login loops after sleep › Find the cause</div>
+        <div class="body">
+          <div class="outline">
+            <div class="done">Read the session code</div>
+            <div style="color:var(--text)">▸ Check the token refresh path</div>
+            <div>Write down the cause</div>
+          </div>
+          <div class="card">
+            <p class="card__q">Check the token refresh path</p>
+            <div class="field"><span class="field__label">answer</span>Refresh runs on a timer; after sleep the timer fires late and the old token is sent once…</div>
+            <div class="actions">
+              <button class="btn btn--text">← Back</button>
+              <button class="btn">Break down</button>
+              <button class="btn">Hand off…</button>
+              <span class="spacer"></span>
+              <button class="btn btn--primary">Next ↵</button>
+            </div>
+          </div>
+          <div class="others">
+            <div class="others__h">OTHER THREADS</div>
+            <div class="mini"><span>Search is slow on long docs</span><span class="chip">NOT STARTED</span></div>
+            <div class="mini"><span>Export crashes on images</span><span class="chip chip--reply">REPLY IN</span></div>
+            <div class="mini"><span>Billing page wording</span><span class="chip chip--wait">DANA</span></div>
+            <div class="mini"><span>Help link 404s</span><span class="chip chip--done">✓ DONE</span></div>
+          </div>
+        </div>
+        <div class="tap" style="left:249px; top:354px"></div>
+      </div>
+    </div>
+
+    <!-- 3 -->
+    <div>
+      <p class="cap"><b>3 · Hand off.</b> Puts this thread down as waiting, on whom, with what was asked. Through Mindstream (Ask…) the answer marks it ready by itself. For an agent outside the app, a plain wait: you tap "It's back" when it is. Either way the thread can still be taken up, or set aside.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Threads</b><span class="spacer"></span><span class="icon">⋯</span></div>
+        <div class="crumbs"><b>Threads</b> › Login loops after sleep › Find the cause</div>
+        <div class="body">
+          <div class="card" style="opacity:.5">
+            <p class="card__q">Check the token refresh path</p>
+          </div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <h3>Hand off "Check the token refresh path"</h3>
+          <p>The thread waits; the others go on. It comes back to Ready when answered.</p>
+          <div class="opt opt--on">An agent<small>Claude Code, a script… You mark it back.</small></div>
+          <div class="opt">A person<small>Through Ask…: their answer brings it back.</small></div>
+          <div class="opt">Something else<small>A build, a delivery, a date.</small></div>
+          <div class="field"><span class="field__label">what was asked</span>Find why refresh sends the old token after sleep; fix with a test</div>
+          <div class="actions"><button class="btn btn--text">Cancel</button><span class="spacer"></span><button class="btn btn--primary">Hand off</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 -->
+    <div>
+      <p class="cap"><b>4 · A reply is in.</b> The export thread jumps to the top: what came back is shown on the card, ready to take up and check. Two threads done, one set aside (with Undo). The join counts every thread ended, done or set aside.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">←</span><b>Board</b><span class="spacer"></span><span class="icon">⚙</span><span class="icon">☰</span></div>
+        <div class="head">Resolve the open issues<span class="spacer"></span><span class="icon">⋯</span></div>
+        <div class="sub">5 threads · 1 ready · 1 waiting · 3 ended</div>
+        <div class="body">
+          <div class="group">CAN MOVE</div>
+          <div class="th th--reply">
+            <div class="th__top"><span class="th__name">Export crashes on images</span><span class="chip chip--reply">REPLY IN</span></div>
+            <div class="path">Find the cause › Fix it</div>
+            <div class="now">Agent: "Fixed encoding in exportBlob; test added, passing."</div>
+            <div class="meta">Back 11:31 · check it, then Next</div>
+          </div>
+
+          <div class="group">WAITING</div>
+          <div class="th th--wait">
+            <div class="th__top"><span class="th__name">Login loops after sleep</span><span class="chip chip--wait">AGENT</span></div>
+            <div class="path">Find the cause</div>
+            <div class="now">"Find why refresh sends the old token…"</div>
+            <div class="meta">Handed off 11:05 · <u>It's back</u></div>
+          </div>
+
+          <div class="group">ENDED</div>
+          <div class="th th--done">
+            <div class="th__top"><span class="th__name">Help link 404s</span><span class="chip chip--done">✓ DONE</span></div>
+            <div class="result">Pointed it at /help/v2</div>
+          </div>
+          <div class="th th--done">
+            <div class="th__top"><span class="th__name">Search is slow on long docs</span><span class="chip chip--done">✓ DONE</span></div>
+            <div class="result">Index built once per open, not per keystroke</div>
+          </div>
+          <div class="th th--done">
+            <div class="th__top"><span class="th__name">Billing page wording</span><span class="chip chip--done">SET ASIDE</span></div>
+            <div class="result">Waiting on the plan names; next week</div>
+          </div>
+        </div>
+        <div class="join">
+          <span class="join__count">2 threads still open</span>
+          <button class="btn btn--off">Continue with results</button>
+        </div>
+        <div class="snack">Billing page wording set aside<b>UNDO</b></div>
+      </div>
+    </div>
+
+    <!-- 5 -->
+    <div>
+      <p class="cap"><b>5 · Home, while it runs; the join, when it ends.</b> Home lists the run once with its counts, and a reply shows there. Its ending is the destination's (the threads view). When every thread has ended, Continue passes the results on as one list to the step after the block.</p>
+      <div class="phone">
+        <div class="bar"><span class="icon">☰</span><b>Home</b><span class="spacer"></span><span class="icon">⚙</span></div>
+        <div class="body" style="padding-top:14px">
+          <div class="group">UNFINISHED</div>
+          <div class="homerow">
+            <div class="homerow__t">Resolve the open issues</div>
+            <div class="homerow__m">Focus · 1 reply in · 1 waiting on agent · 3 ended</div>
+            <div class="homerow__a"><button class="btn">Open threads</button></div>
+          </div>
+          <div class="homerow">
+            <div class="homerow__t">Study chapter 4</div>
+            <div class="homerow__m">Focus · 2 / 4</div>
+          </div>
+
+          <div class="group" style="margin-top:28px">LATER: EVERY THREAD ENDED</div>
+          <div class="card" style="margin:4px 0">
+            <p class="card__ctx">Resolve the open issues</p>
+            <p class="card__q" style="font-size:19px">All 5 threads ended</p>
+            <div class="result">Help link: pointed at /help/v2</div>
+            <div class="result">Search: index once per open</div>
+            <div class="result">Export: encoding fixed, test added</div>
+            <div class="result">Login: refresh on wake, not timer</div>
+            <div class="result" style="color:var(--faint)">Billing wording: set aside</div>
+            <div class="actions" style="margin-top:12px"><button class="btn btn--text">Threads</button><span class="spacer"></span><button class="btn btn--primary">Continue with results ↵</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div>
+      <h2>Defaults taken (your open questions)</h2>
+      <ul>
+        <li><b>Where threads come from:</b> a step broken down <i>In any order</i>, one part per issue, as today. "Add a thread" from ⋯ forks one mid-run.</li>
+        <li><b>Waiting on an agent:</b> a plain wait you end with "It's back" (no link to Claude Code). A person asked through Ask… ends it by answering.</li>
+        <li><b>Breakdown:</b> each thread is broken down on its own (Break down inside it). "The same steps for each" is a later slice.</li>
+        <li><b>Join:</b> the step after waits for every thread to end. Done and set aside both count.</li>
+        <li><b>Wide screen:</b> the same list. Columns side by side are a later option.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Lifecycle</h2>
+      <ul>
+        <li>A thread ends with Done (Next past its last step) or Set aside (with Undo), from its card or the threads view.</li>
+        <li>A wait ends with the reply, "It's back", or setting the thread aside. Cancelling the handoff takes it back to Ready.</li>
+        <li>The whole block ends at the join, or with "Set all aside" in ⋯, which ends every open thread and settles its requests.</li>
+        <li>Home lists the run once, counting ready, waiting and ended; the threads view has the controls (<code>endsAt</code>).</li>
+        <li>After a reload, each thread is where it was put down: the engine's saved frames (P-99).</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What is new vs what exists</h2>
+      <ul>
+        <li><b>Exists:</b> In any order block, a stack per part, take up and put down, the "waiting" state, the join, ↑ Queue to Home (P-99, P-117).</li>
+        <li><b>New:</b> the threads view (path and current step per thread, sorted by what can move); "Hand off…" as a waiting state with whom and what; "Reply in"; other threads under the card; results gathered at the join.</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
