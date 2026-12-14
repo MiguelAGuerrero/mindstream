@@ -64,12 +64,13 @@ const verbTap = EditorView.domEventHandlers({
     if (!el || typeof props.reading?.verbs !== "function") return false;
     const line = v.state.doc.lineAt(v.posAtDOM(el));
     const doers = props.reading.verbs(line.text.trim());
-    if (!doers.length) return false;
+    if (!doers.length && !keepLinesAs(v.state.doc.toString(), line.number)) return false;
     verbAt.value = { line: line.number, text: line.text, doers };
     return true;
   },
 });
-// The step's lines kept as how its verb is done: offered while no routine of that name does it already.
+// The step's lines kept as how its verb is done: offered while no routine of that name does it already. A step with lines
+// under it has its verb marked for this even when no routine does the verb yet (the list then holds only Keep).
 const keeping = computed(() => {
   const at = verbAt.value;
   if (!at || !view || at.line > view.state.doc.lines || view.state.doc.line(at.line).text !== at.text) return null;
@@ -236,7 +237,7 @@ defineExpose({ shift, putLine, focus: () => view?.focus() });
   <div ref="host" class="lines-editor">
   <VBottomSheet v-model="verbOpen" inset>
     <v-card class="lines-verbs" flat role="dialog" :aria-label="`Routines that ${verbWord}`">
-      <p class="lines-verbs__head">Routines for “{{ verbWord }}”</p>
+      <p class="lines-verbs__head">{{ verbAt?.doers?.length ? `Routines for “${verbWord}”` : `No routine does “${verbWord}” yet` }}</p>
       <ul class="lines-verbs__list">
         <li v-for="d in verbAt?.doers ?? []" :key="d.id">
           <button type="button" class="lines-verbs__row" :aria-label="`Run ${d.words}`" @click="useDoer(d)">

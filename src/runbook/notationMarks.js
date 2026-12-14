@@ -6,6 +6,7 @@
 // ---------------------------------------------------------------------------
 import { readNotation } from "./notation";
 import { verbSpan } from "../engine/verbs";
+import { keepLinesAs } from "./fromSteps";
 
 const tidy = (s) => String(s ?? "").trim().replace(/\s+/g, " ");
 
@@ -46,14 +47,15 @@ export function marksOf(text, options) {
       cursor = hit[1];
     }
   }
-  // Revision 120: the verb of a plain step a routine does (`verbs(words)` answers those routines), marked "verb".
+  // Revision 120: the verb of a plain step a routine does (`verbs(words)` answers those routines), marked "verb"; so is
+  // the verb of a step with lines under it that can be kept as how the verb is done (keepLinesAs), routine or none.
   if (typeof options?.verbs === "function") {
     for (const line of read.lines) {
       if (line.kind !== "step") continue;
       const from = starts[line.n];
       const raw = src.slice(from, line.n + 1 < starts.length ? starts[line.n + 1] - 1 : src.length);
       const at = verbSpan(raw);
-      if (at && options.verbs(raw.trim()).length) marks.push({ from: from + at.start, to: from + at.end, kind: "verb" });
+      if (at && (options.verbs(raw.trim()).length || keepLinesAs(src, line.n + 1))) marks.push({ from: from + at.start, to: from + at.end, kind: "verb" });
     }
     marks.sort((a, b) => a.from - b.from);
   }

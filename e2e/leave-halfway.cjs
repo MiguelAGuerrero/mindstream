@@ -827,21 +827,12 @@ const FLOWS = {
     await assertEveryRowCanBeEnded(page);
   },
 
-  // Revision 120's follow-up: in Routines, a step's verb with lines under it offers to keep them as how the verb is done;
+  // Revision 120's follow-up: in Routines, a step's verb with lines under it is marked (a routine doing it or none) and
+  // offers to keep them as how the verb is done;
   // Keep it a plain step changes nothing; Keep writes a "To …:" block the step runs; left halfway it is kept; once saved,
   // another routine's step with the verb is offered it.
   "lines under a step's verb in Routines kept as how the verb is done: kept plain, then kept, left halfway, saved and offered": async (page) => {
-    await page.goto(`${BASE}/workflows`);
-    await tap(page, page.getByRole("button", { name: "New", exact: true }));
-    await page.getByLabel("What is it called?").fill("Skim a text");
-    await tap(page, page.locator(".v-dialog").getByRole("button", { name: "Make it" }));
     const box = page.getByLabel("The steps, one a line");
-    await box.waitFor({ state: "visible", timeout: 8000 });
-    await box.fill(["Takes {text}", "Read the headings of {text}"].join("\n"));
-    await page.waitForTimeout(400);
-    await tap(page, page.getByRole("button", { name: "Save" }));
-    await page.waitForTimeout(400);
-
     await page.goto(`${BASE}/workflows`);
     await tap(page, page.getByRole("button", { name: "New", exact: true }));
     await page.getByLabel("What is it called?").fill("Study a page");
@@ -851,11 +842,14 @@ const FLOWS = {
     await box.fill(start);
     await page.waitForTimeout(400);
     const typed = () => box.locator(".cm-line").evaluateAll((ls) => ls.map((l) => l.textContent).join("\n"));
+    // No routine skims yet: the verb is marked because the step has lines under it; Open, with none, is not.
     const verb = box.locator(".cm-ms-verb", { hasText: "Skim" });
     await verb.waitFor({ state: "visible", timeout: 8000 });
+    check(!(await box.locator(".cm-ms-verb", { hasText: "Open" }).count()), "a step with nothing under it and no routine is marked");
     await tap(page, verb);
     const sheet = page.getByRole("dialog", { name: "Routines that skim" });
     await sheet.waitFor({ state: "visible", timeout: 8000 });
+    await sheet.getByText("No routine does “skim” yet").waitFor({ state: "visible", timeout: 8000 });
     const keep = sheet.getByRole("button", { name: /Keep these lines as how I skim/ });
     await keep.waitFor({ state: "visible", timeout: 8000 });
     await shot(page, "verb-line-keep");
