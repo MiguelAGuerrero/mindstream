@@ -13,7 +13,8 @@ import { callIO, editRoutine, readRoutine, routineNamed, runVerb } from "../engi
 import { cleanSteps, isDecision, stepOptions } from "../handoff/steps.js";
 import { freeName, patchItem, valueName } from "./focusImport";
 import { suggestName } from "../engine/values";
-import { bracedWords, skeleton, writeNotation } from "./notation";
+import { bracedWords, readNotation, skeleton, writeNotation } from "./notation";
+import { handedOf, verbSpan } from "../engine/verbs";
 import { routineList } from "./routineViews";
 
 const refused = (data, reason) => ({ ok: false, data, reason });
@@ -200,4 +201,59 @@ export function callInto(data, seq, item, routineId, env, hand) {
     if (bound.ok) return { ok: true, data: bound.data, seq: sub, item: inner.id };
   }
   return { ok: true, data: called.data, seq: sub, item: inner.id };
+}
+
+/**
+ * The name a step's lines are kept under as how its verb is done (Revision 120's follow-up, "Keep as how I skim"): the
+ * verb, and what the step hands it as a thing ("Skim the chapter" → "Skim a chapter", taking chapter); a value by its
+ * name ("Skim the {chapter}" → the same). Just the verb when nothing follows it; null with no verb.
+ */
+export function verbRoutineWords(words) {
+  const at = verbSpan(words);
+  if (!at) return null;
+  const verb = at.verb.charAt(0).toUpperCase() + at.verb.slice(1);
+  const hand = handedOf(words);
+  const input = !hand ? "" : "name" in hand ? hand.name.trim() : (/([A-Za-z][A-Za-z'-]*)\W*$/.exec(hand.typed)?.[1] ?? "").toLowerCase();
+  return { words: input ? `${verb} a ${input}` : verb, input };
+}
+
+const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * The lines written for the step `item` of `seq` kept as how its verb is done (Revision 120's follow-up): a kept routine
+ * named by verbRoutineWords, taking what the step hands it (the words handed, written in the lines, become that value;
+ * the run's values the lines use, `known`, are taken by their names), its steps the lines; then the step runs it, handed
+ * what follows its verb, as a routine chosen for it does (callInto). Refused `lines` while a problem keeps the lines from
+ * being written, `no-verb` for a step with none. Answers { ok, data, seq, item, routineId }.
+ */
+export function verbInto(data, seq, item, text, known, stepWords, env) {
+  const named = verbRoutineWords(stepWords);
+  if (!named) return refused(data, "no-verb");
+  const hand = handedOf(stepWords);
+  let lines = String(text ?? "");
+  if (named.input && hand && "typed" in hand) lines = lines.replace(new RegExp(`(^|[^\\w{])${escRe(hand.typed)}(?=$|[^\\w}])`, "gi"), `$1{${named.input}}`);
+  // What the lines use of the run's values is taken by name, after what the step hands it.
+  const used = (Array.isArray(known) ? known : []).filter((k) => k && k !== named.input && new RegExp(`\\{\\s*${escRe(k)}\\s*\\}`, "i").test(lines));
+  const takes = [...(named.input ? [named.input] : []), ...used];
+  const head = takes.length ? `Takes ${takes.length > 1 ? `${takes.slice(0, -1).map((t) => `{${t}}`).join(", ")} and {${takes.at(-1)}}` : `{${takes[0]}}`}\n` : "";
+  const read = readNotation(head + lines, { inline: true, routines: keptForLines(data) });
+  if (!read.tree.length) return refused(data, "empty");
+  if (read.blocking) return { ...refused(data, "lines"), problems: read.problems.filter((p) => p.blocking) };
+  const made = runVerb(data, { kind: "new", words: freeName(data, named.words) }, env());
+  if (!made.ok) return refused(data, made.reason ?? "cannot");
+  const apply = (d, at, edit) => {
+    const ids = [];
+    const e = env();
+    const r = editRoutine(d, at, edit, { now: e.now, id: () => {
+      const x = e.id();
+      ids.push(x);
+      return x;
+    } });
+    return r.ok ? { ok: true, data: r.data, ids } : { ok: false, reason: r.reason };
+  };
+  const local = writeLocal(made.data, made.routineId, read.tree, apply);
+  if (!local.ok) return refused(data, local.reason ?? "cannot");
+  const w = writeNotation(local.data, made.routineId, { ...read, tree: local.tree }, apply);
+  if (!w.ok) return refused(data, w.reason ?? "cannot");
+  const called = callInto(w.data, seq, item, made.routineId, env, hand);
+  return called.ok ? { ...called, routineId: made.routineId } : refused(data, called.reason ?? "cannot");
 }

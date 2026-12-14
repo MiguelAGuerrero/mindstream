@@ -635,11 +635,50 @@ const FLOWS = {
     await shot(page, "verb-used");
     // Walked away and back: on Home with its ending, the run where it was.
     await goHome(page);
-    check((await pickUp(page)).some((r) => /Read the headings/.test(r)), `expected the run on Home, saw ${JSON.stringify(await pickUp(page))}`);
+    check((await pickUp(page)).some((r) => /Read the headings of the chapter/.test(r)), `expected the run on Home, its value in place, saw ${JSON.stringify(await pickUp(page))}`);
     await page.reload();
     await page.goto(`${BASE}/focus`);
     await page.locator(".srun-focus", { hasText: "Read the headings of the chapter" }).waitFor({ state: "visible", timeout: 8000 });
     await endRun(page);
+    await assertEveryRowCanBeEnded(page);
+  },
+
+  // Revision 120's follow-up: Break down's lines kept as how the step's verb is done ("Keep as how I skim"), after a
+  // leading adverb; the next step with that verb is offered the routine. Switched on then cancelled, nothing is made.
+  "Break down's lines kept as how a verb is done: cancelled, then kept, and offered at the next step with that verb": async (page) => {
+    await newFocus(page, "Quickly skim the chapter");
+    check(!(await page.getByRole("button", { name: "Routines that skim" }).count()), "a verb no routine does is marked");
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await smallerSteps(page).fill("Read the headings of the chapter");
+    const keep = page.getByRole("checkbox", { name: /Keep as how I skim/ });
+    await keep.waitFor({ state: "visible", timeout: 8000 });
+    check(/Skim a chapter/.test(await page.locator(".break-down__keep").innerText()), `the routine's name is not said: ${await page.locator(".break-down__keep").innerText()}`);
+    await tap(page, keep);
+    await shot(page, "verb-keep-as");
+    // Backed out: Cancel makes nothing.
+    await tap(page, page.getByRole("button", { name: "Cancel break down" }));
+    await page.goto(`${BASE}/workflows`);
+    await page.waitForTimeout(400);
+    check(!(await page.getByText("Skim a chapter").count()), "Cancel kept the lines as a routine");
+    // Kept: the step runs the new routine, handed the chapter.
+    await page.goto(`${BASE}/focus`);
+    await page.locator(".srun-focus", { hasText: "Quickly skim the chapter" }).waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, page.getByRole("button", { name: "Break down" }));
+    await smallerSteps(page).fill("Read the headings of the chapter");
+    await tap(page, page.getByRole("checkbox", { name: /Keep as how I skim/ }));
+    await tap(page, page.getByRole("button", { name: "Start the first smaller step" }));
+    await page.locator(".srun-focus", { hasText: "Read the headings of the chapter" }).waitFor({ state: "visible", timeout: 8000 });
+    await endRun(page);
+    // The next "skim" is offered it, handed the page.
+    await newFocus(page, "Skim the page");
+    await tap(page, page.getByRole("button", { name: "Routines that skim" }).first());
+    const offer = page.locator(".break-down-offer");
+    await offer.waitFor({ state: "visible", timeout: 8000 });
+    check(/Skim a chapter/.test(await offer.innerText()) && /Read the headings of the page/.test(await offer.innerText()), `the kept routine is not offered: ${await offer.innerText()}`);
+    await tap(page, page.getByRole("button", { name: "Cancel break down" }));
+    await endRun(page);
+    await page.goto(`${BASE}/workflows`);
+    await page.getByText("Skim a chapter").first().waitFor({ state: "visible", timeout: 8000 });
     await assertEveryRowCanBeEnded(page);
   },
 

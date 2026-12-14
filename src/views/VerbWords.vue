@@ -3,6 +3,7 @@
 // chapter"), the verb has a dotted underline and is a button that opens what Break down offers. Nothing runs until a
 // routine is chosen there; the step can be answered as it stands. Unmarked, the words as they are.
 import { computed } from "vue";
+import { verbSpan } from "../engine/verbs";
 
 const props = defineProps({
   /** The step's words as shown. */
@@ -13,8 +14,8 @@ const props = defineProps({
 const emit = defineEmits(["open"]);
 
 const parts = computed(() => {
-  const m = /^(\s*)([A-Za-z][A-Za-z'-]*)([\s\S]*)$/.exec(props.words);
-  return props.marked && m ? { lead: m[1], verb: m[2], rest: m[3] } : null;
+  const at = props.marked ? verbSpan(props.words) : undefined;
+  return at ? { lead: props.words.slice(0, at.start), verb: props.words.slice(at.start, at.end), rest: props.words.slice(at.end) } : null;
 });
 </script>
 

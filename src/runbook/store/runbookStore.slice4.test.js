@@ -173,6 +173,8 @@ describe("a routine run at a step (Focus asked the library)", () => {
     expect(s.data.routines[r.seq].items[0]).toMatchObject({ ref: skim, with: [{ input: "text", typed: "the chapter" }] });
     s.stepIn({ runId });
     expect(runnerView(s.data, runId).step.parts.map((p) => p.text ?? p.value).join("")).toContain("the chapter");
+    // Home's row says the step as the card does, the value in place (queue 20261214-home-row-shows-braces).
+    expect(s.openLoops.find((l) => l.place.run === runId).next).toBe("Running: Read the headings of the chapter");
   });
 
   it("hands nothing to a routine that asks for nothing", async () => {
@@ -183,6 +185,21 @@ describe("a routine run at a step (Focus asked the library)", () => {
     const r = s.callInto({ seq: v.step.seq, item: v.step.itemId, routineId: skim, hand: { typed: "the chapter" } });
     expect(r.ok).toBe(true);
     expect(s.data.routines[r.seq].items[0].with).toBeUndefined();
+  });
+
+  // Revision 120's follow-up: Break down's lines kept as how the step's verb is done.
+  it("keeps Break down's lines as a routine of the verb that the step runs, with one Undo", async () => {
+    const s = await openPage();
+    const runId = s.focusOn({ words: "Skim the chapter" }).runId;
+    const v = runnerView(s.data, runId);
+    const before = s.data;
+    const r = s.keepAsVerb({ seq: v.step.seq, item: v.step.itemId, text: "Read the headings of the chapter", words: "Skim the chapter" });
+    expect(r.ok).toBe(true);
+    expect(s.data.routines[r.routineId]).toMatchObject({ words: "Skim a chapter" });
+    expect(s.notice.text).toBe("Kept as “Skim a chapter”");
+    s.undoLast();
+    expect(s.data.routines[r.routineId]).toBeUndefined();
+    expect(Object.keys(s.data.routines)).toEqual(Object.keys(before.routines));
   });
 
   it("is refused for a routine that is removed", async () => {

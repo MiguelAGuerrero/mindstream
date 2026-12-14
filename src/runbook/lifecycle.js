@@ -32,8 +32,9 @@ export default {
     { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways. So is a step
-// broken down into lines with values and For every blocks (decomposeLines).
-    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun", "parkPart"] },
+// broken down into lines with values and For every blocks (decomposeLines), or into lines kept as how its verb is done
+// (keepAsVerb, Revision 120's follow-up: a routine of its own that the step runs).
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto", "keepAsVerb"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun", "parkPart"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
