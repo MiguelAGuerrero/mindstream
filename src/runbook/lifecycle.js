@@ -27,14 +27,14 @@ export default {
   starts: [
     // A run ends by Done at the top level, End (the whole run, where it stands), Next off its last step, a task's Done or
     // Remove, or Start over (Restart: that attempt is ended and the run begins again from its first step).
-    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
+    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "nextItem", "taskOff", "restartRun"] },
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
-    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
+    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep", "nextItem"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways. So is a step
 // broken down into lines with values and For every blocks (decomposeLines), or into lines kept as how its verb is done
 // (keepAsVerb, Revision 120's follow-up: a routine of its own that the step runs).
-    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto", "keepAsVerb"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun", "parkPart"] },
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto", "keepAsVerb"], ends: ["doneLevel", "backTo", "nextStep", "nextItem", "jumpTo", "restartRun", "endRun", "parkPart"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },

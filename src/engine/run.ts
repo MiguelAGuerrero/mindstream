@@ -409,6 +409,12 @@ export type Verb =
   /** P-103: `whole` — the whole run ends where it stands (a paused tile's "End this run"), at any depth; else the level it is in. */
   | { kind: 'done'; runId: Id; whole?: true; owed?: { name: string; text: string }[]; given?: Given[] }
   | { kind: 'stepIn'; runId: Id }
+  /**
+   * Revision 123: Next item — inside a for each, this item's round ends where the run stands and the run goes on to the
+   * next item of the innermost for each it is in (past the last: after the block). `given`: what the round gives and
+   * has not been given, typed with the press — each is this round's, collected with the rest.
+   */
+  | { kind: 'nextItem'; runId: Id; given?: Given[] }
   | { kind: 'back'; runId: Id }
   | { kind: 'jump'; runId: Id; to: JumpTo }
   /**
@@ -3007,6 +3013,78 @@ function leaveLevel(data: Data, runId: Id, env: Env, whole?: true): Result {
   return moved(data, l, { ...a, popped: [child, ...a.popped] }, env);
 }
 
+/**
+ * Revision 123: the level of the innermost for each the run is in, where Next item can leave this item's round — 0 for
+ * none: not inside one, a part of an In any order block open inside the round (it is put down or ended first), or a
+ * block that goes round its own steps.
+ */
+export function itemLevel(data: Data, run: RunState, frames: Frame[]): number {
+  let j = frames.length - 1;
+  while (j > 0 && !view(data, run, frames[j].seq)?.each) j--;
+  if (j < 1) return 0;
+  const s = view(data, run, frames[j].seq)!;
+  if (!s.items.length || s.repeatFrom !== undefined) return 0;
+  for (let k = j; k < frames.length; k++) if (partsOf(frames[k]) || (k > j && view(data, run, frames[k].seq)?.any)) return 0;
+  return j;
+}
+
+/** Revision 123: the for each level `j` is on the last item of its list as it reads now (nothing comes round after it). */
+export const onLastItem = (data: Data, run: RunState, frames: Frame[], j: number): boolean => !nextEach(eachList(data, run, frames, j), frames[j]);
+
+/** The step of a for each block (a row of its own) that gives `key`: itself, or through what is inside it. */
+function roundGiver(data: Data, run: RunState, s: Seq, key: string): Item | undefined {
+  return s.items.find((i) => (isRef(i) ? (isLiveCall(data, i) ? callIO(data, i.ref).gives : [...givenIn(data, run, i.ref).values()]) : [outOf(i)]).some((o) => !!o && nameKey(o) === key));
+}
+
+/**
+ * Revision 123: what this item's round gives that has not been given yet — the names Next item shows a field for.
+ * (Not what a call the run is inside of gives: leaving it hands back what it was given.)
+ */
+export function nextItemOwes(data: Data, run: RunState, at: Place | undefined = place(data, run)): string[] {
+  if (!at) return [];
+  const j = itemLevel(data, run, at.frames);
+  if (!j) return [];
+  const f = at.frames[j];
+  const s = view(data, run, f.seq)!;
+  const inside = at.frames.length - 1 > j ? s.items.find((i) => i.id === f.at) : undefined;
+  const handed = isRef(inside) && isLiveCall(data, inside) ? new Set(callIO(data, inside.ref).gives.map(nameKey)) : new Set<string>();
+  return eachGives(data, run, f.seq).filter((n) => {
+    const key = nameKey(n);
+    if (key === nameKey(s.each!.list) || handed.has(key) || !roundGiver(data, run, s, key)) return false;
+    return !run.values.some((v) => v.level === j && v.seq === f.seq && nameKey(v.name) === key);
+  });
+}
+
+function nextItem(data: Data, runId: Id, env: Env, given?: Given[]): Result {
+  const l = load(data, runId);
+  if (typeof l === 'string') return refuse(data, l);
+  if (inPlan(l)) return refuse(data, 'planning');
+  if (l.at.repaired) return refuse(data, 'cannot');
+  const j = itemLevel(data, l.run, l.at.frames);
+  if (!j) return refuse(data, 'cannot');
+  const f = l.at.frames[j];
+  const s = view(data, l.run, f.seq)!;
+  // What was typed for what the round still owes: this round's, given by the step that gives it.
+  const owes = nextItemOwes(data, l.run, l.at);
+  const add: ValueEntry[] = [];
+  for (const o of Array.isArray(given) ? given : []) {
+    const name = owes.find((n) => isName(o?.name) && nameKey(n) === nameKey(o.name));
+    if (!name || !text(o.text) || !o.text.trim() || add.some((a) => nameKey(a.name) === nameKey(name))) continue;
+    const giver = roundGiver(data, l.run, s, nameKey(name))!;
+    const each = Array.isArray(o.items) ? o.items.filter((x): x is string => text(x) && !!x.trim()).slice(0, MAX_ITEMS).map(capValue) : [];
+    add.push({ name, items: each.length ? each : [capValue(o.text)], level: j, seq: f.seq, item: giver.id, words: wordsOf(data, l.run, giver), at: env.now });
+  }
+  const with_ = addValues(data, runId, add, l.at.frames);
+  const g = with_ === data ? l : (load(with_, runId) as Loaded);
+  // The round is left as Next leaves its last step: the levels above it left, the next item — or past the block.
+  const base = g.at.frames.slice(0, j + 1).map((x, k) => (k === j ? { ...x, at: s.items[s.items.length - 1].id, round: 1 } : x));
+  // (Revision 103: past the last item of a loop that ends a step broken down, the run lands on that step, as Next does.)
+  const a = advance(with_, g.run, base, { force: true, land: true });
+  if (a.waiting) return refuse(data, 'parts');
+  const r = a.ended || a.asking ? end(with_, g, 'finished', env) : moved(with_, g, { ...a, popped: [...g.at.frames.slice(j + 1).reverse(), ...a.popped] }, env);
+  return r.ok ? r : refuse(data, r.reason ?? 'cannot');
+}
+
 function stepIn(data: Data, runId: Id, env: Env): Result {
   const l = load(data, runId);
   if (typeof l === 'string') return refuse(data, l);
@@ -4260,7 +4338,7 @@ export function runVerb(data: Data, verb: Verb, env: Env): Result {
   if (verb.kind === 'next' && verb.chunk !== undefined) return chunkNext(data, verb.runId, verb.chunk, env);
   const r = verbOf(data, verb, env);
   // P-107: every move that can arrive on a for each row.
-  if (verb.kind === 'start' || verb.kind === 'next' || (verb.kind === 'done' && !verb.whole) || verb.kind === 'stepIn' || verb.kind === 'back' || verb.kind === 'jump' || verb.kind === 'restart' || verb.kind === 'part') {
+  if (verb.kind === 'start' || verb.kind === 'next' || verb.kind === 'nextItem' || (verb.kind === 'done' && !verb.whole) || verb.kind === 'stepIn' || verb.kind === 'back' || verb.kind === 'jump' || verb.kind === 'restart' || verb.kind === 'part') {
     const landed = landEach(r, verb.kind === 'start' ? r.runId : verb.runId, env);
     // P-110: and a value is held only while the step that gives it is above the place.
     if (verb.kind === 'start' || !landed.ok || landed.data === data) return landed;
@@ -4314,6 +4392,8 @@ function verbOf(data: Data, verb: Verb, env: Env): Result {
       return doneWith(data, verb.runId, env, verb.whole, verb.owed);
     case 'stepIn':
       return stepIn(data, verb.runId, env);
+    case 'nextItem':
+      return nextItem(data, verb.runId, env, verb.given);
     case 'back':
       return back(data, verb.runId, env);
     case 'restart':

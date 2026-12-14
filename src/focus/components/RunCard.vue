@@ -63,6 +63,7 @@ const emit = defineEmits([
   "choose",
   "take-part",
   "park",
+  "next-item",
 ]);
 
 const c = computed(() => props.card);
@@ -114,6 +115,8 @@ const stepOutLabel = computed(() => (c.value.inPart && c.value.level === "In any
 const moreItems = computed(() => [
   ...(c.value.canBack ? [{ title: "Back", icon: "mdi-arrow-left", act: () => emit("back") }] : []),
   ...(c.value.moves.stepOut ? [{ title: stepOutLabel.value, icon: "mdi-check-all", act: () => emit("step-out") }] : []),
+  // Revision 123: inside a For every, this item ended where it stands and on to the next one.
+  ...(c.value.moves.nextItem ? [{ title: c.value.moves.nextItem.last ? `Finish this ${c.value.moves.nextItem.name}` : `Next ${c.value.moves.nextItem.name}`, icon: "mdi-skip-next-outline", act: () => emit("next-item") }] : []),
   ...(c.value.inPart && !parking.value ? [{ title: "Park…", icon: "mdi-bookmark-outline", act: startPark }] : []),
   ...(c.value.canDecompose && !props.decomposing ? [{ title: "Break down", icon: "mdi-arrow-down-circle-outline", act: () => emit("decompose") }] : []),
   ...(props.canAsk && plainStep.value ? [{ title: "Ask…", icon: "mdi-call-made", act: () => emit("ask"), divider: true }] : []),
