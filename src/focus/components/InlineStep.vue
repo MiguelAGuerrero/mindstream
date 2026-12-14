@@ -22,7 +22,7 @@ const props = defineProps({
   /** Routines do the step's verb (Revision 120): the verb is marked and opens Break down's offer. */
   verbMarked: { type: Boolean, default: false },
 });
-const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "flow", "park"]);
+const emit = defineEmits(["type", "next", "back", "review", "choose", "decompose", "ask", "pause", "card", "step-in", "step-out", "next-item", "flow", "park"]);
 
 const c = computed(() => props.card);
 // Park (Revision 123): inside a thread, put it down with a note of where you left off, written in place, as the card does.
@@ -161,6 +161,7 @@ onMounted(() => {
         <v-list density="compact" min-width="220">
           <v-list-item v-if="c.canDecompose" title="Break down" @click="emit('decompose')" />
           <v-list-item v-if="c.moves.stepIn" title="Step in" @click="emit('step-in')" />
+          <v-list-item v-if="c.moves.nextItem" :title="c.moves.nextItem.last ? `Finish this ${c.moves.nextItem.name}` : `Next ${c.moves.nextItem.name}`" @click="emit('next-item')" />
           <v-list-item v-if="c.moves.stepOut" :title="`Finish ${c.moves.stepOut.name}`" @click="emit('step-out')" />
           <v-list-item v-if="canAsk && plainStep" title="Ask another tool…" @click="emit('ask')" />
           <v-list-item title="Pause" @click="emit('pause')" />

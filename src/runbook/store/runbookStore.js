@@ -54,7 +54,7 @@ import { readFocusContexts } from "../persistence/focusContexts";
 import { readOldWorkflows, wasSeeded } from "../persistence/oldWorkflows";
 import { importContexts } from "../focusImport";
 import { importWorkflows as bringInWorkflows } from "../workflowImport";
-import { callInto as engineCallInto, verbInto, keptForLines, linesAsAny, linesHaveShape, linesInto, linesUnder, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
+import { callInto as engineCallInto, verbInto, keptVerbRoutine, keptForLines, linesAsAny, linesHaveShape, linesInto, linesUnder, routineFromSteps, stepsInto, writeLocal } from "../fromSteps";
 import { applyMeta, draftChanged, draftMeta, metaCount, withMeta } from "../routineMeta";
 import { openLoopsForRunbook } from "../openLoops";
 import { declareAll } from "../declare";
@@ -101,6 +101,13 @@ const onWaitStep = (data, runId) => {
  * What a run verb or Plan edit did, in words, for its notice: the engine's own (`noticeFor`: finished, done with, jumped
  * from), else what it changed (`whatChanged`, read before), else a plain line for the move. Never empty.
  */
+/** The item the innermost For every a run is in is on, as words ("the dancer"); "this item" when it has none. */
+function itemOf(data, runId) {
+  const run = readRun(data, runId);
+  const frames = (run && place(data, run)?.frames) || [];
+  return [...frames].reverse().find((f) => typeof f.eachText === "string" && f.eachText)?.eachText ?? "this item";
+}
+
 function noticeText(before, after, action, r, what) {
   const runId = r.runId ?? action.runId;
   const own = noticeFor(action.kind, r.said, onWaitStep(before, action.runId)).text;
@@ -116,6 +123,7 @@ function noticeText(before, after, action, r, what) {
     case "home": return `Put down ${name}`;
     case "next": return `Next: ${q(stepOf(after, runId))}`;
     case "stepIn": return `Into ${q(stepOf(after, runId))}`;
+    case "nextItem": return `Moved on from ${q(itemOf(before, runId))}`;
     case "back": return `Back to ${q(stepOf(after, runId))}`;
     case "jump": return `On ${q(stepOf(after, runId))}`;
     case "done": return `Done with ${name}`;
@@ -400,6 +408,9 @@ export const useRunbookStore = defineStore("runbook", () => {
   const leaveRun = ({ runId } = {}) => act({ kind: "home", runId });
   const nextStep = ({ runId, owed, chunk } = {}) => act({ kind: "next", runId, ...(owed?.length && { owed }), ...(chunk && { chunk }) });
   const stepIn = ({ runId } = {}) => act({ kind: "stepIn", runId });
+  // Revision 124: inside a For every, this item's round ended where it stands and on to the next item (with an Undo).
+  // `given`: what was typed for what the round gives and had not been given.
+  const nextItem = ({ runId, given } = {}) => act({ kind: "nextItem", runId, ...(given?.length && { given }) });
   const backTo = ({ runId } = {}) => act({ kind: "back", runId });
   // With an Undo (each replaces the slot), except a finished run (P-102: Done is final).
   const newRoutine = ({ words } = {}) => act({ kind: "new", words });
@@ -523,6 +534,22 @@ export const useRunbookStore = defineStore("runbook", () => {
     undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
     say(what, true);
     return { ok: true, seq: r.seq, item: r.item, routineId: r.routineId };
+  }
+
+  /**
+   * Lines kept as how a step's verb is done, with no step of the runbook's to run them (ThinkPad's Break it down, whose
+   * thread works the lines): a kept routine, keptVerbRoutine, with Undo. Refused as keptVerbRoutine refuses.
+   */
+  function keepVerb({ text, words, known = [] } = {}) {
+    if (!ready.value) return LOADING;
+    const before = data.value;
+    const r = keptVerbRoutine(before, text, known, words, makeEnv);
+    if (!r.ok) return { ok: false, reason: r.reason, ...(r.problems && { problems: r.problems }) };
+    const what = `Kept as “${r.data.routines[r.routineId]?.words ?? ""}”`;
+    commit(r.data);
+    undo.value = { entry: undoEntry(before, r.data), said: what, verb: "editRoutine" };
+    say(what, true, true);
+    return { ok: true, routineId: r.routineId, said: what };
   }
 
   /**
@@ -1151,7 +1178,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   }
 
   /**
-   * Lines written into a routine's draft at one place (Revision 124, the Steps view's sheets, in the notation of
+   * Lines written into a routine's draft at one place (Revision 125, the Steps view's sheets, in the notation of
    * Revision 100): `item` given, that step of `seq` broken down into them ("Break it down"); none, an "In any order"
    * block of them at the end of `seq`. Read as Save reads lines, with the values `known` there. Plain lines are written
    * as they always were (one step each). Refused `lines` (with the problems) while a problem keeps them from being
@@ -1335,6 +1362,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     newRoutine,
     setRunLabel,
     doneLevel,
+    nextItem,
     endRun,
     jumpTo,
     restartRun,
@@ -1351,6 +1379,7 @@ export const useRunbookStore = defineStore("runbook", () => {
     startFromSteps,
     callInto,
     keepAsVerb,
+    keepVerb,
     keepSteps,
     copyRoutine, keepWay, copyFromLibrary,
     editTask,

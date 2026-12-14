@@ -147,7 +147,7 @@ const nameOffers = computed(() => {
   return suggestions(sheet.value, own);
 });
 
-// Revision 124: smaller steps and an In any order block's parts are typed in the steps editor, in the notation the
+// Revision 125: smaller steps and an In any order block's parts are typed in the steps editor, in the notation the
 // lines are written in everywhere, read with the values the routine has.
 const stepsReading = computed(() => ({ ...(props.asLines?.reading ?? { inline: true, linkMarked: true }), known: e.value.known ?? [] }));
 const stepsRead = computed(() => (sheetCopy.value?.steps ? readNotation(sheet.value, stepsReading.value) : null));
@@ -621,7 +621,7 @@ const repeatWords = (d) => (d.repeat ? `${d.repeat} ${d.repeat === 1 ? "round" :
             <v-text-field v-model="sheet.value" label="Its name" placeholder="Photo drive" persistent-placeholder variant="outlined" density="compact" hide-details autofocus enterkeyhint="next" />
             <v-text-field v-model="sheet.value2" label="A link, or where it is" placeholder="https://…" persistent-placeholder inputmode="url" autocapitalize="off" variant="outlined" density="compact" hide-details class="mt-3" enterkeyhint="done" @keydown.enter.prevent="confirmSheet" />
           </template>
-          <!-- Smaller steps, a block's parts: the steps editor (Revision 124). -->
+          <!-- Smaller steps, a block's parts: the steps editor (Revision 125). -->
           <template v-else-if="sheetCopy.steps">
             <StepsEditor v-model="sheet.value" class="rt-sheet__steps" :label="sheetCopy.label" :reading="stepsReading" problems autofocus />
             <p v-if="notAPart" class="rt-sheet__problem" role="alert">A part is one step: a “For every …:”, an “In any order:”, a “To …:” or a routine can't be one.</p>

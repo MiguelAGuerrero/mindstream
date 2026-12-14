@@ -3,7 +3,7 @@
 // "think" request). Think on the pad as usual, then send back what came of it
 // (slice 5): the words (the pad's prose is suggested for you), a link if the
 // thinking made or found one, and steps when it came to some (list lines on the
-// pad are suggested), written in the steps editor (Revision 124: values in
+// pad are suggested), written in the steps editor (Revision 125: values in
 // braces, "For every …:" with lines indented under it; they go as prompts with
 // their own steps, and the tool that asked reads them as lines again). Or ask back a sharper question, or drop it. Every way
 // out, and "Back to …" (which leaves it waiting), returns to the item that

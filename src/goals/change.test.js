@@ -74,7 +74,7 @@ describe("the changes", () => {
     expect(applyChange(d, t, { kind: "earlier" }, env())).toMatchObject({ ok: false, reason: "cannot" });
   });
 
-  // Revision 124: the smaller steps are written in the steps editor's notation, a For every included.
+  // Revision 125: the smaller steps are written in the steps editor's notation, a For every included.
   it("split into lines with values and a For every: in the step's place, the goal on the first of them", () => {
     const { d, runId } = inShape();
     const t = changeTarget(d, runId);

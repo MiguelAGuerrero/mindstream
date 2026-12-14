@@ -10,7 +10,9 @@
 //
 // Revision 120: with `reading.verbs` (words → the routines that do their verb), a plain step's verb has a dotted
 // underline; tapping it lists those routines, and choosing one writes the line to run it (linkedLine: what followed the
-// verb handed over, typed words in quotes). "Keep it a plain step", or closing the list, changes nothing.
+// verb handed over, typed words in quotes). "Keep it a plain step", or closing the list, changes nothing. A step with lines
+// indented under it can also keep them as how its verb is done (keepLinesAs): they become a "To …:" block above it that
+// the step runs, and that every step with the verb is offered once saved. The editor's own Undo takes it back.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { VBottomSheet } from "vuetify/components";
 import { EditorSelection, EditorState, Prec, StateField } from "@codemirror/state";
@@ -21,6 +23,7 @@ import { indentLines, linkedLine } from "../runbook/notation";
 import { verbOf } from "../engine/verbs";
 import { lineInto, marksOf, newLineAt } from "../runbook/notationMarks";
 import { cleanPaste } from "../runbook/pasted";
+import { keepLinesAs } from "../runbook/fromSteps";
 
 const props = defineProps({
   modelValue: { type: String, default: "" },
@@ -61,11 +64,26 @@ const verbTap = EditorView.domEventHandlers({
     if (!el || typeof props.reading?.verbs !== "function") return false;
     const line = v.state.doc.lineAt(v.posAtDOM(el));
     const doers = props.reading.verbs(line.text.trim());
-    if (!doers.length) return false;
+    if (!doers.length && !keepLinesAs(v.state.doc.toString(), line.number)) return false;
     verbAt.value = { line: line.number, text: line.text, doers };
     return true;
   },
 });
+// The step's lines kept as how its verb is done: offered while no routine of that name does it already. A step with lines
+// under it has its verb marked for this even when no routine does the verb yet (the list then holds only Keep).
+const keeping = computed(() => {
+  const at = verbAt.value;
+  if (!at || !view || at.line > view.state.doc.lines || view.state.doc.line(at.line).text !== at.text) return null;
+  const r = keepLinesAs(view.state.doc.toString(), at.line);
+  return r && !at.doers.some((d) => d.words.toLowerCase() === r.words.toLowerCase()) ? r : null;
+});
+function keepAs() {
+  const r = keeping.value;
+  verbAt.value = null;
+  if (!view || !r) return;
+  const doc = view.state.doc.toString();
+  view.dispatch({ changes: changeBetween(doc, r.text), selection: EditorSelection.cursor(r.caret), scrollIntoView: true, userEvent: "input" });
+}
 const doerWhere = (d) => (d.local ? `written in ${d.from}` : "kept routine");
 function useDoer(d) {
   const at = verbAt.value;
@@ -219,7 +237,7 @@ defineExpose({ shift, putLine, focus: () => view?.focus() });
   <div ref="host" class="lines-editor">
   <VBottomSheet v-model="verbOpen" inset>
     <v-card class="lines-verbs" flat role="dialog" :aria-label="`Routines that ${verbWord}`">
-      <p class="lines-verbs__head">Routines for “{{ verbWord }}”</p>
+      <p class="lines-verbs__head">{{ verbAt?.doers?.length ? `Routines for “${verbWord}”` : `No routine does “${verbWord}” yet` }}</p>
       <ul class="lines-verbs__list">
         <li v-for="d in verbAt?.doers ?? []" :key="d.id">
           <button type="button" class="lines-verbs__row" :aria-label="`Run ${d.words}`" @click="useDoer(d)">
@@ -228,6 +246,10 @@ defineExpose({ shift, putLine, focus: () => view?.focus() });
           </button>
         </li>
       </ul>
+      <button v-if="keeping" type="button" class="lines-verbs__row lines-verbs__keep" @click="keepAs">
+        <span class="lines-verbs__name">Keep these lines as how I {{ verbWord }}</span>
+        <span class="lines-verbs__from">As “{{ keeping.words }}”, offered wherever you {{ verbWord }}</span>
+      </button>
       <button type="button" class="lines-verbs__row lines-verbs__plain" @click="verbAt = null">Keep it a plain step</button>
     </v-card>
   </VBottomSheet>
@@ -242,5 +264,6 @@ defineExpose({ shift, putLine, focus: () => view?.focus() });
 .lines-verbs__row:hover { background: rgba(var(--v-theme-primary), 0.06); }
 .lines-verbs__name { font-weight: 500; }
 .lines-verbs__from { font-size: 0.75rem; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); }
+.lines-verbs__keep { border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 0; margin-top: 4px; color: rgb(var(--v-theme-primary)); }
 .lines-verbs__plain { border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)); border-radius: 0; color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)); margin-top: 4px; }
 </style>

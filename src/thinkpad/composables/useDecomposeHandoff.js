@@ -109,7 +109,7 @@ export function useDecomposeHandoff() {
   /**
    * Reply with what came of the thinking and go back to the item that asked. `words`: prose (kept whole as the
    * artifact's words; its first line is the reply's line); `link`: `{ name, where }`; `steps`: lines, one step each, the
-   * lines indented under one its own steps (Revision 124);
+   * lines indented under one its own steps (Revision 125);
    * `question`: send the words back as a sharper question instead of an answer. False when there is nothing to send.
    */
   function replyWith({ words = "", link = null, steps = "", question = false } = {}) {

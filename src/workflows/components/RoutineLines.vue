@@ -3,7 +3,7 @@
 // braces where it is first written, indented lines under "For every …:". Read,
 // it shows each line with its values marked (written here: outlined in the
 // accent; used: a plain outline; a problem: dashed). In Edit, the lines are
-// typed in the steps editor (StepsEditor, Revision 124: the one used wherever
+// typed in the steps editor (StepsEditor, Revision 125: the one used wherever
 // steps are typed as lines; line numbers, Tab to indent, names coloured as
 // read, Outdent · Indent · Paste steps), the lines read back beneath as they
 // are typed; what each name of the

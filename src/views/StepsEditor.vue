@@ -1,5 +1,5 @@
 <script setup>
-// The one place a routine's steps are typed as lines (Revision 124). Every screen where several steps are written at
+// The one place a routine's steps are typed as lines (Revision 125). Every screen where several steps are written at
 // once uses it: Routines' Edit (Lines, and the Steps view's Break it down and In any order), Focus's Break down, a
 // goal's "Split it into smaller steps" and ThinkPad's reply with steps. So the lines read the same everywhere, in the
 // notation of Revision 100 (`src/runbook/notation.js`: a value in braces where it is first written, "For every …:" and

@@ -202,6 +202,18 @@ describe("a routine run at a step (Focus asked the library)", () => {
     expect(Object.keys(s.data.routines)).toEqual(Object.keys(before.routines));
   });
 
+  it("keeps lines as how a verb is done with no step to run them (ThinkPad's Break it down), with Undo", async () => {
+    const s = await openPage();
+    const before = s.data;
+    const r = s.keepVerb({ text: "Read the headings of the chapter\nNote what repeats", words: "Skim the chapter" });
+    expect(r).toMatchObject({ ok: true, said: "Kept as “Skim a chapter”" });
+    expect(s.data.routines[r.routineId]).toMatchObject({ words: "Skim a chapter", named: true });
+    expect(s.keepVerb({ text: "", words: "Skim the chapter" })).toMatchObject({ ok: false, reason: "empty" });
+    s.undoLast();
+    expect(s.data.routines[r.routineId]).toBeUndefined();
+    expect(Object.keys(s.data.routines)).toEqual(Object.keys(before.routines));
+  });
+
   it("is refused for a routine that is removed", async () => {
     const s = await openPage();
     const gone = await routine(s, "Old way", ["Step"]);

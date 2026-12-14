@@ -63,7 +63,7 @@ export function rowTarget(data, routineId, itemId) {
 const refused = (data, reason = "cannot") => ({ ok: false, data, reason });
 
 /**
- * The values known at the step a change is for (Revision 124: how its smaller steps are read): what its way of working
+ * The values known at the step a change is for (Revision 125: how its smaller steps are read): what its way of working
  * takes, and what the steps before it in its sequence give.
  */
 export function knownAt(data, t) {
@@ -112,7 +112,7 @@ export function applyChange(data, t, change, env) {
       break;
     }
     case "split": {
-      // Revision 124: the smaller steps are lines in the notation the steps editor writes (values in braces, "For
+      // Revision 125: the smaller steps are lines in the notation the steps editor writes (values in braces, "For
       // every …:", "To …:"), put in the step's place. Without a value of their own, each gives what the step gave
       // (together they give it), as before; when the lines name values, the last plain step that names none gives it.
       const item = s.items[at];

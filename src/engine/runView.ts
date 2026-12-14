@@ -7,7 +7,7 @@
 import { routineInWords } from './atPick';
 import { hash } from './hash';
 import { addressesIn, PlaceShown, placesOf, placesShown, tidyPlaceText } from './places';
-import { activePart, advance, routesOf, partIn, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
+import { activePart, advance, routesOf, partIn, anyBlock, backUp, bindingOf, calledWith, callIO, callWords, canCall, currentRun, eachGives, eachPlace, eachWords, Frame, givenAhead, heldBy, inSelfCall, intoCall, isCall, itemLevel, nextItemOwes, onLastItem, isInputCopy, isLiveCall, isPlanning, isRef, isRemovedCall, isRunning, isScopeSeq, isStep, isWait, Item, ListRef, lockedParts, MAX_DEPTH, openRuns, outOf, owedBy, ownBlock, Part, partsJoined, partsOf, partToTakeUp, place, Place, previous, queueRows, queueRuns, readByEach, readRoutine, readRun, refsOf, routineBody, RoutineEdit, runPath, RunState, runVerb, Said, scopeLevel, Seq, slotOf, stepOutOwes, valuesAtLevel, valuesInPlay, Verb, view, visibleValue, wordsOf } from './run';
 import { Data, Id } from './types';
 import { joinItems, nameKey, namesIn, parseWords, tidyName, ValueEntry, valueText } from './values';
 
@@ -788,7 +788,12 @@ export interface RunnerView {
    * `stepOut`: inside a level above the first — leaves it (`doneLevel`), named; absent on the first layer
    * (Next, or Done, covers it).
    */
-  moves: { stepIn: boolean; stepOut?: { name: string } };
+  /**
+   * Revision 124: `nextItem` — inside a for each: this item's round ended here, on to the next item of the innermost
+   * one (`nextItem(runId, given)`). `name`: the item's name ("photo"); `owes`: what the round gives and has not been
+   * given — the press first shows a field for each; `last`: no item after this one (the press passes the block).
+   */
+  moves: { stepIn: boolean; stepOut?: { name: string }; nextItem?: { name: string; owes: string[]; last: boolean } };
   /** P-101 (ruling 2): inside a call, the innermost named routine — "Plan <name>" opens its Plan (`planView({ runId, in: seq })`). */
   planIn?: { seq: Id; name: string };
   /**
@@ -932,7 +937,7 @@ export function runnerView(data: Data, runId: Id): RunnerView | undefined {
     ...(waiting && { waiting }),
     // P-98: past the depth it can go, Step in is still there — and says, in words, why it goes no deeper.
     // (P-99: on a block's row Step out leaves the block — on the first layer too; the filled button takes up a part.)
-    moves: { stepIn: into && !choosing, ...(choosing ? { stepOut: { name: wordsOf(data, run, item) } } : frames.length > 1 && { stepOut: { name: named.level } }) },
+    moves: { stepIn: into && !choosing, ...(choosing ? { stepOut: { name: wordsOf(data, run, item) } } : frames.length > 1 && { stepOut: { name: named.level } }), ...(!choosing && nextItemOf(data, run, at)) },
     ...(inner && { planIn: { seq: inner.id, name: inner.words } }),
     gives,
     ...(reason && { reason }),
@@ -1615,6 +1620,15 @@ export function routineView(data: Data, routineId: Id): RoutineView | undefined 
   };
 }
 
+/** Revision 124: Next item where the run stands (see `RunnerView.moves`), or nothing. */
+function nextItemOf(data: Data, run: RunState, at: Place | undefined): { nextItem: { name: string; owes: string[]; last: boolean } } | undefined {
+  if (!at?.item || run.endedAt || run.mode === 'plan') return undefined;
+  const j = itemLevel(data, run, at.frames);
+  if (!j) return undefined;
+  const f = at.frames[j];
+  return { nextItem: { name: view(data, run, f.seq)!.each!.item, owes: nextItemOwes(data, run, at), last: onLastItem(data, run, at.frames, j) } };
+}
+
 /** What an action was, for its notice and its Undo: a verb of the engine, or an edit in the routine editor. */
 export type Acted = Verb['kind'] | 'editRoutine';
 
@@ -1630,6 +1644,7 @@ const LABELS: Record<Acted, string> = {
   next: 'Next',
   done: 'Done',
   stepIn: 'Step in',
+  nextItem: 'Next item',
   back: 'Back',
   jump: 'Jump',
   restart: 'Start over',

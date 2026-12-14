@@ -28,7 +28,7 @@ const emit = defineEmits(["start", "dismiss"]);
               <v-icon size="13" icon="mdi-call-split" />
               {{ step.options?.length ? step.options.join(" / ") : "decide" }}
             </span>
-            <!-- (Revision 124: the lines written under it, as they will be read.) -->
+            <!-- (Revision 125: the lines written under it, as they will be read.) -->
             <pre v-if="step.how?.length" class="return-steps__how">{{ linesOfSteps(step.how) }}</pre>
           </li>
         </ol>

@@ -27,14 +27,14 @@ export default {
   starts: [
     // A run ends by Done at the top level, End (the whole run, where it stands), Next off its last step, a task's Done or
     // Remove, or Start over (Restart: that attempt is ended and the run begins again from its first step).
-    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "taskOff", "restartRun"] },
+    { what: "a run", start: ["startRoutine", "queueRoutine", "addTask", "focusOn", "startFromSteps", "startGoalRun"], ends: ["doneLevel", "endRun", "nextStep", "nextItem", "taskOff", "restartRun"] },
     // One run is the one the app is on. Pause, Home or Plan puts it down; it stays open, listed, and is resumed from there.
-    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep"] },
+    { what: "the run the app is on", start: ["startRoutine", "resumeRun", "jumpTo", "takePart", "focusOn", "startFromSteps", "startGoalRun"], ends: ["pauseRun", "leaveRun", "planRun", "endRun", "doneLevel", "nextStep", "nextItem"] },
     // Focus's Decompose: the step the run is on broken down (a Plan edit) puts the run inside it.
     // A routine chosen from the library for a step (callInto) runs inside that step: it is left the same ways. So is a step
 // broken down into lines with values and For every blocks (decomposeLines), or into lines kept as how its verb is done
 // (keepAsVerb, Revision 120's follow-up: a routine of its own that the step runs).
-    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto", "keepAsVerb"], ends: ["doneLevel", "backTo", "nextStep", "jumpTo", "restartRun", "endRun", "parkPart"] },
+    { what: "a level stepped into", start: ["stepIn", "editRoutine", "decompose", "decomposeLines", "callInto", "keepAsVerb"], ends: ["doneLevel", "backTo", "nextStep", "nextItem", "jumpTo", "restartRun", "endRun", "parkPart"] },
     { what: "a run in Plan", start: ["planRun"], ends: ["resumeRun", "endRun"] },
     { what: "a pause note", start: ["pauseRun", "setPauseReason"], ends: ["setPauseReason"] },
     { what: "a part on the queue", start: ["queuePart"], ends: ["unqueuePart", "takePart"] },
@@ -46,7 +46,8 @@ export default {
     // hands over to keep (keepSteps) and a Copy make one too. So does the workflows import (below), once.
     // Revision 76: a goal's own method kept as a way of working (keepWay) makes one too, with Undo. So does Copy from the
     // library (copyFromLibrary), with what it calls; each copy is removed as any routine is.
-    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepWay", "copyFromLibrary"], ends: ["editRoutine"] },
+    // Revision 120's follow-up: lines kept as how a verb is done from ThinkPad's Break it down (keepVerb), with Undo.
+    { what: "a routine", start: ["newRoutine", "startFromSteps", "keepSteps", "copyRoutine", "keepWay", "copyFromLibrary", "keepVerb"], ends: ["editRoutine"] },
     { what: "a draft of a routine (Edit)", start: ["beginEdit"], ends: ["saveDraft", "cancelDraft"] },
     // Slice 6: the preview is held in memory only. It ends by Bring in (adds beside what is here, one Undo takes it all
     // back) or Cancel; leaving the Import and export page cancels it, and a reload forgets it (nothing was written).
@@ -68,7 +69,7 @@ export default {
   // importWorkflows: the same, for the library's workflows (the routines it makes are routines, above).
   // editDraftMeta: a change inside a draft (its gap line, a step's kind), ended with the draft by Save or Cancel.
   // keepLines, writeLines (Revision 100): the lines typed in a draft, and the draft made to say them; both end with the
-  // draft by Save (which writes lines still typed) or Cancel. draftLines (Revision 124): lines written into a draft at
+  // draft by Save (which writes lines still typed) or Cancel. draftLines (Revision 125): lines written into a draft at
   // one place (Break it down, In any order), with Undo; ended with the draft by Save or Cancel.
   // putWire: the shell's records (requests, the shelf) saved here for their own stores, whose lifecycle.js list them.
   // exportBackup (slice 6): reads, writes nothing and leaves nothing open; the file is the person's.

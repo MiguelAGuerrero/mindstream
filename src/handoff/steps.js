@@ -117,7 +117,7 @@ export function allProduceText(steps) {
 }
 
 /**
- * Indented lines as an ordered list of prompts (Revision 124: steps written in the steps editor, sent between tools):
+ * Indented lines as an ordered list of prompts (Revision 125: steps written in the steps editor, sent between tools):
  * each line a prompt, the lines indented under it its own steps (`how`). Indentation is read against the lines above:
  * further in than the line above is one level in; back to an earlier indent is that level. List markers ("1.", "-")
  * are dropped. Capped as cleanSteps caps.
