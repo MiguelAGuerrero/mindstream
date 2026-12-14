@@ -166,7 +166,7 @@ export function linesUnder(data, seq, item, read, apply, owner) {
 }
 
 /**
- * Lines written as an "In any order" block at the end of `seq` (Revision 123): each line a part. A part is a step (its
+ * Lines written as an "In any order" block at the end of `seq` (Revision 124): each line a part. A part is a step (its
  * value in braces where it is first written); a "For every …:", a "To …:" block or a line that runs a routine can't be
  * a part (P-99), refused `any-parts`. Through `apply`, as linesUnder. Answers { ok, data, seq, said }.
  */

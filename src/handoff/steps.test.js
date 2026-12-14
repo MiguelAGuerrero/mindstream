@@ -86,7 +86,7 @@ describe("cleanSteps / helpers", () => {
   });
 });
 
-// Revision 123: steps written as indented lines travel as prompts with their own steps (`how`), and back.
+// Revision 124: steps written as indented lines travel as prompts with their own steps (`how`), and back.
 describe("indented lines as prompts", () => {
   const LINES = "Break {chapter} into {sections}\nFor every section:\n  Skim it\n  Write its {point}\nJoin the {points}";
   it("reads the lines under a line as its own steps, and prints them back", async () => {

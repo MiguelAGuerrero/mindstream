@@ -415,7 +415,7 @@ watch(
   () => changing.kind,
   (k) => {
     if (k === "reword") changing.text = changing.target?.text ?? "";
-    // (Revision 123: the step as it is written, its values in braces, the first of the lines.)
+    // (Revision 124: the step as it is written, its values in braces, the first of the lines.)
     if (k === "split") {
       const t = changing.target;
       const words = t ? readRoutine(rb.data, t.seq)?.items.find((i) => i.id === t.item)?.text ?? t.text : "";
@@ -424,7 +424,7 @@ watch(
   },
 );
 // (A wait from "I'm waiting on something" is waited on now: Revision 75.)
-// Split (Revision 123): the smaller steps written in the steps editor, read with the values known at the step.
+// Split (Revision 124): the smaller steps written in the steps editor, read with the values known at the step.
 const splitReading = computed(() => ({ known: changing.target ? knownAt(rb.data, changing.target) : [], inline: true }));
 const splitRead = computed(() => (changing.kind === "split" ? readNotation(changing.lines, splitReading.value) : null));
 const splitOk = computed(() => {

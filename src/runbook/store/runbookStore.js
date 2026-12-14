@@ -1151,7 +1151,7 @@ export const useRunbookStore = defineStore("runbook", () => {
   }
 
   /**
-   * Lines written into a routine's draft at one place (Revision 123, the Steps view's sheets, in the notation of
+   * Lines written into a routine's draft at one place (Revision 124, the Steps view's sheets, in the notation of
    * Revision 100): `item` given, that step of `seq` broken down into them ("Break it down"); none, an "In any order"
    * block of them at the end of `seq`. Read as Save reads lines, with the values `known` there. Plain lines are written
    * as they always were (one step each). Refused `lines` (with the problems) while a problem keeps them from being

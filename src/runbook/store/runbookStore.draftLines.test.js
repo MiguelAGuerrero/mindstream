@@ -1,4 +1,4 @@
-// Revision 123 through the store: lines written into a routine's draft at one place, in the notation of Revision 100,
+// Revision 124 through the store: lines written into a routine's draft at one place, in the notation of Revision 100,
 // from the Steps view's "Break it down" and "In any order" (the steps editor, as everywhere steps are typed as lines).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
@@ -34,7 +34,7 @@ async function book() {
   return { rb, routineId };
 }
 
-describe("lines written into a draft (Revision 123)", () => {
+describe("lines written into a draft (Revision 124)", () => {
   it("breaks a step down into a For every, with its values, and Save keeps it", async () => {
     const { rb, routineId } = await book();
     const item = readRoutine(rb.data, routineId).items[1].id;

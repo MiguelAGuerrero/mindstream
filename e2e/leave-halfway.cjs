@@ -3022,7 +3022,7 @@ const FLOWS = {
     check(!(await pickUp(page)).some((r) => /Editing/.test(r)), "the draft came back after a reload");
   },
 
-  // Revision 123: every place steps are typed as lines is the one steps editor (StepsEditor), read in the notation.
+  // Revision 124: every place steps are typed as lines is the one steps editor (StepsEditor), read in the notation.
   "a step broken down in Routines' Steps view is written in the steps editor: Cancel changes nothing, a For every is kept, left halfway it is ended from Home": async (page) => {
     await newRoutine(page, "Read a book", ["Pick a book", "Read it"]);
     await giveValue(page, "Pick a book", "book");
@@ -3121,7 +3121,7 @@ const FLOWS = {
     await newRoutine(page, "Send the prints", ["Print them"]);
     await tap(page, page.getByRole("button", { name: "Add another kind of step" }));
     await tap(page, page.locator(".v-list-item", { hasText: "In any order" }));
-    // (Revision 123: the parts are typed in the steps editor; a For every can't be a part, and Add waits.)
+    // (Revision 124: the parts are typed in the steps editor; a For every can't be a part, and Add waits.)
     const parts = page.locator(".v-dialog").getByLabel("Its parts");
     await parts.fill("Email Ann\nFor every print:\n  Sign it");
     await page.locator(".rt-sheet__problem").waitFor({ state: "visible", timeout: 8000 });
@@ -3190,6 +3190,42 @@ const FLOWS = {
     await endRun(page);
     await goHome(page);
     check(!(await pickUp(page)).length, `rows remain: ${JSON.stringify(await pickUp(page))}`);
+  },
+
+  // Revision 123: Park in the Document view — a thread put down with a note from the step written in the document;
+  // Cancel backs out with nothing changed; the parked thread keeps its note on the threads, and the run ends from Home.
+  "a thread parked from the Document view keeps its note, and one backed out of is left as it was": async (page) => {
+    await page.goto(`${BASE}/focus`);
+    const field = page.locator("textarea, input").first();
+    await field.waitFor({ state: "visible", timeout: 8000 });
+    await field.fill("Resolve the open issues");
+    await field.press("Enter");
+    await cardMove(page, "Break down");
+    await smallerSteps(page).waitFor({ state: "visible", timeout: 8000 });
+    await smallerSteps(page).fill(["In any order:", "  Login loops after sleep", "  Export crashes on images"].join("\n"));
+    await page.waitForTimeout(300);
+    await tap(page, page.getByRole("dialog", { name: "Break down" }).getByRole("button", { name: "Start the first smaller step" }));
+    const threads = page.getByRole("group", { name: "Threads" });
+    await tap(page, threads.locator(".srun-thread", { hasText: "Login loops after sleep" }));
+    await tap(page, page.getByRole("button", { name: "Document", exact: true }));
+    const step = page.getByRole("region", { name: "The step you are on" });
+    await step.waitFor({ state: "visible", timeout: 8000 });
+    await tap(page, step.getByRole("button", { name: "Park…" }));
+    await tap(page, step.getByRole("button", { name: "Cancel" }));
+    check(!(await threads.count()) && (await step.innerText()).includes("Login loops after sleep"), "Cancel on Park left the thread");
+    await tap(page, step.getByRole("button", { name: "Park…" }));
+    await step.getByLabel("Where you left off").fill("Timer fires late after sleep");
+    await tap(page, step.getByRole("button", { name: "Park", exact: true }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/parked/.test(await threads.innerText()) && /Timer fires late after sleep/.test(await threads.innerText()), "the thread parked from the document does not show its note");
+    await goHome(page);
+    await page.reload();
+    await page.waitForTimeout(800);
+    await tap(page, page.locator(".home-loops__row", { hasText: "Resolve the open issues" }));
+    await threads.waitFor({ state: "visible", timeout: 8000 });
+    check(/Timer fires late after sleep/.test(await threads.innerText()), "the note was lost across a reload");
+    await endRun(page);
+    await assertEveryRowCanBeEnded(page);
   },
 
   // Revision 122: the card is the step and Next. The steps ahead are peeked under it; tapping one pulls it (and those
